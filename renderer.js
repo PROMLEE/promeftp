@@ -1489,7 +1489,7 @@ function makeTab(input, mode, options) {
   const record = {
     element, mode, name: options.name || '',
     label: input.label || input.host, group: options.group || '', groupColor: options.groupColor || '', color: options.color || '',
-    agent: options.agent === true,
+    agent: Boolean(options.agent),
   };
   // An agent tab already says AGENT in its label, so it has no mode suffix.
   const modeSuffix = record.agent ? '' : ' · ' + mode.toUpperCase();
