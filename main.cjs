@@ -2299,8 +2299,34 @@ app.whenReady().then(async () => {
   app.exit(1);
 });
 let waitingForTransfersBeforeQuit = false;
+// Set once the user confirms quitting while sessions are open, so the quit that follows does not ask again.
+let quitConfirmed = false;
+let quitPromptOpen = false;
+// Sessions and agent tabs that quitting would close.
+const openSessionCount = () => sessions.size + agentViews.size;
+async function confirmQuitWithSessions() {
+  const count = openSessionCount();
+  const { response } = await dialog.showMessageBox(primaryWindow(), {
+    type: 'warning', message: localized('Quit with open sessions?'),
+    detail: `${localized('Sessions')}: ${count}\n${localized('Quitting closes every open session and agent tab.')}`,
+    buttons: [localized('Cancel'), localized('Quit')], defaultId: 0, cancelId: 0,
+  });
+  return response === 1;
+}
 app.on('before-quit', event => {
   if (waitingForTransfersBeforeQuit) return;
+  if (!quitConfirmed && openSessionCount() > 0) {
+    event.preventDefault();
+    if (quitPromptOpen) return;
+    quitPromptOpen = true;
+    confirmQuitWithSessions().catch(() => false).then(confirmed => {
+      quitPromptOpen = false;
+      if (!confirmed) return;
+      quitConfirmed = true;
+      app.quit();
+    });
+    return;
+  }
   if (!queuedTransferBusy) { agent?.stop(); return; }
   event.preventDefault(); waitingForTransfersBeforeQuit = true; agent?.stop();
   Promise.resolve(transferQueue?.stop()).finally(() => app.quit());
