@@ -382,6 +382,11 @@ New Host|새 호스트|新規ホスト|新建主机
 New Window|새 창|新規ウインドウ|新建窗口
 Local Shell|로컬 셸|ローカルシェル|本地 Shell
 Close Tab|탭 닫기|タブを閉じる|关闭标签页
+Close Tabs to the Right|오른쪽 탭 닫기|右側のタブを閉じる|关闭右侧标签页
+Close Tabs to the Left|왼쪽 탭 닫기|左側のタブを閉じる|关闭左侧标签页
+Close Other Tabs|다른 탭 모두 닫기|他のタブをすべて閉じる|关闭其他标签页
+Close All Tabs|모든 탭 닫기|すべてのタブを閉じる|关闭所有标签页
+Move to New Window|새 창으로 이동|新規ウインドウへ移動|移到新窗口
 Snippets|스니펫|スニペット|代码片段
 Find|찾기|検索|查找
 Split Right|오른쪽으로 분할|右に分割|向右拆分
