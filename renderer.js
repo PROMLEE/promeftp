@@ -1974,7 +1974,7 @@ api.onSession(({ id, event, value }) => {
       session.toolbar.hidden = false;
       session.refreshFileControls?.();
     } else api.resize(id, session.terminal.cols, session.terminal.rows).catch(() => {});
-    session.load?.(session.remoteDirectory || '.');
+    session.load?.(session.remoteDirectory || '.', true);
   }
   if (event === 'error') status(session, value, true);
   if (event === 'closed') {
@@ -3109,8 +3109,13 @@ function setupFiles(session) {
     render(side, hiddenFiles ? result.entries : result.entries.filter(entry => !entry.name.startsWith('.')));
   }
 
-  async function loadRemote(target) {
+  // restoredRemote is the folder a workspace or connection opened with, kept as saved while the user has not moved away from it.
+  // The server may report that folder under another name (a trailing slash, a symlink), and such a report is not a change.
+  async function loadRemote(target, { restored = false } = {}) {
+    const same = target === session.remoteDirectory;
     const result = await api.sftp(session.id, 'list', target);
+    if (restored) session.restoredRemote = session.restoredRemote ?? (target.startsWith('/') ? target : undefined);
+    else if (!same) session.restoredRemote = undefined;
     session.remoteDirectory = result.directory;
     showPath(remote, result.directory);
     render(remote, result.entries);
@@ -3757,7 +3762,7 @@ function setupFiles(session) {
     const focused = [remote, ...layout.locals].find(side => side.element.contains(document.activeElement));
     openFilter(focused || (session.ready ? remote : activeLocal()));
   };
-  session.load = target => run(() => loadRemote(target));
+  session.load = (target, restored = false) => run(() => loadRemote(target, { restored }));
   session.refreshRemote = () => session.remoteDirectory && refreshFolder(remote, session.remoteDirectory);
   session.refreshLocal = () => Promise.all(layout.locals.filter(side => side.directory).map(side => refreshFolder(side, side.directory)));
   session.transferFiles = transfer;
@@ -4428,7 +4433,8 @@ const autoUpdateInterval = 1000;
 const autoUpdateSettleMs = 5000;
 let autoUpdateTarget = null; // { id, excluded: Set of tab records this window does not save }
 let autoUpdateTimer = null;
-let autoUpdateSaved = null; // signature of the last state saved, or accepted as the baseline when the window connects
+let autoUpdateSaved = null; // signature of the state last saved, or taken as the baseline when the window bound
+let autoUpdateStructure = null; // the same state without folder paths, as of the last save or baseline
 let autoUpdateCandidate = null; // a changed signature waiting for one more tick
 let autoUpdateSettleAt = 0;
 let autoUpdateBusy = false;
@@ -4452,8 +4458,12 @@ async function bindAutoUpdate(saved, excluded) {
     showError(new Error(t('Another window is already auto-updating this workspace.')));
     return;
   }
+  // The baseline is the window as it stands when it binds, before its connections report anything. Changes made after
+  // that are the user's, and they are saved. Only folder paths that a connection reports while it settles are not.
   autoUpdateTarget = { id: saved.id, excluded };
-  autoUpdateSaved = null;
+  const baseline = autoUpdateState(autoUpdateTarget);
+  autoUpdateSaved = baseline?.signature ?? null;
+  autoUpdateStructure = baseline?.structure ?? null;
   autoUpdateCandidate = null;
   autoUpdateSettleAt = Date.now() + autoUpdateSettleMs;
   autoUpdateTimer = setInterval(autoUpdateTick, autoUpdateInterval);
@@ -4464,36 +4474,61 @@ function unbindAutoUpdate() {
   if (autoUpdateTarget) api['release-workspace-auto-update'](autoUpdateTarget.id).catch(() => {});
   autoUpdateTarget = null;
   autoUpdateSaved = null;
+  autoUpdateStructure = null;
   autoUpdateCandidate = null;
+}
+// The window's non-agent tabs that this window saves, in the shape a saved workspace stores. `structure` is the same
+// state without folder paths (the connection's paths, and the local folders of a split), so a settling connection can be
+// told apart from a change the user made.
+function autoUpdateState(target) {
+  const records = tabRecords.filter(tab => !tab.agent && !target.excluded.has(tab));
+  if (!records.length) return null;
+  const { entries, layout } = captureWorkspace(new Set(records.map(tab => tab.element)));
+  return {
+    records,
+    entries,
+    layout,
+    signature: JSON.stringify({ entries, layout }),
+    structure: JSON.stringify({
+      entries: entries.map(({ local, remote, ...rest }) => rest),
+      layout: { ...layout, panes: layout.panes?.map(({ localSplit, ...rest }) => rest) },
+    }),
+  };
 }
 function autoUpdateTick() {
   const target = autoUpdateTarget;
   if (!target || autoUpdateBusy) return;
-  const records = tabRecords.filter(tab => !tab.agent && !target.excluded.has(tab));
-  if (!records.length) return;
-  const connecting = [...sessions.values()].some(session => !session.agent && !session.ready && !session.closed && records.includes(session.tabRecord));
+  const state = autoUpdateState(target);
+  if (!state) return;
+  const connecting = [...sessions.values()].some(session => !session.agent && !session.ready && !session.closed && state.records.includes(session.tabRecord));
   if (connecting) {
     autoUpdateSettleAt = Date.now() + autoUpdateSettleMs;
     autoUpdateCandidate = null;
     return;
   }
-  const { entries, layout } = captureWorkspace(new Set(records.map(tab => tab.element)));
-  const signature = JSON.stringify({ entries, layout });
-  if (autoUpdateSaved === null || Date.now() < autoUpdateSettleAt) {
-    autoUpdateSaved = signature;
+  if (autoUpdateSaved === null) {
+    autoUpdateSaved = state.signature;
+    autoUpdateStructure = state.structure;
     autoUpdateCandidate = null;
     return;
   }
-  if (signature === autoUpdateSaved) {
+  if (state.signature === autoUpdateSaved) {
     autoUpdateCandidate = null;
     return;
   }
-  if (signature !== autoUpdateCandidate) {
-    autoUpdateCandidate = signature;
+  // While a connection settles, a folder it reports is not the user's change: take it as the new baseline. Any other
+  // change, such as a tab added right after turning auto-update on, is saved like the rest.
+  if (Date.now() < autoUpdateSettleAt && state.structure === autoUpdateStructure) {
+    autoUpdateSaved = state.signature;
+    autoUpdateCandidate = null;
+    return;
+  }
+  if (state.signature !== autoUpdateCandidate) {
+    autoUpdateCandidate = state.signature;
     return;
   }
   autoUpdateBusy = true;
-  api['autosave-workspace'](target.id, entries, layout).then(updated => {
+  api['autosave-workspace'](target.id, state.entries, state.layout).then(updated => {
     if (autoUpdateTarget !== target) return;
     // null means the workspace was removed, or this window no longer holds its auto-update.
     if (!updated) unbindAutoUpdate();
@@ -4503,7 +4538,8 @@ function autoUpdateTick() {
   }).finally(() => {
     autoUpdateBusy = false;
     if (autoUpdateTarget === target) {
-      autoUpdateSaved = signature;
+      autoUpdateSaved = state.signature;
+      autoUpdateStructure = state.structure;
       autoUpdateCandidate = null;
     }
   });
@@ -4518,6 +4554,12 @@ async function setWorkspaceAutoUpdate(saved, enabled) {
   try {
     await api['set-workspace-auto-update'](saved.id, enabled);
     if (!enabled && autoUpdateTarget?.id === saved.id) unbindAutoUpdate();
+    // Turning it on for a workspace this window already has open binds the window, so tabs added next are saved. Tabs of
+    // other workspaces in this window stay out of it, as they do when a workspace is opened.
+    if (enabled && [...groupWorkspaceIds.values()].includes(saved.id)) {
+      const fresh = (await api.workspaces()).find(item => item.id === saved.id);
+      if (fresh) await bindAutoUpdate(fresh, new Set(tabRecords.filter(tab => groupWorkspaceIds.get(tab.group) !== saved.id)));
+    }
     await refreshWorkspaceLists();
   } catch (error) { showError(error); }
 }
@@ -4819,7 +4861,7 @@ function captureWorkspace(chosen) {
     const { mode, input, localDirectory, remoteDirectory } = session;
     const index = entries.length;
     indices.set(session.id, index);
-    entries.push({ mode, input, local: session.fileLayout?.local?.directory ?? localDirectory, remote: remoteDirectory });
+    entries.push({ mode, input, local: session.fileLayout?.local?.directory ?? localDirectory, remote: session.restoredRemote ?? remoteDirectory });
     if (session.id === active) activeIndex = index;
     return index;
   }
