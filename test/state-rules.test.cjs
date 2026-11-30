@@ -183,3 +183,10 @@ test('workspaceFolderNames reads a state written before folders existed as havin
   assert.deepEqual([...rules.workspaceFolderNames({ workspaces: [{ id: 'a', name: 'Old' }] })], []);
   assert.deepEqual([...rules.workspaceFolderNames({})], []);
 });
+
+test('workspaceColor keeps a #rrggbb value and drops anything else', () => {
+  assert.equal(rules.workspaceColor('#A1b2C3'), '#A1b2C3');
+  assert.equal(rules.workspaceColor('red'), undefined);
+  assert.equal(rules.workspaceColor('#fff'), undefined);
+  assert.equal(rules.workspaceColor(undefined), undefined);
+});
