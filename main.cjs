@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, Menu, nativeTheme, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, Menu, nativeTheme, safeStorage, nativeImage } = require('electron');
 const { createDecipheriv, createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const { existsSync } = require('node:fs');
@@ -24,7 +24,7 @@ const stateRules = require('./state-rules.cjs');
 const savedAuth = require('./saved-auth.cjs');
 const hostKeyTrust = require('./host-key-trust.cjs');
 const { createWindowRegistry, ownedBy, cascadeBounds } = require('./window-registry.cjs');
-const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceName } = stateRules;
+const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceFolderNames, workspaceName } = stateRules;
 const expandHome = value => stateRules.expandHome(value, app.getPath('home'));
 const profile = input => stateRules.profile(input, app.getPath('home'));
 const snippetScope = context => stateRules.snippetScope(context, app.getPath('home'));
@@ -63,7 +63,7 @@ function syncUpdateBusy() {
 }
 
 // Lists every main window shows. When one of them changes, the other windows reload it.
-const sharedStateKeys = ['profiles', 'bookmarkFolders', 'bookmarkOrder', 'workspaces', 'connectionHistory'];
+const sharedStateKeys = ['profiles', 'bookmarkFolders', 'bookmarkOrder', 'workspaces', 'workspaceFolders', 'connectionHistory'];
 async function updateState(change) {
   const origin = requestContext.getStore()?.window;
   pendingWrites++;
@@ -367,9 +367,11 @@ function workspaceLayout(tabs, layout = {}) {
       localSplit: stateRules.workspaceLocalSplit(item.localSplit) };
   });
   if (panes && seen.size !== entries.length) throw Error('Invalid workspace layout.');
+  const color = stateRules.workspaceColor(layout.color);
   return {
     tabs: entries,
     ...(panes && { panes }),
+    ...(color && { color }),
     active: index(layout.active), pinned: index(layout.pinned),
     ratio: Number.isFinite(layout.ratio) ? Math.max(0.28, Math.min(0.72, layout.ratio)) : 0.5,
   };
@@ -385,22 +387,82 @@ handle('save-workspace', async (value, tabs, layout = {}) => {
   });
   return saved;
 });
-// Replaces a saved workspace's tabs and layout with what is open now. Keeps its id, name and place in the list.
-handle('update-workspace', async (id, tabs, layout = {}) => {
+// Replaces a saved workspace's tabs and layout with the chosen open tabs. Keeps its id, name and place in the list.
+// The tab picker in the renderer is the confirmation and passes confirmed: true. Other callers get the native dialog.
+handle('update-workspace', async (id, tabs, layout = {}, options = {}) => {
   const saved = state.workspaces.find(item => item.id === id);
   if (!saved) throw Error('Workspace no longer exists.');
   const fields = workspaceLayout(tabs, layout);
-  const count = fields.panes?.length ?? fields.tabs.length;
-  const { response } = await dialog.showMessageBox(dialogParent(), {
-    type: 'question', message: localized('Update saved workspace with the current tabs?'),
-    detail: `${saved.name}\n${localized('Tabs to include')}: ${count}`,
-    buttons: [localized('Cancel'), localized('Update')], defaultId: 1, cancelId: 0,
-  });
-  if (response !== 1) return null;
+  if (!options.confirmed) {
+    const count = fields.panes?.length ?? fields.tabs.length;
+    const { response } = await dialog.showMessageBox(dialogParent(), {
+      type: 'question', message: localized('Update saved workspace with the current tabs?'),
+      detail: `${saved.name}\n${localized('Tabs to include')}: ${count}`,
+      buttons: [localized('Cancel'), localized('Update')], defaultId: 1, cancelId: 0,
+    });
+    if (response !== 1) return null;
+  }
   let updated = null;
   await updateState(next => {
     const index = next.workspaces.findIndex(item => item.id === id);
     if (index < 0) throw Error('Workspace no longer exists.');
+    const { panes, ...rest } = next.workspaces[index];
+    updated = { ...rest, ...fields };
+    if (!fields.panes) delete updated.panes;
+    next.workspaces[index] = updated;
+  });
+  return updated;
+});
+// Sets a saved workspace's color, or clears it with an empty value. Only a #rrggbb value is accepted.
+handle('set-workspace-color', (id, value) => {
+  const color = stateRules.workspaceColor(value);
+  if (value && !color) throw Error('Invalid workspace color.');
+  return updateState(next => {
+    const saved = next.workspaces.find(item => item.id === id);
+    if (!saved) throw Error('Workspace no longer exists.');
+    if (color) saved.color = color;
+    else delete saved.color;
+  });
+});
+// Auto-update keeps a workspace with its flag on in step with the tabs of the one window that opened it. Only that window
+// may save to it, so two windows never take turns overwriting the same workspace. The map holds workspace id → window.
+const workspaceAutoOwners = new Map();
+function releaseWorkspaceAutoUpdates(window) {
+  for (const [id, owner] of workspaceAutoOwners) if (owner === window) workspaceAutoOwners.delete(id);
+}
+handle('set-workspace-auto-update', async (id, enabled) => {
+  await updateState(next => {
+    const saved = next.workspaces.find(item => item.id === id);
+    if (!saved) throw Error('Workspace no longer exists.');
+    if (enabled) saved.autoUpdate = true;
+    else delete saved.autoUpdate;
+  });
+  if (!enabled) workspaceAutoOwners.delete(id);
+});
+// A window asks to keep this workspace up to date. It is refused while another open window already holds it.
+handle('claim-workspace-auto-update', id => {
+  const window = requestContext.getStore()?.window;
+  if (!window || !state.workspaces.some(item => item.id === id && item.autoUpdate)) return false;
+  const owner = workspaceAutoOwners.get(id);
+  if (owner && owner !== window && mainWindows.has(owner)) return false;
+  workspaceAutoOwners.set(id, window);
+  return true;
+});
+handle('release-workspace-auto-update', id => {
+  const window = requestContext.getStore()?.window;
+  if (workspaceAutoOwners.get(id) === window) workspaceAutoOwners.delete(id);
+});
+// Saves the tabs a window holds to its auto-update workspace. Unlike update-workspace it asks no confirmation, and it
+// returns null when this window no longer holds the workspace or the flag is off, so the window stops sending saves.
+handle('autosave-workspace', async (id, tabs, layout = {}) => {
+  const window = requestContext.getStore()?.window;
+  const saved = state.workspaces.find(item => item.id === id);
+  if (!saved?.autoUpdate || !window || workspaceAutoOwners.get(id) !== window) return null;
+  const fields = workspaceLayout(tabs, layout);
+  let updated = null;
+  await updateState(next => {
+    const index = next.workspaces.findIndex(item => item.id === id);
+    if (index < 0) return;
     const { panes, ...rest } = next.workspaces[index];
     updated = { ...rest, ...fields };
     if (!fields.panes) delete updated.panes;
@@ -419,8 +481,32 @@ handle('confirm-remove-workspace', async id => {
   await updateState(next => {
     next.workspaces = next.workspaces.filter(item => item.id !== id);
   });
+  workspaceAutoOwners.delete(id);
   return true;
 });
+// Workspace folders follow the bookmark folders: a folder is a name, a workspace names the folder it is in ('' is the top
+// level), and removing a folder moves its workspaces to the top level.
+handle('workspace-folders', () => [...workspaceFolderNames(state)].sort((a, b) => a.localeCompare(b)));
+handle('save-workspace-folder', (value, previous) => updateState(next => {
+  const name = bookmarkFolderName(value);
+  const names = workspaceFolderNames(next);
+  if (name !== previous && names.has(name)) throw Error('A folder already uses that name.');
+  if (previous && !names.has(previous)) throw Error('Folder no longer exists.');
+  names.delete(previous);
+  names.add(name);
+  next.workspaceFolders = [...names];
+  if (previous) for (const item of next.workspaces) if (item.folder === previous) item.folder = name;
+}));
+handle('remove-workspace-folder', name => updateState(next => {
+  next.workspaceFolders = [...workspaceFolderNames(next)].filter(folder => folder !== name);
+  for (const item of next.workspaces) if (item.folder === name) item.folder = '';
+}));
+handle('move-workspace', (id, folder) => updateState(next => {
+  if (folder && !workspaceFolderNames(next).has(folder)) throw Error('Folder no longer exists.');
+  const saved = next.workspaces.find(item => item.id === id);
+  if (!saved) throw Error('Workspace no longer exists.');
+  saved.folder = folder || '';
+}));
 handle('snippets', context => {
   const scope = snippetScope(context);
   return state.snippets.filter(snippet => !snippet.scope || snippet.scope === scope);
@@ -1094,9 +1180,22 @@ handle('context-menu', entries => new Promise(resolve => {
   Menu.buildFromTemplate(items).popup({ window: dialogParent(), callback: () => setImmediate(() => resolve(null)) });
 }));
 
+// A request on a stuck connection never gets an answer. The limit keeps the pane's busy flag from staying set,
+// which would leave its toolbar buttons unresponsive until the session is reconnected.
+const sftpRequestTimeout = 60_000;
 function sftpCall(channel, method, ...args) {
   return new Promise((resolve, reject) => {
-    channel[method](...args, (error, value) => error ? reject(error) : resolve(value));
+    const timer = setTimeout(() => reject(Object.assign(Error('The server did not answer in time. Reconnect and try again.'), { code: 'ETIMEDOUT' })), sftpRequestTimeout);
+    try {
+      channel[method](...args, (error, value) => {
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve(value);
+      });
+    } catch (error) {
+      clearTimeout(timer);
+      reject(error);
+    }
   });
 }
 function validName(name) {
@@ -1566,6 +1665,77 @@ handle('compare-apply', async (id, selectedPaths, conflictPolicy = 'ask', reques
   return ids;
 });
 
+// Drag from a file row, or from the pane's Drag to Finder handle, to Finder. Local files are dragged where they are.
+// Remote files are first downloaded into a staging folder in the system temp directory, and the native drag starts with
+// those copies. A mouse release before the drag starts cancels the download. Electron reports no drop-complete event, so
+// a staging folder is removed when the next drag starts, when the app quits, and at launch.
+const dragStagingRoot = () => path.join(app.getPath('temp'), 'promeftp-drag-out');
+let dragStagingDir;
+let pendingDragOut;
+const dragIcon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR4nGOoqGj4TwlmGDVg1IBRA4aLAQD3oG8foPQ4VQAAAABJRU5ErkJggg==');
+async function clearDragStaging() {
+  const directory = dragStagingDir;
+  dragStagingDir = undefined;
+  if (directory) await fs.rm(directory, { recursive: true, force: true }).catch(() => {});
+}
+async function startFinderDrag(sender, payload) {
+  if (pendingDragOut) pendingDragOut.signal.aborted = true;
+  const pending = { sender, signal: { aborted: false } };
+  pendingDragOut = pending;
+  const { signal } = pending;
+  await clearDragStaging();
+  let ownDirectory;
+  let files = [];
+  try {
+    if (Array.isArray(payload?.local)) {
+      files = await Promise.all(payload.local.map(async target => {
+        if (typeof target !== 'string' || !path.isAbsolute(target)) throw Error('Invalid file.');
+        await fs.lstat(target);
+        return target;
+      }));
+    } else {
+      const record = sessions.get(payload?.sessionId);
+      const channel = record?.connection?.channel;
+      if (record?.mode !== 'sftp' || !channel?.readdir) throw Error('Reconnect this SFTP session before dragging.');
+      if (!Array.isArray(payload.entries) || !payload.entries.length) throw Error('Nothing to drag.');
+      await fs.mkdir(dragStagingRoot(), { recursive: true, mode: 0o700 });
+      dragStagingDir = await fs.mkdtemp(path.join(dragStagingRoot(), 'run-'));
+      ownDirectory = dragStagingDir;
+      let last = 0;
+      for (const [index, entry] of payload.entries.entries()) {
+        if (typeof entry?.name !== 'string' || !validName(entry.name)) throw Error('Invalid file name.');
+        if (typeof entry.remotePath !== 'string' || !entry.remotePath.startsWith('/')) throw Error('Invalid remote path.');
+        const local = path.join(ownDirectory, entry.name);
+        await download(channel, entry.remotePath, local, false, 0, signal, progress => {
+          // Progress is sent at most every 200 ms; the renderer only shows the latest one.
+          const now = Date.now();
+          if (now - last < 200 || sender.isDestroyed()) return;
+          last = now;
+          sender.send('drag-out-progress', { sessionId: payload.sessionId, done: index, count: payload.entries.length, bytes: progress.bytes, total: progress.total });
+        });
+        files.push(local);
+      }
+    }
+    if (signal.aborted) throw Error('Drag to Finder cancelled.');
+    if (!files.length) throw Error('Nothing to drag.');
+    if (pendingDragOut === pending) pendingDragOut = undefined;
+    sender.startDrag({ file: files[0], files, icon: dragIcon });
+  } catch (error) {
+    if (pendingDragOut === pending) pendingDragOut = undefined;
+    if (ownDirectory && dragStagingDir === ownDirectory) await clearDragStaging();
+    throw signal.aborted ? Object.assign(error, { cancelled: true }) : error;
+  }
+}
+ipcMain.on('drag-out', (event, payload) => {
+  if (!mainWindows.owns(event.sender) || event.senderFrame !== event.sender.mainFrame) return;
+  const reply = result => { if (!event.sender.isDestroyed()) event.sender.send('drag-out-result', { sessionId: payload?.sessionId, ...result }); };
+  startFinderDrag(event.sender, payload).then(
+    () => reply({ ok: true }),
+    error => reply(error.cancelled ? { cancelled: true } : { error: error.message }));
+});
+ipcMain.on('drag-out-cancel', event => {
+  if (pendingDragOut?.sender === event.sender) pendingDragOut.signal.aborted = true;
+});
 handle('local-directory', async directory => {
   const result = await dialog.showOpenDialog(dialogParent(), {
     title: 'Choose local folder', defaultPath: directory || app.getPath('home'), properties: ['openDirectory'],
@@ -1610,6 +1780,17 @@ async function localItemsAction(action, directory, names) {
     if (failed.length) throw Error(`Could not move ${failed.length} of ${targets.length} items to Trash.\n${failed.join('\n')}`);
   } else throw Error('Unsupported local file action.');
 }
+// The common folders shown on the Local line. Only the ones that exist on this Mac are returned.
+handle('local-shortcuts', async () => {
+  const places = ['home', 'desktop', 'documents', 'downloads'];
+  const found = await Promise.all(places.map(async key => {
+    let directory;
+    try { directory = app.getPath(key); } catch { return undefined; }
+    const attributes = await fs.stat(directory).catch(() => undefined);
+    return attributes?.isDirectory() ? { key, directory } : undefined;
+  }));
+  return found.filter(Boolean);
+});
 handle('local-action', async (action, directory, name, nextName) => {
   if (Array.isArray(name)) return localItemsAction(action, directory, name);
   if (!validName(name)) throw Error('Invalid file name.');
@@ -1989,6 +2170,8 @@ function getAgent() {
   if (!agent) throw Error(agentStartupError || 'Agent integration is unavailable.');
   return agent;
 }
+// Resolves to 'session' when the user allows this command and every later command of this agent session without asking,
+// true when only this command is allowed, and false when it is denied. The agent session keeps that choice in memory only.
 function approveAgentCommand(session, command, profile, client) {
   const endpoint = session.endpoint || '';
   const resolvedHost = /^hostname (.+)$/m.exec(endpoint)?.[1] || profile.host;
@@ -1996,13 +2179,14 @@ function approveAgentCommand(session, command, profile, client) {
   const resolvedPort = /^port (.+)$/m.exec(endpoint)?.[1] || String(profile.port || 22);
   const jumpHost = /^proxyjump (.+)$/m.exec(endpoint)?.[1];
   return dialog.showMessageBox(preferencesWindow || primaryWindow(), {
-    type: 'warning', message: localized('Allow this SSH command once?'),
+    type: 'warning', message: localized('Allow this SSH command?'),
     detail: [String(client).replace(/[\p{C}]/gu, ''), `${localized('Bookmark')}: ${profile.label || profile.host}`,
       `${localized('SSH target')}: ${resolvedUser}@${resolvedHost}:${resolvedPort}`,
       ...(jumpHost && jumpHost !== 'none' ? [`${localized('Jump host')}: ${jumpHost}`] : []),
       '', command].join('\n'),
-    buttons: [localized('Deny'), localized('Run Command')], defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
-  }).then(({ response }) => response === 1);
+    buttons: [localized('Deny'), localized('Run Command'), localized('Always Allow This Session')],
+    defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
+  }).then(({ response }) => (response === 2 ? 'session' : response === 1));
 }
 function agentKnownHostsPath() {
   return path.join(app.getPath('userData'), 'agent', 'known_hosts');
@@ -2278,15 +2462,25 @@ async function createMainWindow() {
   created.on('closed', () => {
     mainWindows.remove(created);
     closeWindowSessions(created);
+    releaseWorkspaceAutoUpdates(created);
   });
   await created.loadFile('index.html');
   return created;
 }
 
+// Opens a new window that restores the given tab. The renderer closes the original tab once this resolves.
+handle('open-tabs-window', async (tabs, layout = {}) => {
+  const fields = workspaceLayout(tabs, layout);
+  const created = await createMainWindow();
+  created.webContents.send('restore-tabs', fields);
+  return true;
+});
+
 // Set once the first window has opened; a relaunch during startup does not open a second one.
 let windowsReady = false;
 app.setName('PromeFTP');
 if (!app.requestSingleInstanceLock()) app.quit();
+else fs.rm(dragStagingRoot(), { recursive: true, force: true }).catch(() => {});
 // Opening PromeFTP again while it runs opens another window.
 app.on('second-instance', () => {
   if (windowsReady) runCommand(undefined, 'new-window');
@@ -2329,11 +2523,40 @@ app.whenReady().then(async () => {
   app.exit(1);
 });
 let waitingForTransfersBeforeQuit = false;
+// Set once the user confirms quitting while sessions are open, so the quit that follows does not ask again.
+let quitConfirmed = false;
+let quitPromptOpen = false;
+// Sessions and agent tabs that quitting would close.
+const openSessionCount = () => sessions.size + agentViews.size;
+async function confirmQuitWithSessions() {
+  const count = openSessionCount();
+  const { response } = await dialog.showMessageBox(primaryWindow(), {
+    type: 'warning', message: localized('Quit with open sessions?'),
+    detail: `${localized('Sessions')}: ${count}\n${localized('Quitting closes every open session and agent tab.')}`,
+    buttons: [localized('Cancel'), localized('Quit')], defaultId: 0, cancelId: 0,
+  });
+  return response === 1;
+}
 app.on('before-quit', event => {
   if (waitingForTransfersBeforeQuit) return;
+  if (!quitConfirmed && openSessionCount() > 0) {
+    event.preventDefault();
+    if (quitPromptOpen) return;
+    quitPromptOpen = true;
+    confirmQuitWithSessions().catch(() => false).then(confirmed => {
+      quitPromptOpen = false;
+      if (!confirmed) return;
+      quitConfirmed = true;
+      app.quit();
+    });
+    return;
+  }
   if (!queuedTransferBusy) { agent?.stop(); return; }
   event.preventDefault(); waitingForTransfersBeforeQuit = true; agent?.stop();
   Promise.resolve(transferQueue?.stop()).finally(() => app.quit());
+});
+app.on('will-quit', () => {
+  if (dragStagingDir) require('node:fs').rmSync(dragStagingDir, { recursive: true, force: true });
 });
 app.on('window-all-closed', () => {
   for (const { connection } of sessions.values()) connection?.close();

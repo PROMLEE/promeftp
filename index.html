@@ -51,6 +51,7 @@
   <div id="sidebar-workspace-panel" class="sidebar-panel" role="tabpanel" aria-labelledby="sidebar-workspaces" hidden>
     <div class="sidebar-heading">
       <div class="sidebar-search"><input id="workspace-search" type="search" placeholder="Filter workspaces" aria-label="Filter workspaces"></div>
+      <button id="sidebar-add-workspace-folder" data-icon="folderPlus" title="New workspace folder" aria-label="New workspace folder"></button>
       <button id="save-workspace-shortcut" data-icon="plus" title="Save workspace layout" aria-label="Save workspace layout"></button>
     </div>
     <div id="sidebar-workspace-list" class="sidebar-list"></div>
@@ -179,7 +180,7 @@
   <div id="split-host-list"></div>
 </dialog>
 <dialog id="workspaces-dialog">
-  <div class="dialog-heading"><h2>Workspaces</h2><button type="button" id="close-workspaces" data-icon="close" title="Close" aria-label="Close"></button></div>
+  <div class="dialog-heading"><h2>Workspaces</h2><div class="dialog-heading-actions"><button type="button" id="add-workspace-folder" data-icon="folderPlus" title="New workspace folder" aria-label="New workspace folder"></button><button type="button" id="close-workspaces" data-icon="close" title="Close" aria-label="Close"></button></div></div>
   <div id="workspace-list"></div>
   <form id="workspace-form">
     <input name="name" placeholder="Workspace name" aria-label="Workspace name" maxlength="80" required>

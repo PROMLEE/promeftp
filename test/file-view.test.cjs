@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   fileToolbarItems, defaultHiddenToolbarItems, normalizeToolbarLayout, moveToolbarItem, setToolbarItemHidden, fileFilterMatcher,
+  clampTreeRatio, fileTreeRatioDefault, breadcrumbSplit,
 } = require('../file-view.js');
 
 test('with nothing saved, every button is listed in the default order and the defaults are hidden', () => {
@@ -33,10 +34,19 @@ test('a button the saved layout never listed takes its default place and default
   assert.ok(!layout.hidden.includes('split-right'), 'a listed button keeps the saved visibility');
 });
 
+test('the locate button sits after the tree toggle in both panes and is shown by default', () => {
+  for (const kind of ['remote', 'local']) {
+    const ids = fileToolbarItems[kind].map(item => item.id);
+    assert.equal(ids[ids.indexOf('tree') + 1], 'locate');
+    assert.ok(!defaultHiddenToolbarItems[kind].includes('locate'));
+  }
+});
+
 test('moving a button swaps it with its neighbour in the same group only', () => {
   const order = normalizeToolbarLayout('remote').order;
   const up = moveToolbarItem('remote', order, 'refresh', -1);
-  assert.ok(up.indexOf('refresh') < up.indexOf('tree'));
+  assert.equal(up.indexOf('refresh'), order.indexOf('locate'));
+  assert.equal(up.indexOf('locate'), order.indexOf('refresh'));
   // compare is the last leading button; filter, the next button in the list, belongs to another group.
   assert.deepEqual(moveToolbarItem('remote', order, 'compare', 1), order);
   assert.deepEqual(moveToolbarItem('remote', order, 'back', -1), order);
@@ -71,4 +81,30 @@ test('* and ? match a whole name, and other pattern characters are literal', () 
   assert.equal(fileFilterMatcher('a+b*')('a+b.txt'), true);
   assert.equal(fileFilterMatcher('a+b*')('aab.txt'), false);
   assert.equal(fileFilterMatcher('(x)*')('(x) copy'), true);
+});
+
+test('the folder tree share is clamped, and a missing or broken value falls back to the default', () => {
+  assert.equal(clampTreeRatio(0.5), 0.5);
+  assert.equal(clampTreeRatio(0.01), 0.15);
+  assert.equal(clampTreeRatio(0.99), 0.7);
+  assert.equal(clampTreeRatio(undefined), fileTreeRatioDefault);
+  assert.equal(clampTreeRatio('nope'), fileTreeRatioDefault);
+  assert.equal(clampTreeRatio('0.4'), 0.4);
+});
+
+test('breadcrumbs keep the root, the first folder and the last folders in view, with the middle behind an ellipsis', () => {
+  const crumbs = [['/', '/'], ['home', '/home'], ['me', '/home/me'], ['work', '/home/me/work'], ['app', '/home/me/work/app'], ['src', '/home/me/work/app/src']];
+  const split = breadcrumbSplit(crumbs, 2);
+  assert.deepEqual(split.shown.map(item => item?.[0]), ['/', 'home', undefined, 'app', 'src']);
+  assert.deepEqual(split.hidden.map(item => item[0]), ['me', 'work']);
+  assert.deepEqual(breadcrumbSplit(crumbs, 4).shown, crumbs);
+  assert.equal(breadcrumbSplit(crumbs, 4).hidden.length, 0);
+});
+
+test('a path too short to collapse is shown whole, and at least one trailing folder always stays', () => {
+  const short = [['/', '/'], ['home', '/home']];
+  assert.deepEqual(breadcrumbSplit(short, 1).shown, short);
+  const deep = [['/', '/'], ['a', '/a'], ['b', '/a/b'], ['c', '/a/b/c']];
+  const split = breadcrumbSplit(deep, 0);
+  assert.deepEqual(split.shown.map(item => item?.[0]), ['/', 'a', undefined, 'c']);
 });
