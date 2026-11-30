@@ -4467,8 +4467,8 @@ async function renderWorkspaces(list = byId('workspace-list')) {
         restoreWorkspace(saved);
       }],
       [t('Update with Open Tabs…'), async () => {
-        const open = new Set(tabRecords.filter(tab => !tab.agent).map(tab => tab.element));
-        if (await updateWorkspace(saved, open) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
+        const chosen = await pickUpdateTabs(saved);
+        if (chosen && await updateWorkspace(saved, chosen, { confirmed: true }) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
       }, tabRecords.some(tab => !tab.agent)],
       [t('Rename Workspace…'), async () => {
         const name = await askName(saved.name, 'Rename workspace');
@@ -4512,7 +4512,7 @@ const guideTopics = [
   ['File navigation', 'Use the star to save the current folder and the bookmark button to open saved paths. Local favorites are shared across local panels; remote favorites are saved per server account (host, port and user) on this Mac and shared by every bookmark, window and workspace that connects to it. Use the clock for recent paths. Mouse Back and Forward navigate visited paths. Right-click any file or folder and choose Copy Path to copy its full path.'],
   ['Transfer queue and folder compare', 'Open Compare folders from a remote pane to compare the current folders. Select files and queue them for transfer. The Transfers drawer shows progress with pause, cancel, and retry controls. Reconnect this SFTP session before retrying interrupted work.'],
   ['Tabs and splits', 'Drag tabs to reorder, group them, or drop a terminal on an edge to split. Right-click a tab to rename it, set its tab color, duplicate it, group it, or close it. Right-click a group name to rename the group or set its separate group color. ⌘D splits right; ⌘⇧D splits down.'],
-  ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs and keeps current sessions open. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
+  ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs and keeps current sessions open. To update a saved workspace, right-click it, choose Update with Open Tabs, and check the tabs to keep. You can also save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
   ['PAM authentication', 'Keyboard-interactive questions appear in the session. Save reusable answers after a successful login, or create global exact-match and regular-expression rules in Preferences → Authentication. Saved values are plain text in the local profile file. Turn off automatic sending if you want to review answers first.'],
   ['Terminal triggers', 'Select recent terminal output and right-click to create a trigger. Choose notify, ask for input in the matching pane, or send a saved response when new output matches. Saved responses can contain multiple lines; each line is sent with Return. Enable or disable rules in the manager beside Snippets.'],
   ['Snippets and search', '⌘P opens snippets; choose one to paste it into the focused terminal. ⌘F searches terminal output. Return moves to the next match and Shift+Return moves to the previous match.'],
@@ -4584,15 +4584,125 @@ function captureWorkspace(chosen) {
   });
   return { entries, layout: { active: activeIndex, panes } };
 }
-// Overwrites a saved workspace with the chosen open tabs. The main process asks for confirmation first.
-async function updateWorkspace(saved, chosen) {
+// Overwrites a saved workspace with the chosen open tabs. Callers that already confirmed pass { confirmed: true }.
+// Otherwise the main process asks first.
+async function updateWorkspace(saved, chosen, options = {}) {
   if (!chosen.size) throw Error(t('No tabs open'));
   const { entries, layout } = captureWorkspace(chosen);
-  const updated = await api['update-workspace'](saved.id, entries, layout);
+  const updated = await api['update-workspace'](saved.id, entries, layout, options);
   if (!updated) return false;
   await renderWorkspaces();
   await refreshSidebarWorkspaces();
   return true;
+}
+// The remote folders that a tab's SFTP panes show, joined for display. Empty for terminal-only tabs.
+function tabFolder(tab) {
+  const folders = new Set();
+  for (const pane of (tab.fileLayout?.remotesRoot || tab.root).querySelectorAll('[data-session]')) {
+    const folder = sessions.get(pane.dataset.session)?.remoteDirectory;
+    if (folder) folders.add(folder);
+  }
+  return [...folders].join(' · ');
+}
+// Lets the user choose which open tabs a saved workspace keeps. Every open tab starts selected, and at least one must stay selected.
+// Resolves to the chosen tab elements, or null when the dialog is cancelled.
+function pickUpdateTabs(saved) {
+  const tabs = tabRecords.filter(tab => !tab.agent);
+  const selected = new Set(tabs);
+  return new Promise(resolve => {
+    let chosen = null;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'workspace-update-dialog';
+    dialog.dataset.blocking = '';
+    dialog.setAttribute('aria-labelledby', 'workspace-update-title');
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const title = document.createElement('h3');
+    title.id = 'workspace-update-title';
+    title.textContent = t('Update Workspace');
+    const target = document.createElement('p');
+    target.className = 'workspace-update-name';
+    target.textContent = saved.name;
+    const list = document.createElement('div');
+    list.className = 'workspace-update-list';
+    const status = document.createElement('p');
+    status.className = 'workspace-update-status';
+    status.setAttribute('role', 'status');
+    const apply = button(t('Update'), () => { chosen = new Set([...selected].map(tab => tab.element)); dialog.close(); });
+    apply.className = 'primary';
+    const checks = [];
+    const groupBoxes = [];
+    function makeCheck(text, detail = '') {
+      const row = document.createElement('label');
+      row.className = 'check';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      const body = document.createElement('span');
+      body.className = 'workspace-update-text';
+      body.append(text);
+      if (detail) {
+        const path = document.createElement('small');
+        path.className = 'workspace-update-path';
+        path.textContent = detail;
+        body.append(path);
+      }
+      row.append(input, body);
+      return { row, input };
+    }
+    function refresh() {
+      for (const { tab, input } of checks) input.checked = selected.has(tab);
+      for (const { input, members } of groupBoxes) {
+        const picked = members.filter(tab => selected.has(tab)).length;
+        input.checked = picked === members.length;
+        input.indeterminate = picked > 0 && picked < members.length;
+      }
+      status.textContent = t('Selected tabs') + ': ' + selected.size + ' / ' + tabs.length;
+      apply.disabled = !selected.size;
+    }
+    const groups = new Map();
+    for (const tab of tabs) {
+      const key = tab.group || '';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(tab);
+    }
+    for (const [groupName, members] of groups) {
+      const container = document.createElement('div');
+      container.className = groupName ? 'workspace-update-group' : 'workspace-update-ungrouped';
+      if (groupName) {
+        const { row, input } = makeCheck(t('Entire group') + ': ' + groupName);
+        input.addEventListener('change', () => {
+          for (const tab of members) {
+            if (input.checked) selected.add(tab);
+            else selected.delete(tab);
+          }
+          refresh();
+        });
+        groupBoxes.push({ input, members });
+        container.append(row);
+      }
+      for (const tab of members) {
+        const { row, input } = makeCheck((tab.name || tab.label) + ' · ' + tab.mode.toUpperCase(), tabFolder(tab));
+        input.addEventListener('change', () => {
+          if (input.checked) selected.add(tab);
+          else selected.delete(tab);
+          refresh();
+        });
+        checks.push({ tab, input });
+        container.append(row);
+      }
+      list.append(container);
+    }
+    if (!tabs.length) list.textContent = t('No tabs open');
+    const actions = document.createElement('div');
+    actions.className = 'workspace-update-actions';
+    actions.append(button(t('Cancel'), () => dialog.close()), apply);
+    form.append(title, target, list, status, actions);
+    dialog.append(form);
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(chosen); }, { once: true });
+    document.body.append(dialog);
+    refresh();
+    dialog.showModal();
+  });
 }
 workspaceForm.addEventListener('submit', async event => {
   event.preventDefault();
