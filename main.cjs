@@ -2029,6 +2029,8 @@ function getAgent() {
   if (!agent) throw Error(agentStartupError || 'Agent integration is unavailable.');
   return agent;
 }
+// Resolves to 'session' when the user allows this command and every later command of this agent session without asking,
+// true when only this command is allowed, and false when it is denied. The agent session keeps that choice in memory only.
 function approveAgentCommand(session, command, profile, client) {
   const endpoint = session.endpoint || '';
   const resolvedHost = /^hostname (.+)$/m.exec(endpoint)?.[1] || profile.host;
@@ -2036,13 +2038,14 @@ function approveAgentCommand(session, command, profile, client) {
   const resolvedPort = /^port (.+)$/m.exec(endpoint)?.[1] || String(profile.port || 22);
   const jumpHost = /^proxyjump (.+)$/m.exec(endpoint)?.[1];
   return dialog.showMessageBox(preferencesWindow || primaryWindow(), {
-    type: 'warning', message: localized('Allow this SSH command once?'),
+    type: 'warning', message: localized('Allow this SSH command?'),
     detail: [String(client).replace(/[\p{C}]/gu, ''), `${localized('Bookmark')}: ${profile.label || profile.host}`,
       `${localized('SSH target')}: ${resolvedUser}@${resolvedHost}:${resolvedPort}`,
       ...(jumpHost && jumpHost !== 'none' ? [`${localized('Jump host')}: ${jumpHost}`] : []),
       '', command].join('\n'),
-    buttons: [localized('Deny'), localized('Run Command')], defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
-  }).then(({ response }) => response === 1);
+    buttons: [localized('Deny'), localized('Run Command'), localized('Always Allow This Session')],
+    defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
+  }).then(({ response }) => (response === 2 ? 'session' : response === 1));
 }
 function agentKnownHostsPath() {
   return path.join(app.getPath('userData'), 'agent', 'known_hosts');
@@ -2324,6 +2327,14 @@ async function createMainWindow() {
   return created;
 }
 
+// Opens a new window that restores the given tab. The renderer closes the original tab once this resolves.
+handle('open-tabs-window', async (tabs, layout = {}) => {
+  const fields = workspaceLayout(tabs, layout);
+  const created = await createMainWindow();
+  created.webContents.send('restore-tabs', fields);
+  return true;
+});
+
 // Set once the first window has opened; a relaunch during startup does not open a second one.
 let windowsReady = false;
 app.setName('PromeFTP');
@@ -2370,8 +2381,34 @@ app.whenReady().then(async () => {
   app.exit(1);
 });
 let waitingForTransfersBeforeQuit = false;
+// Set once the user confirms quitting while sessions are open, so the quit that follows does not ask again.
+let quitConfirmed = false;
+let quitPromptOpen = false;
+// Sessions and agent tabs that quitting would close.
+const openSessionCount = () => sessions.size + agentViews.size;
+async function confirmQuitWithSessions() {
+  const count = openSessionCount();
+  const { response } = await dialog.showMessageBox(primaryWindow(), {
+    type: 'warning', message: localized('Quit with open sessions?'),
+    detail: `${localized('Sessions')}: ${count}\n${localized('Quitting closes every open session and agent tab.')}`,
+    buttons: [localized('Cancel'), localized('Quit')], defaultId: 0, cancelId: 0,
+  });
+  return response === 1;
+}
 app.on('before-quit', event => {
   if (waitingForTransfersBeforeQuit) return;
+  if (!quitConfirmed && openSessionCount() > 0) {
+    event.preventDefault();
+    if (quitPromptOpen) return;
+    quitPromptOpen = true;
+    confirmQuitWithSessions().catch(() => false).then(confirmed => {
+      quitPromptOpen = false;
+      if (!confirmed) return;
+      quitConfirmed = true;
+      app.quit();
+    });
+    return;
+  }
   if (!queuedTransferBusy) { agent?.stop(); return; }
   event.preventDefault(); waitingForTransfersBeforeQuit = true; agent?.stop();
   Promise.resolve(transferQueue?.stop()).finally(() => app.quit());
