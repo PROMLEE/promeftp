@@ -231,7 +231,8 @@ Client|클라이언트|クライアント|客户端
 Bookmark|북마크|ブックマーク|书签
 SSH target|SSH 대상|SSH 接続先|SSH 目标
 Jump host|점프 호스트|踏み台ホスト|跳板主机
-Allow this SSH command once?|이 SSH 명령을 한 번 실행하도록 허용할까요?|この SSH コマンドを一度だけ実行しますか？|是否允许执行一次此 SSH 命令？
+Allow this SSH command?|이 SSH 명령을 실행하도록 허용할까요?|この SSH コマンドの実行を許可しますか？|是否允许执行此 SSH 命令？
+Always Allow This Session|이 세션에서는 항상 허용|このセッションでは常に許可|本次会话始终允许
 Deny|거부|拒否|拒绝
 Run Command|명령 실행|コマンドを実行|运行命令
 Agent client|에이전트 클라이언트|エージェントクライアント|智能体客户端

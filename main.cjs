@@ -1959,6 +1959,8 @@ function getAgent() {
   if (!agent) throw Error(agentStartupError || 'Agent integration is unavailable.');
   return agent;
 }
+// Resolves to 'session' when the user allows this command and every later command of this agent session without asking,
+// true when only this command is allowed, and false when it is denied. The agent session keeps that choice in memory only.
 function approveAgentCommand(session, command, profile, client) {
   const endpoint = session.endpoint || '';
   const resolvedHost = /^hostname (.+)$/m.exec(endpoint)?.[1] || profile.host;
@@ -1966,13 +1968,14 @@ function approveAgentCommand(session, command, profile, client) {
   const resolvedPort = /^port (.+)$/m.exec(endpoint)?.[1] || String(profile.port || 22);
   const jumpHost = /^proxyjump (.+)$/m.exec(endpoint)?.[1];
   return dialog.showMessageBox(preferencesWindow || primaryWindow(), {
-    type: 'warning', message: localized('Allow this SSH command once?'),
+    type: 'warning', message: localized('Allow this SSH command?'),
     detail: [String(client).replace(/[\p{C}]/gu, ''), `${localized('Bookmark')}: ${profile.label || profile.host}`,
       `${localized('SSH target')}: ${resolvedUser}@${resolvedHost}:${resolvedPort}`,
       ...(jumpHost && jumpHost !== 'none' ? [`${localized('Jump host')}: ${jumpHost}`] : []),
       '', command].join('\n'),
-    buttons: [localized('Deny'), localized('Run Command')], defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
-  }).then(({ response }) => response === 1);
+    buttons: [localized('Deny'), localized('Run Command'), localized('Always Allow This Session')],
+    defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
+  }).then(({ response }) => (response === 2 ? 'session' : response === 1));
 }
 function agentKnownHostsPath() {
   return path.join(app.getPath('userData'), 'agent', 'known_hosts');
