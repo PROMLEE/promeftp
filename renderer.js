@@ -1525,7 +1525,7 @@ function makeTab(input, mode, options) {
     if (!firstPane) return;
     const tree = encode(firstPane);
     restoreWorkspace({ tabs: entries, panes: [{ name: record.name, group: record.group, groupColor: record.groupColor, color: record.color,
-      tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus });
+      tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus }, { keepGroups: true });
   }
   updateCaption();
   const menu = () => chooseMenu([
@@ -1838,7 +1838,7 @@ function applySharedStateChange(keys) {
   if (!Array.isArray(keys)) return;
   if (['profiles', 'bookmarkFolders', 'bookmarkOrder'].some(key => keys.includes(key))) refresh().catch(showError);
   if (keys.includes('connectionHistory') && !historyPanel.hidden) refreshHistory();
-  if (keys.includes('workspaces')) {
+  if (keys.includes('workspaces') || keys.includes('workspaceFolders')) {
     refreshSidebarWorkspaces().catch(() => {});
     if (workspaceDialog.open) renderWorkspaces().catch(() => {});
   }
@@ -4357,7 +4357,18 @@ byId('transfer-toggle').addEventListener('click', hideTransferDrawer);
 const workspaceDialog = byId('workspaces-dialog');
 const workspaceForm = byId('workspace-form');
 const workspaceMessage = byId('workspace-message');
-function restoreWorkspace(saved) {
+// A tab group name for tabs opened now: the base name, or the base with a number when an open group already has it.
+function newTabGroupName(base) {
+  const names = new Set(tabRecords.map(tab => tab.group));
+  const stem = base.trim().slice(0, 34);
+  let name = stem;
+  for (let i = 2; names.has(name); i++) name = `${stem} ${i}`;
+  return name;
+}
+// Opening a saved workspace puts all of its tabs into one tab group named after the workspace, so the tabs open together.
+// Duplicate Tab passes keepGroups to keep the source tab's group.
+function restoreWorkspace(saved, { keepGroups = false } = {}) {
+  const group = keepGroups ? '' : newTabGroupName(saved.name);
   let layout = saved.panes;
   if (!layout) {
     layout = saved.tabs.map(({ group }, tree) => ({ group, tree }));
@@ -4371,7 +4382,7 @@ function restoreWorkspace(saved) {
     let first = entry.tree;
     while (typeof first !== 'number') first = first.first;
     const tab = saved.tabs[first];
-    const record = makeTab(tab.input, tab.mode, entry);
+    const record = makeTab(tab.input, tab.mode, keepGroups ? entry : { ...entry, group });
     record.localRatio = entry.localRatio;
     record.localSplit = entry.localSplit;
     function onlySftp(tree) {
@@ -4436,59 +4447,170 @@ function renderWorkspaceTabChoices() {
   byId('save-workspace-layout').disabled = !workspaceTabChoices.length;
 }
 
+// Workspace folders work like bookmark folders: a folder holds saved workspaces, and the top level holds the rest.
+// A folder is listed even when it is empty. Its collapse state has its own key, so it never shares one with a bookmark folder.
+const workspaceFolderKey = name => 'workspace-folder:' + name;
+async function refreshWorkspaceLists() {
+  await renderWorkspaces();
+  await refreshSidebarWorkspaces();
+}
 async function renderWorkspaces(list = byId('workspace-list')) {
   const sidebar = list.id === 'sidebar-workspace-list';
   const query = sidebar ? byId('workspace-search').value.trim().toLowerCase() : '';
-  const savedWorkspaces = orderedItems(await api.workspaces(), 'workspaces', item => item.id);
-  list.replaceChildren();
+  const [allWorkspaces, folderNames] = await Promise.all([api.workspaces(), api['workspace-folders']()]);
+  const savedWorkspaces = orderedItems(allWorkspaces, 'workspaces', item => item.id);
   const filtered = savedWorkspaces.filter(saved => !query || saved.name.toLowerCase().includes(query));
-  if (!filtered.length) {
+  const groups = new Map(folderNames.map(name => [name, []]));
+  const root = [];
+  for (const saved of filtered) {
+    if (!saved.folder) root.push(saved);
+    else {
+      if (!groups.has(saved.folder)) groups.set(saved.folder, []);
+      groups.get(saved.folder).push(saved);
+    }
+  }
+  const nodes = [...groups]
+    .filter(([name, entries]) => !query || entries.length || name.toLowerCase().includes(query))
+    .map(([name, entries]) => workspaceFolderSection(name, entries, list, Boolean(query), savedWorkspaces, folderNames));
+  nodes.push(...root.map(saved => workspaceRow(saved, list, savedWorkspaces, folderNames)));
+  if (!nodes.length) {
     const empty = document.createElement('p');
     empty.className = sidebar ? 'empty-hosts' : 'file-empty';
     empty.textContent = query ? t('No matching workspaces') : t('No saved workspaces');
-    list.append(empty);
+    nodes.push(empty);
   }
-  for (const saved of filtered) {
-    const row = document.createElement('div');
-    row.className = sidebar ? 'bookmark-row workspace-sidebar-row' : 'snippet-row workspace-manager-row';
-    const count = saved.panes?.length ?? saved.tabs.length;
-    const title = button(saved.name, () => {
+  list.replaceChildren(...nodes);
+}
+function workspaceRow(saved, list, savedWorkspaces, folderNames) {
+  const sidebar = list.id === 'sidebar-workspace-list';
+  const row = document.createElement('div');
+  row.className = sidebar ? 'bookmark-row workspace-sidebar-row' : 'snippet-row workspace-manager-row';
+  const count = saved.panes?.length ?? saved.tabs.length;
+  const title = button(saved.name, () => {
+    if (!sidebar) workspaceDialog.close();
+    restoreWorkspace(saved);
+  });
+  title.className = 'host';
+  const detail = document.createElement('small');
+  detail.textContent = count + (count === 1 ? ' tab' : ' tabs');
+  title.append(detail);
+  row.append(title);
+  const menu = () => chooseMenu([
+    [t('Open Workspace'), () => {
       if (!sidebar) workspaceDialog.close();
       restoreWorkspace(saved);
-    });
-    title.className = 'host';
-    const detail = document.createElement('small');
-    detail.textContent = count + (count === 1 ? ' tab' : ' tabs');
-    title.append(detail);
-    row.append(title);
-    const menu = () => chooseMenu([
-      [t('Open Workspace'), () => {
-        if (!sidebar) workspaceDialog.close();
-        restoreWorkspace(saved);
-      }],
-      [t('Update with Open Tabs…'), async () => {
-        const open = new Set(tabRecords.filter(tab => !tab.agent).map(tab => tab.element));
-        if (await updateWorkspace(saved, open) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
-      }, tabRecords.some(tab => !tab.agent)],
-      [t('Rename Workspace…'), async () => {
-        const name = await askName(saved.name, 'Rename workspace');
-        if (name === undefined) return;
-        await api['rename-workspace'](saved.id, name);
-        await renderWorkspaces();
-        await refreshSidebarWorkspaces();
-      }],
-      null,
-      [t('Delete Workspace'), async () => {
-        if (!await api['confirm-remove-workspace'](saved.id)) return;
-        await renderWorkspaces();
-        await refreshSidebarWorkspaces();
-      }],
-    ]).catch(error => { sidebar ? showError(error) : workspaceMessage.textContent = error.message; });
-    row.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
-    bindOrderedRow(row, 'workspaces', saved.id, () => savedWorkspaces, () => renderWorkspaces(list));
-    list.append(row);
-  }
+    }],
+    [t('Update with Open Tabs…'), async () => {
+      const open = new Set(tabRecords.filter(tab => !tab.agent).map(tab => tab.element));
+      if (await updateWorkspace(saved, open) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
+    }, tabRecords.some(tab => !tab.agent)],
+    [t('Rename Workspace…'), async () => {
+      const name = await askName(saved.name, 'Rename workspace');
+      if (name === undefined) return;
+      await api['rename-workspace'](saved.id, name);
+      await refreshWorkspaceLists();
+    }],
+    null,
+    [t('Move to Top Level'), () => moveWorkspace(saved.id, ''), Boolean(saved.folder)],
+    ...folderNames.map(folder => ['Move to ' + folder, () => moveWorkspace(saved.id, folder), folder !== saved.folder]),
+    null,
+    [t('Delete Workspace'), async () => {
+      if (!await api['confirm-remove-workspace'](saved.id)) return;
+      await refreshWorkspaceLists();
+    }],
+  ]).catch(error => { sidebar ? showError(error) : workspaceMessage.textContent = error.message; });
+  row.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
+  bindOrderedRow(row, 'workspaces', saved.id, () => savedWorkspaces, () => renderWorkspaces(list), saved.folder || '');
+  return row;
 }
+function workspaceFolderSection(name, entries, list, searching, savedWorkspaces, folderNames) {
+  const key = workspaceFolderKey(name);
+  const folder = document.createElement('section');
+  folder.className = 'bookmark-folder workspace-folder';
+  const header = document.createElement('div');
+  header.className = 'bookmark-folder-heading';
+  const children = document.createElement('div');
+  children.className = 'bookmark-folder-items';
+  children.hidden = !searching && collapsedFolders.has(key);
+  const toggle = button(t(''), () => {
+    children.hidden = !children.hidden;
+    if (children.hidden) collapsedFolders.add(key);
+    else collapsedFolders.delete(key);
+    toggle.setAttribute('aria-expanded', String(!children.hidden));
+  });
+  const title = document.createElement('span');
+  title.textContent = name;
+  toggle.append(icon('chevron'), icon('folder'), title);
+  toggle.title = name;
+  toggle.setAttribute('aria-expanded', String(!children.hidden));
+  const menu = () => chooseMenu([
+    [t('Rename Folder…'), () => editWorkspaceFolder(name)],
+    [t('Remove Folder'), async () => {
+      await api['remove-workspace-folder'](name);
+      collapsedFolders.delete(key);
+      await refreshWorkspaceLists();
+    }],
+  ]).catch(showError);
+  header.append(toggle);
+  header.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
+  // A workspace dragged onto the folder, or onto its open contents, moves into it. Rows of this folder keep their own drop.
+  folder.addEventListener('dragover', event => {
+    if (draggedOrder?.key !== 'workspaces' || draggedOrder.group === name) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    header.classList.add('order-drop-target');
+  });
+  folder.addEventListener('dragleave', event => {
+    if (!(event.relatedTarget instanceof Node) || !folder.contains(event.relatedTarget)) header.classList.remove('order-drop-target');
+  });
+  folder.addEventListener('drop', event => {
+    if (draggedOrder?.key !== 'workspaces' || draggedOrder.group === name) return;
+    event.preventDefault();
+    const id = draggedOrder.id;
+    draggedOrder = undefined;
+    header.classList.remove('order-drop-target');
+    moveWorkspace(id, name);
+  });
+  children.append(...entries.map(saved => workspaceRow(saved, list, savedWorkspaces, folderNames)));
+  folder.append(header, children);
+  return folder;
+}
+// Moves a saved workspace into `folder`, or to the top level when `folder` is ''. A folder that receives it opens.
+async function moveWorkspace(id, folder) {
+  try {
+    await api['move-workspace'](id, folder);
+    if (folder) collapsedFolders.delete(workspaceFolderKey(folder));
+    await refreshWorkspaceLists();
+  } catch (error) { showError(error); }
+}
+async function editWorkspaceFolder(previous) {
+  const name = await askName(previous || '', previous ? t('Rename folder') : t('New workspace folder'));
+  if (name === undefined) return;
+  try {
+    await api['save-workspace-folder'](name, previous);
+    if (previous && collapsedFolders.delete(workspaceFolderKey(previous))) collapsedFolders.add(workspaceFolderKey(name.trim()));
+    await refreshWorkspaceLists();
+  } catch (error) { showError(error); }
+}
+// Dropping a workspace on the list outside any folder puts it at the top level.
+for (const list of [byId('workspace-list'), byId('sidebar-workspace-list')]) {
+  list.addEventListener('dragover', event => {
+    if (event.target instanceof Element && event.target.closest('.bookmark-folder')) return;
+    if (draggedOrder?.key !== 'workspaces' || !draggedOrder.group) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  });
+  list.addEventListener('drop', event => {
+    if (event.target instanceof Element && event.target.closest('.bookmark-folder')) return;
+    if (draggedOrder?.key !== 'workspaces' || !draggedOrder.group) return;
+    event.preventDefault();
+    const id = draggedOrder.id;
+    draggedOrder = undefined;
+    moveWorkspace(id, '');
+  });
+}
+byId('sidebar-add-workspace-folder').addEventListener('click', () => editWorkspaceFolder());
+byId('add-workspace-folder').addEventListener('click', () => editWorkspaceFolder());
 async function refreshSidebarWorkspaces() {
   await renderWorkspaces(byId('sidebar-workspace-list'));
 }
@@ -4512,7 +4634,7 @@ const guideTopics = [
   ['File navigation', 'Use the star to save the current folder and the bookmark button to open saved paths. Local favorites are shared across local panels; remote favorites are saved per server account (host, port and user) on this Mac and shared by every bookmark, window and workspace that connects to it. Use the clock for recent paths. Mouse Back and Forward navigate visited paths. Right-click any file or folder and choose Copy Path to copy its full path.'],
   ['Transfer queue and folder compare', 'Open Compare folders from a remote pane to compare the current folders. Select files and queue them for transfer. The Transfers drawer shows progress with pause, cancel, and retry controls. Reconnect this SFTP session before retrying interrupted work.'],
   ['Tabs and splits', 'Drag tabs to reorder, group them, or drop a terminal on an edge to split. Right-click a tab to rename it, set its tab color, duplicate it, group it, or close it. Right-click a group name to rename the group or set its separate group color. ⌘D splits right; ⌘⇧D splits down.'],
-  ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs and keeps current sessions open. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
+  ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs as one tab group named after the workspace, and keeps current sessions open. Group saved workspaces into folders: right-click a folder to rename or remove it, drag a workspace onto a folder, or right-click a workspace and choose Move to. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
   ['PAM authentication', 'Keyboard-interactive questions appear in the session. Save reusable answers after a successful login, or create global exact-match and regular-expression rules in Preferences → Authentication. Saved values are plain text in the local profile file. Turn off automatic sending if you want to review answers first.'],
   ['Terminal triggers', 'Select recent terminal output and right-click to create a trigger. Choose notify, ask for input in the matching pane, or send a saved response when new output matches. Saved responses can contain multiple lines; each line is sent with Return. Enable or disable rules in the manager beside Snippets.'],
   ['Snippets and search', '⌘P opens snippets; choose one to paste it into the focused terminal. ⌘F searches terminal output. Return moves to the next match and Shift+Return moves to the previous match.'],

@@ -24,7 +24,7 @@ const stateRules = require('./state-rules.cjs');
 const savedAuth = require('./saved-auth.cjs');
 const hostKeyTrust = require('./host-key-trust.cjs');
 const { createWindowRegistry, ownedBy, cascadeBounds } = require('./window-registry.cjs');
-const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceName } = stateRules;
+const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceFolderNames, workspaceName } = stateRules;
 const expandHome = value => stateRules.expandHome(value, app.getPath('home'));
 const profile = input => stateRules.profile(input, app.getPath('home'));
 const snippetScope = context => stateRules.snippetScope(context, app.getPath('home'));
@@ -63,7 +63,7 @@ function syncUpdateBusy() {
 }
 
 // Lists every main window shows. When one of them changes, the other windows reload it.
-const sharedStateKeys = ['profiles', 'bookmarkFolders', 'bookmarkOrder', 'workspaces', 'connectionHistory'];
+const sharedStateKeys = ['profiles', 'bookmarkFolders', 'bookmarkOrder', 'workspaces', 'workspaceFolders', 'connectionHistory'];
 async function updateState(change) {
   const origin = requestContext.getStore()?.window;
   pendingWrites++;
@@ -421,6 +421,29 @@ handle('confirm-remove-workspace', async id => {
   });
   return true;
 });
+// Workspace folders follow the bookmark folders: a folder is a name, a workspace names the folder it is in ('' is the top
+// level), and removing a folder moves its workspaces to the top level.
+handle('workspace-folders', () => [...workspaceFolderNames(state)].sort((a, b) => a.localeCompare(b)));
+handle('save-workspace-folder', (value, previous) => updateState(next => {
+  const name = bookmarkFolderName(value);
+  const names = workspaceFolderNames(next);
+  if (name !== previous && names.has(name)) throw Error('A folder already uses that name.');
+  if (previous && !names.has(previous)) throw Error('Folder no longer exists.');
+  names.delete(previous);
+  names.add(name);
+  next.workspaceFolders = [...names];
+  if (previous) for (const item of next.workspaces) if (item.folder === previous) item.folder = name;
+}));
+handle('remove-workspace-folder', name => updateState(next => {
+  next.workspaceFolders = [...workspaceFolderNames(next)].filter(folder => folder !== name);
+  for (const item of next.workspaces) if (item.folder === name) item.folder = '';
+}));
+handle('move-workspace', (id, folder) => updateState(next => {
+  if (folder && !workspaceFolderNames(next).has(folder)) throw Error('Folder no longer exists.');
+  const saved = next.workspaces.find(item => item.id === id);
+  if (!saved) throw Error('Workspace no longer exists.');
+  saved.folder = folder || '';
+}));
 handle('snippets', context => {
   const scope = snippetScope(context);
   return state.snippets.filter(snippet => !snippet.scope || snippet.scope === scope);
