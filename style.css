@@ -16,6 +16,8 @@
   --selection: #dbe8f7;
   --danger: #ad322b;
   --success: #2e7142;
+  /* Favorite folder colors. The neutral family is the default; the values differ by theme. */
+  --favorite-charcoal: #2f3338; --favorite-graphite: #5d646e; --favorite-gray: #8a9099; --favorite-silver: #9ba1a9; --favorite-pearl: #c4c8ce;
   --terminal: #f4f5f7;
   --terminal-text: #25272b;
   --terminal-divider: #c3c8d0;
@@ -52,6 +54,7 @@
     --selection: #31455c;
     --danger: #ff9c92;
     --success: #7fd19a;
+    --favorite-charcoal: #d2d6dc; --favorite-graphite: #aeb4bd; --favorite-gray: #8f959e; --favorite-silver: #7b828c; --favorite-pearl: #5b6168;
   }
 }
 * { box-sizing: border-box; }
@@ -152,6 +155,8 @@ aside {
 .bookmark-folder-heading [aria-expanded=true] svg:first-child { transform: rotate(90deg); }
 .bookmark-folder-items { margin-left: var(--space-5); border-left: 1px solid var(--line); padding-left: var(--space-2); }
 .bookmark-drop { background: var(--selection); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The bookmark list while a bookmark from a folder can be dropped at the top level, last. */
+#hosts.root-drop { box-shadow: inset 0 -2px 0 var(--accent); }
 /* Insertion line while dragging a bookmark or a folder: above or below the row it will land next to. */
 .bookmark-row.drop-before, .bookmark-folder.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .bookmark-row.drop-after, .bookmark-folder.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
@@ -190,7 +195,6 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tab > button:first-child { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); max-width: 180px; }
 .tab > button:first-child > span { overflow: hidden; text-overflow: ellipsis; }
 .tab .icon-button { width: 22px; height: 24px; }
-.tab.agent-unseen > button:first-child::after { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .tab .tab-close { opacity: 0; pointer-events: none; transition: opacity 100ms ease; }
 .tab:hover .tab-close, .tab:focus-within .tab-close { opacity: 1; pointer-events: auto; }
 .tab .tab-close:focus-visible { opacity: 1; }
@@ -795,6 +799,18 @@ label:has(> .info-tip) > input:not([type=checkbox]):not([type=radio]), label:has
 /* The full path, wrapped at any character so long paths are never cut off. */
 .favorite-popover-row .favorite-path { min-width:0; overflow-wrap:anywhere; white-space:normal; color:var(--muted); font-size: var(--fs-xs); line-height:1.35; }
 .favorite-empty { color:var(--muted); font-size: var(--fs-xs); }
+/* Favorite folders in the file list and the folder tree: a bar and a light tint in the favorite's color. The name keeps its color. */
+.file-row.favorite-folder { box-shadow: inset 3px 0 0 var(--favorite-color); }
+.file-row.favorite-folder:not(.selected):not(:hover) { background: color-mix(in srgb, var(--favorite-color) 14%, transparent); }
+.file-row.favorite-folder .file-name svg { color: var(--favorite-color); }
+.file-tree-row.favorite-folder { box-shadow: inset 3px 0 0 var(--favorite-color); background: color-mix(in srgb, var(--favorite-color) 14%, transparent); }
+.file-tree-row.favorite-folder > button:last-child svg { color: var(--favorite-color); }
+.favorite-color-dialog { min-width: 260px; padding: 18px; }
+.favorite-color-dialog form { display: grid; gap: var(--space-7); }
+.favorite-color-dialog h3 { margin: 0; font-size: var(--fs-md); }
+.favorite-swatches { display: grid; grid-template-columns: repeat(6, 28px); gap: var(--space-5); justify-content: start; }
+.favorite-swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--swatch); }
+.favorite-swatch[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 760px) {
   .compare-heading { display:none; }
   .compare-row { grid-template-columns:20px minmax(0,1fr) 100px; }

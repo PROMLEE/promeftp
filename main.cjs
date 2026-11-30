@@ -24,7 +24,7 @@ const stateRules = require('./state-rules.cjs');
 const savedAuth = require('./saved-auth.cjs');
 const hostKeyTrust = require('./host-key-trust.cjs');
 const { createWindowRegistry, ownedBy, cascadeBounds } = require('./window-registry.cjs');
-const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceName } = stateRules;
+const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceFolderNames, workspaceName } = stateRules;
 const expandHome = value => stateRules.expandHome(value, app.getPath('home'));
 const profile = input => stateRules.profile(input, app.getPath('home'));
 const snippetScope = context => stateRules.snippetScope(context, app.getPath('home'));
@@ -63,7 +63,7 @@ function syncUpdateBusy() {
 }
 
 // Lists every main window shows. When one of them changes, the other windows reload it.
-const sharedStateKeys = ['profiles', 'bookmarkFolders', 'bookmarkOrder', 'workspaces', 'connectionHistory'];
+const sharedStateKeys = ['profiles', 'bookmarkFolders', 'bookmarkOrder', 'workspaces', 'workspaceFolders', 'connectionHistory'];
 async function updateState(change) {
   const origin = requestContext.getStore()?.window;
   pendingWrites++;
@@ -411,6 +411,52 @@ handle('update-workspace', async (id, tabs, layout = {}, options = {}) => {
   });
   return updated;
 });
+// Auto-update keeps a workspace with its flag on in step with the tabs of the one window that opened it. Only that window
+// may save to it, so two windows never take turns overwriting the same workspace. The map holds workspace id → window.
+const workspaceAutoOwners = new Map();
+function releaseWorkspaceAutoUpdates(window) {
+  for (const [id, owner] of workspaceAutoOwners) if (owner === window) workspaceAutoOwners.delete(id);
+}
+handle('set-workspace-auto-update', async (id, enabled) => {
+  await updateState(next => {
+    const saved = next.workspaces.find(item => item.id === id);
+    if (!saved) throw Error('Workspace no longer exists.');
+    if (enabled) saved.autoUpdate = true;
+    else delete saved.autoUpdate;
+  });
+  if (!enabled) workspaceAutoOwners.delete(id);
+});
+// A window asks to keep this workspace up to date. It is refused while another open window already holds it.
+handle('claim-workspace-auto-update', id => {
+  const window = requestContext.getStore()?.window;
+  if (!window || !state.workspaces.some(item => item.id === id && item.autoUpdate)) return false;
+  const owner = workspaceAutoOwners.get(id);
+  if (owner && owner !== window && mainWindows.has(owner)) return false;
+  workspaceAutoOwners.set(id, window);
+  return true;
+});
+handle('release-workspace-auto-update', id => {
+  const window = requestContext.getStore()?.window;
+  if (workspaceAutoOwners.get(id) === window) workspaceAutoOwners.delete(id);
+});
+// Saves the tabs a window holds to its auto-update workspace. Unlike update-workspace it asks no confirmation, and it
+// returns null when this window no longer holds the workspace or the flag is off, so the window stops sending saves.
+handle('autosave-workspace', async (id, tabs, layout = {}) => {
+  const window = requestContext.getStore()?.window;
+  const saved = state.workspaces.find(item => item.id === id);
+  if (!saved?.autoUpdate || !window || workspaceAutoOwners.get(id) !== window) return null;
+  const fields = workspaceLayout(tabs, layout);
+  let updated = null;
+  await updateState(next => {
+    const index = next.workspaces.findIndex(item => item.id === id);
+    if (index < 0) return;
+    const { panes, ...rest } = next.workspaces[index];
+    updated = { ...rest, ...fields };
+    if (!fields.panes) delete updated.panes;
+    next.workspaces[index] = updated;
+  });
+  return updated;
+});
 handle('confirm-remove-workspace', async id => {
   const saved = state.workspaces.find(item => item.id === id);
   if (!saved) return false;
@@ -422,8 +468,32 @@ handle('confirm-remove-workspace', async id => {
   await updateState(next => {
     next.workspaces = next.workspaces.filter(item => item.id !== id);
   });
+  workspaceAutoOwners.delete(id);
   return true;
 });
+// Workspace folders follow the bookmark folders: a folder is a name, a workspace names the folder it is in ('' is the top
+// level), and removing a folder moves its workspaces to the top level.
+handle('workspace-folders', () => [...workspaceFolderNames(state)].sort((a, b) => a.localeCompare(b)));
+handle('save-workspace-folder', (value, previous) => updateState(next => {
+  const name = bookmarkFolderName(value);
+  const names = workspaceFolderNames(next);
+  if (name !== previous && names.has(name)) throw Error('A folder already uses that name.');
+  if (previous && !names.has(previous)) throw Error('Folder no longer exists.');
+  names.delete(previous);
+  names.add(name);
+  next.workspaceFolders = [...names];
+  if (previous) for (const item of next.workspaces) if (item.folder === previous) item.folder = name;
+}));
+handle('remove-workspace-folder', name => updateState(next => {
+  next.workspaceFolders = [...workspaceFolderNames(next)].filter(folder => folder !== name);
+  for (const item of next.workspaces) if (item.folder === name) item.folder = '';
+}));
+handle('move-workspace', (id, folder) => updateState(next => {
+  if (folder && !workspaceFolderNames(next).has(folder)) throw Error('Folder no longer exists.');
+  const saved = next.workspaces.find(item => item.id === id);
+  if (!saved) throw Error('Workspace no longer exists.');
+  saved.folder = folder || '';
+}));
 handle('snippets', context => {
   const scope = snippetScope(context);
   return state.snippets.filter(snippet => !snippet.scope || snippet.scope === scope);
@@ -1962,6 +2032,8 @@ function getAgent() {
   if (!agent) throw Error(agentStartupError || 'Agent integration is unavailable.');
   return agent;
 }
+// Resolves to 'session' when the user allows this command and every later command of this agent session without asking,
+// true when only this command is allowed, and false when it is denied. The agent session keeps that choice in memory only.
 function approveAgentCommand(session, command, profile, client) {
   const endpoint = session.endpoint || '';
   const resolvedHost = /^hostname (.+)$/m.exec(endpoint)?.[1] || profile.host;
@@ -1969,13 +2041,14 @@ function approveAgentCommand(session, command, profile, client) {
   const resolvedPort = /^port (.+)$/m.exec(endpoint)?.[1] || String(profile.port || 22);
   const jumpHost = /^proxyjump (.+)$/m.exec(endpoint)?.[1];
   return dialog.showMessageBox(preferencesWindow || primaryWindow(), {
-    type: 'warning', message: localized('Allow this SSH command once?'),
+    type: 'warning', message: localized('Allow this SSH command?'),
     detail: [String(client).replace(/[\p{C}]/gu, ''), `${localized('Bookmark')}: ${profile.label || profile.host}`,
       `${localized('SSH target')}: ${resolvedUser}@${resolvedHost}:${resolvedPort}`,
       ...(jumpHost && jumpHost !== 'none' ? [`${localized('Jump host')}: ${jumpHost}`] : []),
       '', command].join('\n'),
-    buttons: [localized('Deny'), localized('Run Command')], defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
-  }).then(({ response }) => response === 1);
+    buttons: [localized('Deny'), localized('Run Command'), localized('Always Allow This Session')],
+    defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
+  }).then(({ response }) => (response === 2 ? 'session' : response === 1));
 }
 function agentKnownHostsPath() {
   return path.join(app.getPath('userData'), 'agent', 'known_hosts');
@@ -2251,10 +2324,19 @@ async function createMainWindow() {
   created.on('closed', () => {
     mainWindows.remove(created);
     closeWindowSessions(created);
+    releaseWorkspaceAutoUpdates(created);
   });
   await created.loadFile('index.html');
   return created;
 }
+
+// Opens a new window that restores the given tab. The renderer closes the original tab once this resolves.
+handle('open-tabs-window', async (tabs, layout = {}) => {
+  const fields = workspaceLayout(tabs, layout);
+  const created = await createMainWindow();
+  created.webContents.send('restore-tabs', fields);
+  return true;
+});
 
 // Set once the first window has opened; a relaunch during startup does not open a second one.
 let windowsReady = false;
@@ -2302,8 +2384,34 @@ app.whenReady().then(async () => {
   app.exit(1);
 });
 let waitingForTransfersBeforeQuit = false;
+// Set once the user confirms quitting while sessions are open, so the quit that follows does not ask again.
+let quitConfirmed = false;
+let quitPromptOpen = false;
+// Sessions and agent tabs that quitting would close.
+const openSessionCount = () => sessions.size + agentViews.size;
+async function confirmQuitWithSessions() {
+  const count = openSessionCount();
+  const { response } = await dialog.showMessageBox(primaryWindow(), {
+    type: 'warning', message: localized('Quit with open sessions?'),
+    detail: `${localized('Sessions')}: ${count}\n${localized('Quitting closes every open session and agent tab.')}`,
+    buttons: [localized('Cancel'), localized('Quit')], defaultId: 0, cancelId: 0,
+  });
+  return response === 1;
+}
 app.on('before-quit', event => {
   if (waitingForTransfersBeforeQuit) return;
+  if (!quitConfirmed && openSessionCount() > 0) {
+    event.preventDefault();
+    if (quitPromptOpen) return;
+    quitPromptOpen = true;
+    confirmQuitWithSessions().catch(() => false).then(confirmed => {
+      quitPromptOpen = false;
+      if (!confirmed) return;
+      quitConfirmed = true;
+      app.quit();
+    });
+    return;
+  }
   if (!queuedTransferBusy) { agent?.stop(); return; }
   event.preventDefault(); waitingForTransfersBeforeQuit = true; agent?.stop();
   Promise.resolve(transferQueue?.stop()).finally(() => app.quit());

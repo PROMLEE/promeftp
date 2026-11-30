@@ -63,7 +63,7 @@ function dropSide(event, element) {
   return event.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
 }
 function clearDropMarkers() {
-  for (const element of document.querySelectorAll('.drop-before, .drop-after, .bookmark-drop')) element.classList.remove('drop-before', 'drop-after', 'bookmark-drop');
+  for (const element of document.querySelectorAll('.drop-before, .drop-after, .bookmark-drop, .root-drop')) element.classList.remove('drop-before', 'drop-after', 'bookmark-drop', 'root-drop');
 }
 function showDropMarker(element, side) {
   if (element.classList.contains('drop-' + side)) return;
@@ -171,8 +171,7 @@ function bookmarkRow(entry) {
     ['Open SSH Tab', () => start(entry, 'ssh')],
     ['Open SFTP Tab', () => start(entry, 'sftp')],
     null,
-    ['Move to Bookmarks', () => moveBookmark(entry, ''), Boolean(entry.group)],
-    ...orderedFolderNames().map(folder => ['Move to ' + folder, () => moveBookmark(entry, folder), folder !== entry.group]),
+    [t('Copy Bookmark Name'), () => api['write-clipboard'](entry.label || entry.host || '')],
     null,
     ['Delete Bookmark', async () => {
       await api['remove-profile'](entry.id);
@@ -238,6 +237,9 @@ function bookmarkFolder(name, entries, searching) {
     else collapsedFolders.delete(name);
     toggle.setAttribute('aria-expanded', String(!children.hidden));
   });
+  // A bookmark held over a collapsed folder opens it after a short pause, so it can be dropped among its bookmarks.
+  let expandTimer;
+  const cancelExpand = () => { clearTimeout(expandTimer); expandTimer = undefined; };
   const title = document.createElement('span');
   title.textContent = name;
   toggle.append(icon('chevron'), icon('folder'), title);
@@ -281,9 +283,18 @@ function bookmarkFolder(name, entries, searching) {
       clearDropMarkers();
       folder.classList.add('bookmark-drop');
     }
+    if (children.hidden && expandTimer === undefined) {
+      expandTimer = setTimeout(() => {
+        expandTimer = undefined;
+        if (draggedBookmark && children.hidden) toggle.click();
+      }, 600);
+    }
   });
   folder.addEventListener('dragleave', event => {
-    if (!(event.relatedTarget instanceof Node) || !folder.contains(event.relatedTarget)) folder.classList.remove('bookmark-drop', 'drop-before', 'drop-after');
+    if (!(event.relatedTarget instanceof Node) || !folder.contains(event.relatedTarget)) {
+      cancelExpand();
+      folder.classList.remove('bookmark-drop', 'drop-before', 'drop-after');
+    }
   });
   folder.addEventListener('drop', event => {
     if (draggedFolder) {
@@ -299,6 +310,7 @@ function bookmarkFolder(name, entries, searching) {
     if (!draggedBookmark || draggedBookmark.group === name) return;
     event.preventDefault();
     const entry = draggedBookmark;
+    cancelExpand();
     clearLayoutDrag();
     clearDropMarkers();
     placeBookmark(entry, name);
@@ -327,16 +339,23 @@ function renderHosts() {
   byId('host-empty').textContent = query ? 'No matching bookmarks' : 'No bookmarks';
 }
 
-// A bookmark dropped on the empty part of the list, below every folder and bookmark, goes to the top level, last.
+// A bookmark taken out of a folder and dropped on the list outside any bookmark or folder goes to the top level, last.
+// The list outlines itself while that drop is possible, so it is clear where the bookmark will land.
+const isListGap = event => !event.target.closest('.bookmark-row, .bookmark-folder');
 byId('hosts').addEventListener('dragover', event => {
-  if (event.target !== event.currentTarget || !draggedBookmark?.group) return;
+  if (!draggedBookmark?.group || !isListGap(event)) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
+  byId('hosts').classList.add('root-drop');
+});
+byId('hosts').addEventListener('dragleave', event => {
+  if (!(event.relatedTarget instanceof Node) || !byId('hosts').contains(event.relatedTarget)) byId('hosts').classList.remove('root-drop');
 });
 byId('hosts').addEventListener('drop', event => {
-  if (event.target !== event.currentTarget || !draggedBookmark?.group) return;
+  if (!draggedBookmark?.group || !isListGap(event)) return;
   event.preventDefault();
   const entry = draggedBookmark;
+  byId('hosts').classList.remove('root-drop');
   clearLayoutDrag();
   clearDropMarkers();
   placeBookmark(entry, '');
@@ -349,7 +368,6 @@ function activate(id, focus = true) {
   const session = sessions.get(id);
   const selectedTab = session?.tabRecord;
   if (selectedTab) selectedTab.focus = id;
-  selectedTab?.element.classList.remove('agent-unseen');
   for (const tab of tabRecords) {
     const inFilter = selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup);
     tab.root.hidden = tab !== selectedTab || !inFilter;
@@ -1288,6 +1306,48 @@ function pickColor(current, onPick) {
   dialog.showModal();
 }
 
+// Favorite colors: the neutral family first (the default look), then the tab colors. The neutral values differ by theme in style.css.
+const favoriteColorNames = ['charcoal', 'graphite', 'gray', 'silver', 'pearl'];
+const defaultFavoriteColor = 'gray';
+function favoriteColorValue(key) {
+  if (Object.hasOwn(tabColors, key)) return tabColors[key];
+  return `var(--favorite-${favoriteColorNames.includes(key) ? key : defaultFavoriteColor})`;
+}
+// Resolves to the chosen color key, or undefined when the dialog is cancelled.
+function pickFavoriteColor(current) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'favorite-color-dialog';
+  dialog.dataset.blocking = '';
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  const title = document.createElement('h3');
+  title.textContent = t('Favorite Color');
+  const grid = document.createElement('div');
+  grid.className = 'favorite-swatches';
+  const selected = current || defaultFavoriteColor;
+  let picked;
+  for (const key of [...favoriteColorNames, ...Object.keys(tabColors)]) {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.className = 'favorite-swatch';
+    swatch.style.setProperty('--swatch', favoriteColorValue(key));
+    swatch.setAttribute('aria-label', t(key[0].toUpperCase() + key.slice(1)));
+    swatch.setAttribute('aria-pressed', String(key === selected));
+    swatch.addEventListener('click', () => { picked = key; dialog.close(); });
+    grid.append(swatch);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'color-picker-actions';
+  actions.append(button(t('Cancel'), () => dialog.close()));
+  form.append(title, grid, actions);
+  dialog.append(form);
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => { resolve(picked); dialog.remove(); }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 async function chooseMenu(entries) {
   const key = await api['context-menu'](entries.map((entry, id) => entry && {
     id, label: entry[0], enabled: entry[2], checked: entry[3],
@@ -1489,7 +1549,7 @@ function makeTab(input, mode, options) {
   const record = {
     element, mode, name: options.name || '',
     label: input.label || input.host, group: options.group || '', groupColor: options.groupColor || '', color: options.color || '',
-    agent: options.agent === true,
+    agent: Boolean(options.agent),
   };
   // An agent tab already says AGENT in its label, so it has no mode suffix.
   const modeSuffix = record.agent ? '' : ' · ' + mode.toUpperCase();
@@ -1508,24 +1568,8 @@ function makeTab(input, mode, options) {
     record.root?.style.setProperty('--pane-tint', tint || 'transparent');
   }
   async function duplicateTab() {
-    const root = record.fileLayout?.remotesRoot || record.root;
-    const entries = [];
-    let focus = null;
-    function encode(node) {
-      if (node.axis) return { axis: node.axis, ratio: node.ratio, first: encode(node.firstElementChild), second: encode(node.lastElementChild) };
-      const session = sessions.get(node.dataset.session);
-      if (!session) throw Error('A pane in this tab has closed.');
-      const index = entries.length;
-      entries.push({ mode: session.mode, input: session.input, local: session.fileLayout?.local?.directory ?? session.localDirectory,
-        remote: session.remoteDirectory });
-      if (session.id === record.focus) focus = index;
-      return index;
-    }
-    const firstPane = root.firstElementChild;
-    if (!firstPane) return;
-    const tree = encode(firstPane);
-    restoreWorkspace({ tabs: entries, panes: [{ name: record.name, group: record.group, groupColor: record.groupColor, color: record.color,
-      tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus });
+    const saved = tabWorkspace(record);
+    if (saved) restoreWorkspace(saved, { keepGroups: true });
   }
   updateCaption();
   const menu = () => chooseMenu([
@@ -1554,6 +1598,7 @@ function makeTab(input, mode, options) {
     ]),
     null,
     ['Close Tab', () => closeTab(record)],
+    ...tabStripMenu(record),
   ]).catch(showError);
   element.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
   const closeButton = iconButton('close', 'Close tab', () => closeTab(record));
@@ -1621,6 +1666,56 @@ function closeTab(record) {
   record.root.remove();
   renderTabs();
   if (wasActive) activate(tabRecords.at(-1)?.focus);
+}
+function closeTabs(records) {
+  for (const record of records) closeTab(record);
+}
+// The tabs shown in the strip, in the order they appear there (a group filter hides the rest).
+function visibleTabStrip() {
+  return [...tabGroups.querySelectorAll('.tab')].map(element => tabRecords.find(tab => tab.element === element)).filter(Boolean);
+}
+// A tab as a one-tab workspace: its panes and their connections, for restoreWorkspace or a new window. Null when empty.
+function tabWorkspace(record) {
+  const root = record.fileLayout?.remotesRoot || record.root;
+  const entries = [];
+  let focus = null;
+  function encode(node) {
+    if (node.axis) return { axis: node.axis, ratio: node.ratio, first: encode(node.firstElementChild), second: encode(node.lastElementChild) };
+    const session = sessions.get(node.dataset.session);
+    if (!session) throw Error('A pane in this tab has closed.');
+    const index = entries.length;
+    entries.push({ mode: session.mode, input: session.input, local: session.fileLayout?.local?.directory ?? session.localDirectory,
+      remote: session.remoteDirectory });
+    if (session.id === record.focus) focus = index;
+    return index;
+  }
+  const firstPane = root.firstElementChild;
+  if (!firstPane) return null;
+  const tree = encode(firstPane);
+  return { tabs: entries, panes: [{ name: record.name, group: record.group, groupColor: record.groupColor, color: record.color,
+    tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus };
+}
+// The bulk close and move entries of a tab's right-click menu. Agent tabs cannot be moved: they are not saved.
+function tabStripMenu(record) {
+  const strip = visibleTabStrip();
+  const index = strip.indexOf(record);
+  return [
+    null,
+    [t('Close Tabs to the Right'), () => closeTabs(strip.slice(index + 1)), index >= 0 && index < strip.length - 1],
+    [t('Close Tabs to the Left'), () => closeTabs(strip.slice(0, Math.max(index, 0))), index > 0],
+    [t('Close Other Tabs'), () => closeTabs(strip.filter(tab => tab !== record)), strip.length > 1],
+    [t('Close All Tabs'), () => closeTabs(strip), strip.length > 0],
+    null,
+    [t('Move to New Window'), () => moveTabToNewWindow(record).catch(showError), !record.agent],
+  ];
+}
+// Opens the tab in a new window, which reconnects it from the saved settings, then closes it here.
+// The old connection cannot move: its terminal and shell belong to this window's renderer.
+async function moveTabToNewWindow(record) {
+  const saved = tabWorkspace(record);
+  if (!saved) return;
+  await api['open-tabs-window'](saved.tabs, saved);
+  if (tabRecords.includes(record)) closeTab(record);
 }
 
 // Keep in sync with MAX_LOCAL_PANES in state-rules.cjs
@@ -1818,7 +1913,8 @@ function start(input, mode, options = {}) {
   status(session, mode === 'local' ? 'Starting…' : 'Connecting…');
   setupTerminal(session, label);
   if (mode === 'sftp') setupFiles(session);
-  if (!options.deferActivation) activate(id);
+  // An agent tab takes focus only when no dialog is open, so it never pulls focus away from a dialog the user is in.
+  if (!options.deferActivation) activate(id, !options.agent || !document.querySelector('dialog[open]'));
   // An agent tab shows a session the agent already opened. There is nothing to connect.
   if (options.agent) {
     session.status.hidden = true;
@@ -1838,7 +1934,7 @@ function applySharedStateChange(keys) {
   if (!Array.isArray(keys)) return;
   if (['profiles', 'bookmarkFolders', 'bookmarkOrder'].some(key => keys.includes(key))) refresh().catch(showError);
   if (keys.includes('connectionHistory') && !historyPanel.hidden) refreshHistory();
-  if (keys.includes('workspaces')) {
+  if (keys.includes('workspaces') || keys.includes('workspaceFolders')) {
     refreshSidebarWorkspaces().catch(() => {});
     if (workspaceDialog.open) renderWorkspaces().catch(() => {});
   }
@@ -1963,7 +2059,7 @@ api.onSession(({ id, event, value }) => {
       session.toolbar.hidden = false;
       session.refreshFileControls?.();
     } else api.resize(id, session.terminal.cols, session.terminal.rows).catch(() => {});
-    session.load?.(session.remoteDirectory || '.');
+    session.load?.(session.remoteDirectory || '.', true);
   }
   if (event === 'error') status(session, value, true);
   if (event === 'closed') {
@@ -1978,24 +2074,18 @@ api.onSession(({ id, event, value }) => {
   }
 });
 
-// A terminal tab for an agent session (SSH or SFTP). Its id is the main process view id. The tab does not take focus.
+// A terminal tab for an agent session (SSH or SFTP). Its id is the main process view id. The tab opens selected and takes focus.
 function startAgentView(id, value) {
   if (sessions.has(id)) return;
   const name = agentText(value?.label) || 'SSH';
   const mode = value?.mode === 'sftp' ? 'sftp' : 'ssh';
   start({ label: name + ' · AGENT' + (mode === 'sftp' ? ' · SFTP' : ''), host: name }, 'ssh',
-    { id, agent: agentText(value?.client) || t('Agent'), agentMode: mode, deferActivation: true });
+    { id, agent: agentText(value?.client) || t('Agent'), agentMode: mode });
   const session = sessions.get(id);
   // What the agent may do, written first so the tab says what the session is for before any status line.
   session?.terminal.write(agentNote(t('Client') + ': ' + (agentText(value?.client) || t('Agent')) + ' · ' + t('Bookmark') + ': ' +
     agentText(value?.label) + ' (' + (agentText(value?.user) ? agentText(value.user) + '@' : '') + agentText(value?.host) + ') · ' +
     t('Mode') + ': ' + mode.toUpperCase()) + agentNote(t('Access') + ': ' + agentAccessText(value?.access)));
-  // The tab is added without being selected, so it stays hidden and shows a dot until the user opens it.
-  const record = session?.tabRecord;
-  if (record) {
-    record.root.hidden = true;
-    record.element.classList.add('agent-unseen');
-  }
 }
 // A line in an agent tab, dimmed and prefixed so it reads apart from the user's shell output.
 const agentNote = text => '\r\n\x1b[2m[agent] ' + text + '\x1b[0m\r\n';
@@ -2376,6 +2466,27 @@ function fileIcon(entry) {
 }
 const fileColumnVisibility = { size: true, modifiedAt: true, type: true };
 try { Object.assign(fileColumnVisibility, JSON.parse(localStorage.getItem('sftp-columns'))); } catch {}
+// The file list's sort (column and direction), kept apart for local and remote panes and saved on this device,
+// so it survives a restart. Stored as { local: { key, descending }, remote: { key, descending } }.
+const fileSortStorageKey = 'sftp-sort';
+const fileSortKeys = new Set(['name', 'size', 'modifiedAt', 'type']);
+function savedFileSorts() {
+  try {
+    const value = JSON.parse(localStorage.getItem(fileSortStorageKey));
+    return value && typeof value === 'object' ? value : {};
+  } catch { return {}; }
+}
+// Anything unknown, such as a damaged value, falls back to the default: name, ascending.
+function savedFileSort(kind) {
+  const saved = savedFileSorts()[kind];
+  if (!fileSortKeys.has(saved?.key)) return { sortKey: 'name', sortDescending: false };
+  return { sortKey: saved.key, sortDescending: saved.descending === true };
+}
+function saveFileSort(side) {
+  const all = savedFileSorts();
+  all[toolbarKind(side)] = { key: side.sortKey, descending: side.sortDescending === true };
+  try { localStorage.setItem(fileSortStorageKey, JSON.stringify(all)); } catch {}
+}
 function fileType(entry) {
   if (entry.directory) return t('Folder');
   if (entry.link) return t('Link');
@@ -2768,7 +2879,7 @@ function setupFiles(session) {
     if (side !== 'local') (session.tabRecord.fileLayout ? session.pane : layout.remotesRoot).append(element);
     const entry = {
       side, element, address, location, pathBar, pathSpace, breadcrumbs, back, forward, favoriteToggle, favorites, history, tools, items, body, tree,
-      folders: new Map(), expanded: new Set(['/']), entries: [], selected: new Set(), sortKey: 'name', sortDescending: false,
+      folders: new Map(), expanded: new Set(['/']), entries: [], selected: new Set(), ...savedFileSort(side === 'local' ? 'local' : 'remote'),
       sortName, sortSize, sortModified, sortType, pathHistory: [], pathHistoryIndex: -1, pendingPathIndex: undefined, localRequest: 0,
       filterBar, filterField, filterCount, filterButton, filterText: '',
       toolbarControls: new Map([['filter', filterButton], ['back', back], ['forward', forward], ['favorite', favoriteToggle], ['favorites', favorites], ['recent', history]]),
@@ -2874,6 +2985,7 @@ function setupFiles(session) {
     const scope = isLocal(side) ? 'local' : session.input;
     const values = await api['sftp-favorites'](scope, legacy);
     favoritesCache.set(side, values);
+    refreshFavoriteMarks(side);
     if (legacy.length) { try { localStorage.removeItem(key); } catch {} }
     syncFavoriteControl(side);
   }
@@ -2887,9 +2999,19 @@ function setupFiles(session) {
     side.favoriteToggle.title = t(hint);
     side.favoriteToggle.setAttribute('aria-label', t(hint));
   }
+  // A favorite folder is marked wherever its exact path shows up: in the file list and in the folder tree.
+  function markFavorite(side, element) {
+    const item = favoriteFolders(side).find(value => value.path === element.dataset.path);
+    element.classList.toggle('favorite-folder', Boolean(item));
+    if (item) element.style.setProperty('--favorite-color', favoriteColorValue(item.color));
+    else element.style.removeProperty('--favorite-color');
+  }
+  function refreshFavoriteMarks(side) {
+    for (const element of [...side.items.querySelectorAll('[data-path]'), ...side.tree.querySelectorAll('[data-path]')]) markFavorite(side, element);
+  }
   async function mutateFavorite(side, change) {
     const result = await api['mutate-sftp-favorite'](isLocal(side) ? 'local' : session.input, change);
-    favoritesCache.set(side, result); syncFavoriteControl(side); return result;
+    favoritesCache.set(side, result); syncFavoriteControl(side); refreshFavoriteMarks(side); return result;
   }
   function toggleFavorite(side) {
     const current = currentDirectory(side);
@@ -2911,13 +3033,14 @@ function setupFiles(session) {
         const row = document.createElement('button'); row.type = 'button'; row.className = 'favorite-popover-row'; row.draggable = true; row.title = item.path;
         const name = document.createElement('span'); name.textContent = item.displayName;
         const location = document.createElement('small'); location.className = 'favorite-path'; location.textContent = item.path;
-        row.append(icon('folder'), name, location);
+        const glyph = icon('folder'); glyph.style.color = favoriteColorValue(item.color);
+        row.append(glyph, name, location);
         row.addEventListener('click', () => { navigate(side, item.path); popover.remove(); });
         row.addEventListener('contextmenu', async event => {
           event.preventDefault(); event.stopPropagation();
           try {
           const action = await api['context-menu']([
-            { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') },
+            { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') }, { id: 'color', label: t('Change Color…') },
             { id: 'up', label: t('Move Up'), enabled: index > 0 }, { id: 'down', label: t('Move Down'), enabled: index < favoriteFolders(side).length - 1 }, null,
             { id: 'remove', label: t('Remove from Favorites') },
           ]);
@@ -2931,6 +3054,10 @@ function setupFiles(session) {
             const value = await askName(item.path, 'Edit Favorite Path');
             if (value === undefined) return;
             await mutateFavorite(side, { action: 'edit-path', id: item.id, path: value }); render(); return;
+          } else if (action === 'color') {
+            const value = await pickFavoriteColor(item.color);
+            if (value === undefined) return;
+            await mutateFavorite(side, { action: 'color', id: item.id, color: value }); render(); return;
           } else if (action === 'remove') { await mutateFavorite(side, { action, id: item.id }); render(); return; }
           else if (action === 'up' || action === 'down') {
             const target = index + (action === 'up' ? -1 : 1); [values[index], values[target]] = [values[target], values[index]];
@@ -2966,7 +3093,7 @@ function setupFiles(session) {
     if (chosen === null) return;
     const item = items[chosen];
     const action = await api['context-menu']([
-      { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') },
+      { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') }, { id: 'color', label: t('Change Color…') },
       { id: 'up', label: t('Move Up'), enabled: chosen > 0 }, { id: 'down', label: t('Move Down'), enabled: chosen < items.length - 1 },
       null, { id: 'remove', label: t('Remove from Favorites') },
     ]);
@@ -2980,6 +3107,9 @@ function setupFiles(session) {
       const value = await askName(item.path, 'Edit Favorite Path');
       if (value === undefined) return;
       await mutateFavorite(side, { action: 'edit-path', id: item.id, path: value });
+    } else if (action === 'color') {
+      const value = await pickFavoriteColor(item.color);
+      if (value !== undefined) await mutateFavorite(side, { action: 'color', id: item.id, color: value });
     } else if (action === 'remove') await mutateFavorite(side, { action, id: item.id });
     else if (action === 'up' || action === 'down') {
       const values = [...items], target = action === 'up' ? chosen - 1 : chosen + 1;
@@ -3098,8 +3228,13 @@ function setupFiles(session) {
     render(side, hiddenFiles ? result.entries : result.entries.filter(entry => !entry.name.startsWith('.')));
   }
 
-  async function loadRemote(target) {
+  // restoredRemote is the folder a workspace or connection opened with, kept as saved while the user has not moved away from it.
+  // The server may report that folder under another name (a trailing slash, a symlink), and such a report is not a change.
+  async function loadRemote(target, { restored = false } = {}) {
+    const same = target === session.remoteDirectory;
     const result = await api.sftp(session.id, 'list', target);
+    if (restored) session.restoredRemote = session.restoredRemote ?? (target.startsWith('/') ? target : undefined);
+    else if (!same) session.restoredRemote = undefined;
     session.remoteDirectory = result.directory;
     showPath(remote, result.directory);
     render(remote, result.entries);
@@ -3146,6 +3281,8 @@ function setupFiles(session) {
       open.title = path;
       if (path === currentDirectory(side)) open.setAttribute('aria-current', 'location');
       row.append(toggle, open);
+      row.dataset.path = path;
+      markFavorite(side, row);
       row.addEventListener('contextmenu', event => {
         event.preventDefault();
         chooseMenu([
@@ -3299,6 +3436,7 @@ function setupFiles(session) {
   function setSort(side, key) {
     if (side.sortKey === key) side.sortDescending = !side.sortDescending;
     else { side.sortKey = key; side.sortDescending = key === 'modifiedAt'; }
+    saveFileSort(side);
     render(side, side.allEntries ?? side.entries);
   }
 
@@ -3397,6 +3535,7 @@ function setupFiles(session) {
     for (const entry of side.entries) {
       const row = document.createElement('div');
       row.className = 'file-row';
+      if (entry.directory && !entry.link) { row.dataset.path = itemPath(side, entry.name); markFavorite(side, row); }
       const name = button(entry.name, event => {
         if (entry.link) {
           if (!event.shiftKey && !event.metaKey) navigate(side, itemPath(side, entry.name));
@@ -3719,8 +3858,8 @@ function setupFiles(session) {
     layout.refreshLocalControls = refreshLocalTools;
   }
   session.applyFavorites = (scope, items) => {
-    if (scope === 'local') for (const pane of layout.locals) { favoritesCache.set(pane, items || []); syncFavoriteControl(pane); }
-    else { favoritesCache.set(remote, items || []); syncFavoriteControl(remote); }
+    if (scope === 'local') for (const pane of layout.locals) { favoritesCache.set(pane, items || []); syncFavoriteControl(pane); refreshFavoriteMarks(pane); }
+    else { favoritesCache.set(remote, items || []); syncFavoriteControl(remote); refreshFavoriteMarks(remote); }
   };
   const newRemoteFolder = iconButton('plus', 'New remote folder', async () => {
     const name = await askName('');
@@ -3746,7 +3885,7 @@ function setupFiles(session) {
     const focused = [remote, ...layout.locals].find(side => side.element.contains(document.activeElement));
     openFilter(focused || (session.ready ? remote : activeLocal()));
   };
-  session.load = target => run(() => loadRemote(target));
+  session.load = (target, restored = false) => run(() => loadRemote(target, { restored }));
   session.refreshRemote = () => session.remoteDirectory && refreshFolder(remote, session.remoteDirectory);
   session.refreshLocal = () => Promise.all(layout.locals.filter(side => side.directory).map(side => refreshFolder(side, side.directory)));
   session.transferFiles = transfer;
@@ -4357,7 +4496,19 @@ byId('transfer-toggle').addEventListener('click', hideTransferDrawer);
 const workspaceDialog = byId('workspaces-dialog');
 const workspaceForm = byId('workspace-form');
 const workspaceMessage = byId('workspace-message');
-function restoreWorkspace(saved) {
+// A tab group name for tabs opened now: the base name, or the base with a number when an open group already has it.
+function newTabGroupName(base) {
+  const names = new Set(tabRecords.map(tab => tab.group));
+  const stem = base.trim().slice(0, 34);
+  let name = stem;
+  for (let i = 2; names.has(name); i++) name = `${stem} ${i}`;
+  return name;
+}
+// Opening a saved workspace puts all of its tabs into one tab group named after the workspace, so the tabs open together.
+// Duplicate Tab passes keepGroups to keep the source tab's group.
+function restoreWorkspace(saved, { keepGroups = false } = {}) {
+  const group = keepGroups ? '' : newTabGroupName(saved.name);
+  const alreadyOpen = new Set(tabRecords);
   let layout = saved.panes;
   if (!layout) {
     layout = saved.tabs.map(({ group }, tree) => ({ group, tree }));
@@ -4371,7 +4522,7 @@ function restoreWorkspace(saved) {
     let first = entry.tree;
     while (typeof first !== 'number') first = first.first;
     const tab = saved.tabs[first];
-    const record = makeTab(tab.input, tab.mode, entry);
+    const record = makeTab(tab.input, tab.mode, keepGroups ? entry : { ...entry, group });
     record.localRatio = entry.localRatio;
     record.localSplit = entry.localSplit;
     function onlySftp(tree) {
@@ -4391,6 +4542,135 @@ function restoreWorkspace(saved) {
   }
   renderTabs();
   activate(ids[saved.active] || ids.filter(Boolean).at(-1));
+  // A workspace opened from the list (it has an id) sets this window's auto-update target. Duplicate Tab has none.
+  if (saved.id) bindAutoUpdate(saved, alreadyOpen);
+}
+
+// Auto-update: a window that opens a workspace with auto-update on keeps that workspace in step with its own tabs.
+// Tabs already open when the workspace was opened are never saved into it. A save waits while a tab is still connecting,
+// and for a few seconds after that, so a folder the connection reports does not replace the saved one. A change must
+// hold for one more tick before it is saved, which keeps a burst of edits to one save.
+const autoUpdateInterval = 1000;
+const autoUpdateSettleMs = 5000;
+let autoUpdateTarget = null; // { id, excluded: Set of tab records this window does not save }
+let autoUpdateTimer = null;
+let autoUpdateSaved = null; // signature of the state last saved, or taken as the baseline when the window bound
+let autoUpdateStructure = null; // the same state without folder paths, as of the last save or baseline
+let autoUpdateCandidate = null; // a changed signature waiting for one more tick
+let autoUpdateSettleAt = 0;
+let autoUpdateBusy = false;
+let autoUpdateAttempt = 0;
+// Opening a workspace binds this window to it only when the workspace has auto-update on. Any other workspace unbinds,
+// so tabs from two workspaces never end up in one saved workspace.
+async function bindAutoUpdate(saved, excluded) {
+  const attempt = ++autoUpdateAttempt;
+  // Opening the workspace this window already keeps up to date again keeps the binding. The new copy's tabs then count as
+  // tabs added to this window, so they are saved too instead of silently dropping out of the workspace.
+  if (saved.autoUpdate && autoUpdateTarget?.id === saved.id) return;
+  unbindAutoUpdate();
+  if (!saved.autoUpdate) return;
+  let claimed = false;
+  try { claimed = await api['claim-workspace-auto-update'](saved.id); } catch { claimed = false; }
+  if (attempt !== autoUpdateAttempt) {
+    if (claimed) api['release-workspace-auto-update'](saved.id).catch(() => {});
+    return;
+  }
+  if (!claimed) {
+    showError(new Error(t('Another window is already auto-updating this workspace.')));
+    return;
+  }
+  // The baseline is the window as it stands when it binds, before its connections report anything. Changes made after
+  // that are the user's, and they are saved. Only folder paths that a connection reports while it settles are not.
+  autoUpdateTarget = { id: saved.id, excluded };
+  const baseline = autoUpdateState(autoUpdateTarget);
+  autoUpdateSaved = baseline?.signature ?? null;
+  autoUpdateStructure = baseline?.structure ?? null;
+  autoUpdateCandidate = null;
+  autoUpdateSettleAt = Date.now() + autoUpdateSettleMs;
+  autoUpdateTimer = setInterval(autoUpdateTick, autoUpdateInterval);
+}
+function unbindAutoUpdate() {
+  clearInterval(autoUpdateTimer);
+  autoUpdateTimer = null;
+  if (autoUpdateTarget) api['release-workspace-auto-update'](autoUpdateTarget.id).catch(() => {});
+  autoUpdateTarget = null;
+  autoUpdateSaved = null;
+  autoUpdateStructure = null;
+  autoUpdateCandidate = null;
+}
+// The window's non-agent tabs that this window saves, in the shape a saved workspace stores. `structure` is the same
+// state without folder paths (the connection's paths, and the local folders of a split), so a settling connection can be
+// told apart from a change the user made.
+function autoUpdateState(target) {
+  const records = tabRecords.filter(tab => !tab.agent && !target.excluded.has(tab));
+  if (!records.length) return null;
+  const { entries, layout } = captureWorkspace(new Set(records.map(tab => tab.element)));
+  return {
+    records,
+    entries,
+    layout,
+    signature: JSON.stringify({ entries, layout }),
+    structure: JSON.stringify({
+      entries: entries.map(({ local, remote, ...rest }) => rest),
+      layout: { ...layout, panes: layout.panes?.map(({ localSplit, ...rest }) => rest) },
+    }),
+  };
+}
+function autoUpdateTick() {
+  const target = autoUpdateTarget;
+  if (!target || autoUpdateBusy) return;
+  const state = autoUpdateState(target);
+  if (!state) return;
+  const connecting = [...sessions.values()].some(session => !session.agent && !session.ready && !session.closed && state.records.includes(session.tabRecord));
+  if (connecting) {
+    autoUpdateSettleAt = Date.now() + autoUpdateSettleMs;
+    autoUpdateCandidate = null;
+    return;
+  }
+  if (autoUpdateSaved === null) {
+    autoUpdateSaved = state.signature;
+    autoUpdateStructure = state.structure;
+    autoUpdateCandidate = null;
+    return;
+  }
+  if (state.signature === autoUpdateSaved) {
+    autoUpdateCandidate = null;
+    return;
+  }
+  // While a connection settles, a folder it reports is not the user's change: take it as the new baseline. Any other
+  // change, such as a tab added right after turning auto-update on, is saved like the rest.
+  if (Date.now() < autoUpdateSettleAt && state.structure === autoUpdateStructure) {
+    autoUpdateSaved = state.signature;
+    autoUpdateCandidate = null;
+    return;
+  }
+  if (state.signature !== autoUpdateCandidate) {
+    autoUpdateCandidate = state.signature;
+    return;
+  }
+  autoUpdateBusy = true;
+  api['autosave-workspace'](target.id, state.entries, state.layout).then(updated => {
+    if (autoUpdateTarget !== target) return;
+    // null means the workspace was removed, or this window no longer holds its auto-update.
+    if (!updated) unbindAutoUpdate();
+    else refreshSidebarWorkspaces().catch(() => {});
+  }).catch(error => {
+    if (autoUpdateTarget === target) showError(error);
+  }).finally(() => {
+    autoUpdateBusy = false;
+    if (autoUpdateTarget === target) {
+      autoUpdateSaved = state.signature;
+      autoUpdateStructure = state.structure;
+      autoUpdateCandidate = null;
+    }
+  });
+}
+async function setWorkspaceAutoUpdate(saved, enabled) {
+  try {
+    await api['set-workspace-auto-update'](saved.id, enabled);
+    if (!enabled && autoUpdateTarget?.id === saved.id) unbindAutoUpdate();
+    await refreshWorkspaceLists();
+  } catch (error) { showError(error); }
 }
 
 let workspaceTabChoices = [];
@@ -4436,59 +4716,171 @@ function renderWorkspaceTabChoices() {
   byId('save-workspace-layout').disabled = !workspaceTabChoices.length;
 }
 
+// Workspace folders work like bookmark folders: a folder holds saved workspaces, and the top level holds the rest.
+// A folder is listed even when it is empty. Its collapse state has its own key, so it never shares one with a bookmark folder.
+const workspaceFolderKey = name => 'workspace-folder:' + name;
+async function refreshWorkspaceLists() {
+  await renderWorkspaces();
+  await refreshSidebarWorkspaces();
+}
 async function renderWorkspaces(list = byId('workspace-list')) {
   const sidebar = list.id === 'sidebar-workspace-list';
   const query = sidebar ? byId('workspace-search').value.trim().toLowerCase() : '';
-  const savedWorkspaces = orderedItems(await api.workspaces(), 'workspaces', item => item.id);
-  list.replaceChildren();
+  const [allWorkspaces, folderNames] = await Promise.all([api.workspaces(), api['workspace-folders']()]);
+  const savedWorkspaces = orderedItems(allWorkspaces, 'workspaces', item => item.id);
   const filtered = savedWorkspaces.filter(saved => !query || saved.name.toLowerCase().includes(query));
-  if (!filtered.length) {
+  const groups = new Map(folderNames.map(name => [name, []]));
+  const root = [];
+  for (const saved of filtered) {
+    if (!saved.folder) root.push(saved);
+    else {
+      if (!groups.has(saved.folder)) groups.set(saved.folder, []);
+      groups.get(saved.folder).push(saved);
+    }
+  }
+  const nodes = [...groups]
+    .filter(([name, entries]) => !query || entries.length || name.toLowerCase().includes(query))
+    .map(([name, entries]) => workspaceFolderSection(name, entries, list, Boolean(query), savedWorkspaces, folderNames));
+  nodes.push(...root.map(saved => workspaceRow(saved, list, savedWorkspaces, folderNames)));
+  if (!nodes.length) {
     const empty = document.createElement('p');
     empty.className = sidebar ? 'empty-hosts' : 'file-empty';
     empty.textContent = query ? t('No matching workspaces') : t('No saved workspaces');
-    list.append(empty);
+    nodes.push(empty);
   }
-  for (const saved of filtered) {
-    const row = document.createElement('div');
-    row.className = sidebar ? 'bookmark-row workspace-sidebar-row' : 'snippet-row workspace-manager-row';
-    const count = saved.panes?.length ?? saved.tabs.length;
-    const title = button(saved.name, () => {
+  list.replaceChildren(...nodes);
+}
+function workspaceRow(saved, list, savedWorkspaces, folderNames) {
+  const sidebar = list.id === 'sidebar-workspace-list';
+  const row = document.createElement('div');
+  row.className = sidebar ? 'bookmark-row workspace-sidebar-row' : 'snippet-row workspace-manager-row';
+  const count = saved.panes?.length ?? saved.tabs.length;
+  const title = button(saved.name, () => {
+    if (!sidebar) workspaceDialog.close();
+    restoreWorkspace(saved);
+  });
+  title.className = 'host';
+  const detail = document.createElement('small');
+  detail.textContent = count + (count === 1 ? ' tab' : ' tabs') + (saved.autoUpdate ? ' · ' + t('Auto-update on') : '');
+  title.append(detail);
+  row.append(title);
+  const menu = () => chooseMenu([
+    [t('Open Workspace'), () => {
       if (!sidebar) workspaceDialog.close();
       restoreWorkspace(saved);
-    });
-    title.className = 'host';
-    const detail = document.createElement('small');
-    detail.textContent = count + (count === 1 ? ' tab' : ' tabs');
-    title.append(detail);
-    row.append(title);
-    const menu = () => chooseMenu([
-      [t('Open Workspace'), () => {
-        if (!sidebar) workspaceDialog.close();
-        restoreWorkspace(saved);
-      }],
-      [t('Update with Open Tabs…'), async () => {
-        const chosen = await pickUpdateTabs(saved);
-        if (chosen && await updateWorkspace(saved, chosen, { confirmed: true }) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
-      }, tabRecords.some(tab => !tab.agent)],
-      [t('Rename Workspace…'), async () => {
-        const name = await askName(saved.name, 'Rename workspace');
-        if (name === undefined) return;
-        await api['rename-workspace'](saved.id, name);
-        await renderWorkspaces();
-        await refreshSidebarWorkspaces();
-      }],
-      null,
-      [t('Delete Workspace'), async () => {
-        if (!await api['confirm-remove-workspace'](saved.id)) return;
-        await renderWorkspaces();
-        await refreshSidebarWorkspaces();
-      }],
-    ]).catch(error => { sidebar ? showError(error) : workspaceMessage.textContent = error.message; });
-    row.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
-    bindOrderedRow(row, 'workspaces', saved.id, () => savedWorkspaces, () => renderWorkspaces(list));
-    list.append(row);
-  }
+    }],
+    [t('Update with Open Tabs…'), async () => {
+      const chosen = await pickUpdateTabs(saved);
+      if (chosen && await updateWorkspace(saved, chosen, { confirmed: true }) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
+    }, tabRecords.some(tab => !tab.agent)],
+    [saved.autoUpdate ? t('Turn Off Auto-Update') : t('Turn On Auto-Update'), () => setWorkspaceAutoUpdate(saved, !saved.autoUpdate)],
+    [t('Rename Workspace…'), async () => {
+      const name = await askName(saved.name, 'Rename workspace');
+      if (name === undefined) return;
+      await api['rename-workspace'](saved.id, name);
+      await refreshWorkspaceLists();
+    }],
+    null,
+    [t('Move to Top Level'), () => moveWorkspace(saved.id, ''), Boolean(saved.folder)],
+    ...folderNames.map(folder => ['Move to ' + folder, () => moveWorkspace(saved.id, folder), folder !== saved.folder]),
+    null,
+    [t('Delete Workspace'), async () => {
+      if (!await api['confirm-remove-workspace'](saved.id)) return;
+      await refreshWorkspaceLists();
+    }],
+  ]).catch(error => { sidebar ? showError(error) : workspaceMessage.textContent = error.message; });
+  row.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
+  bindOrderedRow(row, 'workspaces', saved.id, () => savedWorkspaces, () => renderWorkspaces(list), saved.folder || '');
+  return row;
 }
+function workspaceFolderSection(name, entries, list, searching, savedWorkspaces, folderNames) {
+  const key = workspaceFolderKey(name);
+  const folder = document.createElement('section');
+  folder.className = 'bookmark-folder workspace-folder';
+  const header = document.createElement('div');
+  header.className = 'bookmark-folder-heading';
+  const children = document.createElement('div');
+  children.className = 'bookmark-folder-items';
+  children.hidden = !searching && collapsedFolders.has(key);
+  const toggle = button(t(''), () => {
+    children.hidden = !children.hidden;
+    if (children.hidden) collapsedFolders.add(key);
+    else collapsedFolders.delete(key);
+    toggle.setAttribute('aria-expanded', String(!children.hidden));
+  });
+  const title = document.createElement('span');
+  title.textContent = name;
+  toggle.append(icon('chevron'), icon('folder'), title);
+  toggle.title = name;
+  toggle.setAttribute('aria-expanded', String(!children.hidden));
+  const menu = () => chooseMenu([
+    [t('Rename Folder…'), () => editWorkspaceFolder(name)],
+    [t('Remove Folder'), async () => {
+      await api['remove-workspace-folder'](name);
+      collapsedFolders.delete(key);
+      await refreshWorkspaceLists();
+    }],
+  ]).catch(showError);
+  header.append(toggle);
+  header.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
+  // A workspace dragged onto the folder, or onto its open contents, moves into it. Rows of this folder keep their own drop.
+  folder.addEventListener('dragover', event => {
+    if (draggedOrder?.key !== 'workspaces' || draggedOrder.group === name) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    header.classList.add('order-drop-target');
+  });
+  folder.addEventListener('dragleave', event => {
+    if (!(event.relatedTarget instanceof Node) || !folder.contains(event.relatedTarget)) header.classList.remove('order-drop-target');
+  });
+  folder.addEventListener('drop', event => {
+    if (draggedOrder?.key !== 'workspaces' || draggedOrder.group === name) return;
+    event.preventDefault();
+    const id = draggedOrder.id;
+    draggedOrder = undefined;
+    header.classList.remove('order-drop-target');
+    moveWorkspace(id, name);
+  });
+  children.append(...entries.map(saved => workspaceRow(saved, list, savedWorkspaces, folderNames)));
+  folder.append(header, children);
+  return folder;
+}
+// Moves a saved workspace into `folder`, or to the top level when `folder` is ''. A folder that receives it opens.
+async function moveWorkspace(id, folder) {
+  try {
+    await api['move-workspace'](id, folder);
+    if (folder) collapsedFolders.delete(workspaceFolderKey(folder));
+    await refreshWorkspaceLists();
+  } catch (error) { showError(error); }
+}
+async function editWorkspaceFolder(previous) {
+  const name = await askName(previous || '', previous ? t('Rename folder') : t('New workspace folder'));
+  if (name === undefined) return;
+  try {
+    await api['save-workspace-folder'](name, previous);
+    if (previous && collapsedFolders.delete(workspaceFolderKey(previous))) collapsedFolders.add(workspaceFolderKey(name.trim()));
+    await refreshWorkspaceLists();
+  } catch (error) { showError(error); }
+}
+// Dropping a workspace on the list outside any folder puts it at the top level.
+for (const list of [byId('workspace-list'), byId('sidebar-workspace-list')]) {
+  list.addEventListener('dragover', event => {
+    if (event.target instanceof Element && event.target.closest('.bookmark-folder')) return;
+    if (draggedOrder?.key !== 'workspaces' || !draggedOrder.group) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  });
+  list.addEventListener('drop', event => {
+    if (event.target instanceof Element && event.target.closest('.bookmark-folder')) return;
+    if (draggedOrder?.key !== 'workspaces' || !draggedOrder.group) return;
+    event.preventDefault();
+    const id = draggedOrder.id;
+    draggedOrder = undefined;
+    moveWorkspace(id, '');
+  });
+}
+byId('sidebar-add-workspace-folder').addEventListener('click', () => editWorkspaceFolder());
+byId('add-workspace-folder').addEventListener('click', () => editWorkspaceFolder());
 async function refreshSidebarWorkspaces() {
   await renderWorkspaces(byId('sidebar-workspace-list'));
 }
@@ -4512,7 +4904,8 @@ const guideTopics = [
   ['File navigation', 'Use the star to save the current folder and the bookmark button to open saved paths. Local favorites are shared across local panels; remote favorites are saved per server account (host, port and user) on this Mac and shared by every bookmark, window and workspace that connects to it. Use the clock for recent paths. Mouse Back and Forward navigate visited paths. Right-click any file or folder and choose Copy Path to copy its full path.'],
   ['Transfer queue and folder compare', 'Open Compare folders from a remote pane to compare the current folders. Select files and queue them for transfer. The Transfers drawer shows progress with pause, cancel, and retry controls. Reconnect this SFTP session before retrying interrupted work.'],
   ['Tabs and splits', 'Drag tabs to reorder, group them, or drop a terminal on an edge to split. Right-click a tab to rename it, set its tab color, duplicate it, group it, or close it. Right-click a group name to rename the group or set its separate group color. ⌘D splits right; ⌘⇧D splits down.'],
-  ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs and keeps current sessions open. To update a saved workspace, right-click it, choose Update with Open Tabs, and check the tabs to keep. You can also save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
+  ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs as one tab group named after the workspace, and keeps current sessions open. Group saved workspaces into folders: right-click a folder to rename or remove it, drag a workspace onto a folder, or right-click a workspace and choose Move to. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
+  ['Workspace auto-update', 'Turn on Auto-Update from a saved workspace\'s right-click menu. A window that opens an auto-update workspace saves its tabs to it after a short pause: tabs you add, close or move, and folder changes. Tabs that were already open are not saved into it. Saving waits while a tab is still connecting, and only one window can auto-update a workspace at a time.'],
   ['PAM authentication', 'Keyboard-interactive questions appear in the session. Save reusable answers after a successful login, or create global exact-match and regular-expression rules in Preferences → Authentication. Saved values are plain text in the local profile file. Turn off automatic sending if you want to review answers first.'],
   ['Terminal triggers', 'Select recent terminal output and right-click to create a trigger. Choose notify, ask for input in the matching pane, or send a saved response when new output matches. Saved responses can contain multiple lines; each line is sent with Return. Enable or disable rules in the manager beside Snippets.'],
   ['Snippets and search', '⌘P opens snippets; choose one to paste it into the focused terminal. ⌘F searches terminal output. Return moves to the next match and Shift+Return moves to the previous match.'],
@@ -4571,7 +4964,7 @@ function captureWorkspace(chosen) {
     const { mode, input, localDirectory, remoteDirectory } = session;
     const index = entries.length;
     indices.set(session.id, index);
-    entries.push({ mode, input, local: session.fileLayout?.local?.directory ?? localDirectory, remote: remoteDirectory });
+    entries.push({ mode, input, local: session.fileLayout?.local?.directory ?? localDirectory, remote: session.restoredRemote ?? remoteDirectory });
     if (session.id === active) activeIndex = index;
     return index;
   }
@@ -5057,6 +5450,10 @@ activate();
 function mouseHistoryButtonsOn() {
   try { return localStorage.getItem('file-mouse-history') !== 'off'; } catch { return true; }
 }
+// A tab moved from another window arrives here as a one-tab workspace.
+api.onRestoreTabs(saved => {
+  try { restoreWorkspace(saved); } catch (error) { showError(error); }
+});
 api.onCommand(command => {
   const session = sessions.get(active);
   if (command === 'new-host') { byId('new-host').click(); return; }
