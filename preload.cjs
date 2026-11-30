@@ -15,6 +15,8 @@ document.addEventListener('drop', event => {
 }, true);
 contextBridge.exposeInMainWorld('promeftp', {
   takeDroppedPaths: () => droppedPaths.splice(0),
+  dragOut: payload => ipcRenderer.send('drag-out', payload),
+  onDragOutResult: callback => ipcRenderer.on('drag-out-result', (_event, result) => callback(result)),
   ...Object.fromEntries(methods.map(name => [name, (...args) => ipcRenderer.invoke(name, ...args)])),
   onPreferences: callback => ipcRenderer.on('preferences-changed', (_event, settings) => callback(settings)),
   onCommand: callback => ipcRenderer.on('command', (_event, command) => callback(command)),

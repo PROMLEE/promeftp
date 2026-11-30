@@ -5,6 +5,8 @@ const message = byId('message');
 const workspace = byId('workspace');
 const tabs = byId('tabs');
 const sessions = new Map();
+// The result of an Option-drag to Finder, from the main process. A remote result goes to its session's status line.
+api.onDragOutResult(result => sessions.get(result.sessionId)?.reportDragOut?.(result));
 let active;
 const tabRecords = [];
 let terminalPreferences = { ...defaultTerminal };
@@ -3241,6 +3243,21 @@ function setupFiles(session) {
     showTransferDrawer();
   }
 
+  // Option-drag from a file row: the files go to Finder. Local files are dragged as they are. Remote files are first
+  // downloaded to a staging folder by the main process, which then starts the native drag with those copies.
+  const finderDragLimit = 256 * 1024 * 1024;
+  function startFinderDrag(side, entries) {
+    const directory = currentDirectory(side).replace(/\/$/, '');
+    if (isLocal(side)) {
+      api.dragOut({ local: entries.map(entry => directory + '/' + entry.name) });
+      return;
+    }
+    if (!session.ready || !session.remoteDirectory) return;
+    const bytes = entries.reduce((sum, entry) => sum + (entry.directory ? 0 : entry.size || 0), 0);
+    if (bytes > finderDragLimit) { status(session, t('Too large to drag to Finder. Use Download instead.'), true); return; }
+    status(session, t('Preparing for Finder. Keep the mouse button held.'));
+    api.dragOut({ sessionId: session.id, entries: entries.map(entry => ({ name: entry.name, remotePath: directory + '/' + entry.name })) });
+  }
   // Files dropped from Finder go up as upload jobs into the remote folder on screen. Their paths come from the preload.
   async function uploadFinderFiles(paths) {
     if (!paths.length || !session.remoteDirectory || !session.ready) return;
@@ -3532,7 +3549,10 @@ function setupFiles(session) {
         row.draggable = true;
         row.addEventListener('dragstart', event => {
           if (layout.transferring || (side === remote && (busy || !session.ready))) { event.preventDefault(); return; }
-          layout.drag = { side, session, directory: currentDirectory(side), entries: side.selected.has(entry.name) ? selectedRows(side) : [entry] };
+          const dragged = side.selected.has(entry.name) ? selectedRows(side) : [entry];
+          // Option-drag takes the files out to Finder instead of into a pane.
+          if (event.altKey) { event.preventDefault(); startFinderDrag(side, dragged); return; }
+          layout.drag = { side, session, directory: currentDirectory(side), entries: dragged };
           event.dataTransfer.setData('text/plain', 'PromeFTP');
           event.dataTransfer.effectAllowed = 'copy';
         });
@@ -3783,6 +3803,10 @@ function setupFiles(session) {
     for (const side of layout.locals) addLocalTools(side);
     layout.refreshLocalControls = refreshLocalTools;
   }
+  session.reportDragOut = result => {
+    if (result.error) status(session, result.error, true);
+    else status(session, t('Ready to drag to Finder.'));
+  };
   session.applyFavorites = (scope, items) => {
     if (scope === 'local') for (const pane of layout.locals) { favoritesCache.set(pane, items || []); syncFavoriteControl(pane); }
     else { favoritesCache.set(remote, items || []); syncFavoriteControl(remote); }

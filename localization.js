@@ -636,6 +636,9 @@ Desktop|데스크탑|デスクトップ|桌面
 Documents|문서|書類|文稿
 Downloads|다운로드|ダウンロード|下载
 Folder shortcuts|폴더 바로가기|フォルダーのショートカット|文件夹快捷方式
+Preparing for Finder. Keep the mouse button held.|Finder용으로 준비 중입니다. 마우스 버튼을 누른 채 유지하세요.|Finder 用に準備しています。マウスボタンを押したままにしてください。|正在为访达准备文件，请保持鼠标按下。
+Ready to drag to Finder.|Finder로 끌어 놓을 준비가 되었습니다.|Finder にドラッグできる状態になりました。|已准备好拖到访达。
+Too large to drag to Finder. Use Download instead.|Finder로 끌기에는 너무 큽니다. 대신 다운로드를 사용하세요.|Finder にドラッグするには大きすぎます。代わりにダウンロードを使ってください。|文件过大，无法拖到访达，请改用下载。
 Could not read the dropped files. Drop them from Finder again.|끌어 놓은 파일을 읽지 못했습니다. Finder에서 다시 끌어 놓으세요.|ドロップしたファイルを読み取れませんでした。Finder からもう一度ドロップしてください。|无法读取拖放的文件，请从访达重新拖放。
 Remote|원격|リモート|远程
 Connected|연결됨|接続済み|已连接
