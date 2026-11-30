@@ -56,8 +56,9 @@ test('preferences allow-list only names handled methods', () => {
 // then 116 with set-workspace-color.
 // then 117 with open-tabs-window (move a tab to a new window).
 // then 118 with local-shortcuts (the Local line folder shortcuts).
+// then 119 with transfer-resend (send a history row's file again).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (118 handlers)', () => {
-  assert.equal(handledSet.size, 118);
-  assert.equal(exposedSet.size, 118);
+test('the surface sizes match the current app (119 handlers)', () => {
+  assert.equal(handledSet.size, 119);
+  assert.equal(exposedSet.size, 119);
 });

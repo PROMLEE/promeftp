@@ -4602,6 +4602,29 @@ function setTransferView(view) {
   byId('transfer-history').hidden = view !== 'history';
   if (view === 'history') loadTransferHistory().catch(showError);
 }
+// Reasons the main process gives when a history row cannot be sent again; each has a translated line here.
+const transferResendMessages = {
+  'no-connection': 'Open the SFTP connection for this transfer, then resend.',
+  'local-missing': 'The local file no longer exists.',
+  'remote-missing': 'The remote file no longer exists.',
+  unsupported: 'This transfer cannot be sent again from history.',
+  missing: 'This transfer is no longer in the history.',
+};
+// Queues the file again with its current contents. On success the queue drawer opens so the new transfer is visible.
+async function resendTransfer(id) {
+  byId('transfer-message').hidden = true;
+  try {
+    const result = await api['transfer-resend'](id);
+    if (result.status === 'blocked') {
+      const message = byId('transfer-message');
+      message.textContent = t(transferResendMessages[result.reason] || transferResendMessages.unsupported);
+      message.hidden = false;
+      return;
+    }
+    setTransferView('active');
+    showTransferDrawer();
+  } catch (error) { showTransferError(error); }
+}
 async function loadTransferHistory() {
   const query = byId('transfer-history-search').value;
   const rows = await api['transfer-history'](query, 300);
@@ -4622,7 +4645,10 @@ async function loadTransferHistory() {
     const meta = document.createElement('div');
     meta.className = 'transfer-metrics';
     meta.textContent = `${t(entry.state)} · ${new Date(entry.finishedAt || entry.createdAt).toLocaleString()}`;
-    row.append(transferStatusIcon(entry.state), main, meta);
+    const actions = document.createElement('div');
+    actions.className = 'transfer-actions';
+    if (entry.resendable) actions.append(iconButton('refresh', 'Send latest version again', () => resendTransfer(entry.id)));
+    row.append(transferStatusIcon(entry.state), main, meta, actions);
     return row;
   }));
   if (!rows.length) {

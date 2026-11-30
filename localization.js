@@ -141,6 +141,12 @@ Unfinished transfers|완료되지 않은 전송|未完了の転送|未完成的�
 Output stays in memory while the session is open and is never discarded. Closing the session clears it.|세션을 여는 동안 출력이 메모리에 남고 버려지지 않습니다. 세션을 닫으면 출력이 지워집니다.|セッションを開いている間、出力はメモリに保持され、破棄されません。セッションを閉じると出力は消去されます。|会话打开期间输出保留在内存中且不会被丢弃。关闭会话后输出会被清除。
 Reconnect SFTP, then retry.|SFTP를 다시 연결한 뒤 재시도하세요.|SFTP に再接続してから再試行してください。|请重新连接 SFTP 后重试。
 No transfers yet.|아직 전송 기록이 없습니다.|まだ転送の履歴はありません。|暂无传输记录。
+Send latest version again|최신본 다시 보내기|最新版をもう一度送信|重新发送最新版本
+Open the SFTP connection for this transfer, then resend.|이 전송의 SFTP 연결을 연 뒤 다시 보내세요.|この転送の SFTP 接続を開いてから再送信してください。|请先打开此传输对应的 SFTP 连接，然后重新发送。
+The local file no longer exists.|로컬 파일이 더 이상 없습니다.|ローカルのファイルがもうありません。|本地文件已不存在。
+The remote file no longer exists.|원격 파일이 더 이상 없습니다.|リモートのファイルがもうありません。|远程文件已不存在。
+This transfer cannot be sent again from history.|이 전송은 기록에서 다시 보낼 수 없습니다.|この転送は履歴から再送信できません。|此传输无法从历史记录重新发送。
+This transfer is no longer in the history.|이 전송은 더 이상 기록에 없습니다.|この転送はもう履歴にありません。|此传输已不在历史记录中。
 No matching transfers.|일치하는 전송이 없습니다.|一致する転送はありません。|没有匹配的传输。
 Pause transfer|전송 일시 정지|転送を一時停止|暂停传输
 Resume transfer|전송 계속|転送を再開|继续传输

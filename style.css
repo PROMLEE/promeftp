@@ -879,7 +879,7 @@ label:has(> .info-tip) > input:not([type=checkbox]):not([type=radio]), label:has
 .transfer-header-actions button { font-size:var(--fs-xs); padding:var(--space-1) var(--space-3); }
 #transfer-list, #transfer-history-list { display:block; }
 .transfer-row, .transfer-history-row { display:grid; grid-template-columns:16px minmax(0,1fr) 200px 120px 72px; align-items:center; column-gap:var(--space-4); row-gap:var(--space-2); min-height:44px; padding:var(--space-3) var(--space-2); border-top:1px solid var(--line); font-size:var(--fs-xs); list-style:none; }
-.transfer-history-row { grid-template-columns:16px minmax(0,1fr) auto; }
+.transfer-history-row { grid-template-columns:16px minmax(0,1fr) auto auto; }
 .transfer-batch-row { cursor:pointer; }
 .transfer-batch { border-top:1px solid var(--line); }
 .transfer-batch > summary::-webkit-details-marker { display:none; }

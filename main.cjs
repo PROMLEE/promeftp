@@ -17,7 +17,7 @@ const conflicts = require('./transfer-conflicts.cjs');
 const { createTransport } = require('./agent-transport.cjs');
 const { manageSkill, agentTargets, detectAgents } = require('./agent-skills.cjs');
 const pathFavorites = require('./path-favorites.cjs');
-const { createTransferService } = require('./transfer-service.cjs');
+const { createTransferService, canResend } = require('./transfer-service.cjs');
 const directoryCompare = require('./directory-compare.cjs');
 const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern } = require('./auth-rules.cjs');
 const stateRules = require('./state-rules.cjs');
@@ -1506,6 +1506,26 @@ function retryBinding(job) {
 handle('transfer-control', (id, action) => {
   const job = transferQueue.list().find(item => item.id === id);
   return transferQueue.control(id, action, action === 'retry' && job ? retryBinding(job) : undefined);
+});
+// Queues the file a history row names again, read from disk when the transfer runs, so it sends the current version.
+// Returns a reason instead of throwing when the file or connection is missing, so the page can say so in its own language.
+handle('transfer-resend', async id => {
+  const entry = await transferQueue.historyEntry(typeof id === 'string' ? id.slice(0, 80) : '');
+  if (!entry) return { status: 'blocked', reason: 'missing' };
+  if (!canResend(entry)) return { status: 'blocked', reason: 'unsupported' };
+  const match = [...sessions].find(([, item]) => item.mode === 'sftp' && item.connection?.channel?.readdir &&
+    (entry.connectionIdentity ? item.transferIdentity === entry.connectionIdentity : pathFavorites.scopeFor(item.input) === entry.connectionScope));
+  if (!match) return { status: 'blocked', reason: 'no-connection' };
+  const [sessionId, record] = match;
+  if (entry.operation === 'upload') {
+    const local = await fs.lstat(entry.localPath).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+    if (!local) return { status: 'blocked', reason: 'local-missing' };
+  } else {
+    const remote = await sftpCall(record.connection.channel, 'lstat', entry.remotePath).catch(error => error.code === 2 ? null : Promise.reject(error));
+    if (!remote) return { status: 'blocked', reason: 'remote-missing' };
+  }
+  await enqueueTransfer({ operation: entry.operation, sessionId, targetName: entry.targetName, localPath: entry.localPath, remotePath: entry.remotePath, label: entry.label });
+  return { status: 'queued' };
 });
 handle('transfer-batch-control', async (batchId, action) => {
   if (typeof batchId !== 'string' || !['cancel', 'pause', 'resume', 'retry', 'clear'].includes(action)) throw Error('Invalid batch control.');

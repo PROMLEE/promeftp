@@ -7,6 +7,11 @@ const finishedStates = new Set(['completed', 'skipped', 'cancelled']);
 const terminal = new Set(['completed', 'failed', 'cancelled', 'skipped', 'interrupted']);
 const historyLimit = 500;
 const historyDays = 30;
+// Only uploads and downloads can be sent again from history. Remote copies need two connections, and folder creation has no file.
+// Rows written before connection details were logged have no scope or identity, so they cannot find a connection to use.
+function canResend(entry) {
+  return ['upload', 'download'].includes(entry?.operation) && Boolean(entry.connectionIdentity || entry.connectionScope);
+}
 function createTransferService({ file, historyFile, execute, emit, onBusy = () => {} }) {
   const jobs = new Map();
   const controllers = new Map();
@@ -35,6 +40,7 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
     sourceName: job.sourceName, targetName: job.targetName, localPath: job.localPath, remotePath: job.remotePath,
     createdAt: job.createdAt, finishedAt: job.finishedAt || Date.now(), error: job.error,
     bytes: job.progress?.bytes, total: job.progress?.total,
+    connectionScope: job.connectionScope, connectionIdentity: job.connectionIdentity,
   });
   async function readHistory() {
     let text = '';
@@ -168,7 +174,14 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
       await historyWrites;
       const needle = String(query || '').trim().toLowerCase();
       return (await readHistory()).reverse().filter(entry => !needle || [entry.label, entry.batchLabel, entry.sourceName, entry.targetName,
-        entry.localPath, entry.remotePath, entry.error, entry.operation, entry.state].some(value => String(value || '').toLowerCase().includes(needle))).slice(0, limit);
+        entry.localPath, entry.remotePath, entry.error, entry.operation, entry.state].some(value => String(value || '').toLowerCase().includes(needle)))
+        .slice(0, limit).map(entry => ({ ...entry, resendable: canResend(entry) }));
+    },
+    // The newest row for a job: a retried job is logged again under the same id, with the same file and connection.
+    async historyEntry(id) {
+      if (!historyFile || !id) return undefined;
+      await historyWrites;
+      return (await readHistory()).reverse().find(entry => entry.id === id);
     },
     async enqueue(input) {
       if (!input || !['upload', 'download', 'remote-copy', 'remote-duplicate', 'mkdir-local', 'mkdir-remote'].includes(input.operation)) throw Error('Invalid transfer request.');
@@ -193,4 +206,4 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
     async stop() { stopping = true; for (const job of jobs.values()) if (job.active) { job.shutdown = true; controllers.get(job.id)?.abort(); } await Promise.allSettled([...workers.values()]); await writes; await historyWrites; },
   };
 }
-module.exports = { createTransferService };
+module.exports = { createTransferService, canResend };
