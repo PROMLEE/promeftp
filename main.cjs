@@ -367,9 +367,11 @@ function workspaceLayout(tabs, layout = {}) {
       localSplit: stateRules.workspaceLocalSplit(item.localSplit) };
   });
   if (panes && seen.size !== entries.length) throw Error('Invalid workspace layout.');
+  const color = stateRules.workspaceColor(layout.color);
   return {
     tabs: entries,
     ...(panes && { panes }),
+    ...(color && { color }),
     active: index(layout.active), pinned: index(layout.pinned),
     ratio: Number.isFinite(layout.ratio) ? Math.max(0.28, Math.min(0.72, layout.ratio)) : 0.5,
   };
@@ -407,6 +409,17 @@ handle('update-workspace', async (id, tabs, layout = {}) => {
     next.workspaces[index] = updated;
   });
   return updated;
+});
+// Sets a saved workspace's color, or clears it with an empty value. Only a #rrggbb value is accepted.
+handle('set-workspace-color', (id, value) => {
+  const color = stateRules.workspaceColor(value);
+  if (value && !color) throw Error('Invalid workspace color.');
+  return updateState(next => {
+    const saved = next.workspaces.find(item => item.id === id);
+    if (!saved) throw Error('Workspace no longer exists.');
+    if (color) saved.color = color;
+    else delete saved.color;
+  });
 });
 // Auto-update keeps a workspace with its flag on in step with the tabs of the one window that opened it. Only that window
 // may save to it, so two windows never take turns overwriting the same workspace. The map holds workspace id → window.

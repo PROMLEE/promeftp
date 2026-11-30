@@ -92,4 +92,9 @@ function workspaceLocalSplit(value) {
   return { tree: cleaned, focus };
 }
 
-module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, MAX_LOCAL_PANES };
+// A saved workspace's color is a #rrggbb value. Anything else means the workspace has no color, so older workspaces stay as they are.
+function workspaceColor(value) {
+  return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : undefined;
+}
+
+module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, workspaceColor, MAX_LOCAL_PANES };

@@ -4394,7 +4394,8 @@ function restoreWorkspace(saved, { keepGroups = false } = {}) {
     let first = entry.tree;
     while (typeof first !== 'number') first = first.first;
     const tab = saved.tabs[first];
-    const record = makeTab(tab.input, tab.mode, keepGroups ? entry : { ...entry, group });
+    // A saved workspace's color applies to its open tabs. Older workspaces without a color open as before.
+    const record = makeTab(tab.input, tab.mode, keepGroups ? entry : { ...entry, group, ...(saved.color && { groupColor: saved.color }) });
     record.localRatio = entry.localRatio;
     record.localSplit = entry.localSplit;
     function onlySftp(tree) {
@@ -4507,6 +4508,12 @@ function autoUpdateTick() {
     }
   });
 }
+async function setWorkspaceColor(saved, color) {
+  try {
+    await api['set-workspace-color'](saved.id, color);
+    await refreshWorkspaceLists();
+  } catch (error) { showError(error); }
+}
 async function setWorkspaceAutoUpdate(saved, enabled) {
   try {
     await api['set-workspace-auto-update'](saved.id, enabled);
@@ -4596,6 +4603,10 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
   const sidebar = list.id === 'sidebar-workspace-list';
   const row = document.createElement('div');
   row.className = sidebar ? 'bookmark-row workspace-sidebar-row' : 'snippet-row workspace-manager-row';
+  if (validColor(saved.color)) {
+    row.dataset.color = saved.color;
+    row.style.setProperty('--workspace-color', saved.color);
+  }
   const count = saved.panes?.length ?? saved.tabs.length;
   const title = button(saved.name, () => {
     if (!sidebar) workspaceDialog.close();
@@ -4616,6 +4627,8 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
       if (await updateWorkspace(saved, open) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
     }, tabRecords.some(tab => !tab.agent)],
     [saved.autoUpdate ? t('Turn Off Auto-Update') : t('Turn On Auto-Update'), () => setWorkspaceAutoUpdate(saved, !saved.autoUpdate)],
+    [t('Workspace Color…'), () => pickColor(saved.color || '', color => setWorkspaceColor(saved, color))],
+    [t('Reset Workspace Color'), () => setWorkspaceColor(saved, ''), Boolean(saved.color)],
     [t('Rename Workspace…'), async () => {
       const name = await askName(saved.name, 'Rename workspace');
       if (name === undefined) return;
@@ -4817,7 +4830,9 @@ function captureWorkspace(chosen) {
     const { groupColor } = visibleTabs.get(element);
     return { name, group, groupColor, color, tree, focus: indices.get(focus), localRatio: fileLayout?.localRatio, localSplit: fileLayout?.localSplitState?.() };
   });
-  return { entries, layout: { active: activeIndex, panes } };
+  // The workspace's color is the first chosen tab's color that has one. Saving or updating keeps it with the workspace.
+  const color = panes.map(pane => validColor(pane.groupColor)).find(Boolean) || '';
+  return { entries, layout: { active: activeIndex, panes, ...(color && { color }) } };
 }
 // Overwrites a saved workspace with the chosen open tabs. The main process asks for confirmation first.
 async function updateWorkspace(saved, chosen) {

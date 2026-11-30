@@ -145,3 +145,44 @@ test('a link is dropped once its group has no tabs left', t => withPage(t, async
   }, saved());
   assert.deepEqual(result, { linked: false, classes: 0 });
 }));
+
+test('a saved workspace color applies to the tabs it opens with', t => withPage(t, async page => {
+  const result = await page.evaluate(workspace => {
+    restoreWorkspace(workspace);
+    return { color: tabRecords[0].groupColor, bar: document.querySelector('.tab-group.named')?.style.getPropertyValue('--group-color') };
+  }, saved({ color: '#ff0000' }));
+  assert.deepEqual(result, { color: '#ff0000', bar: '#ff0000' });
+}));
+
+test('a workspace saved before colors existed opens without one', t => withPage(t, async page => {
+  const result = await page.evaluate(workspace => {
+    restoreWorkspace(workspace);
+    return tabRecords.map(tab => tab.groupColor);
+  }, saved());
+  assert.deepEqual(result, ['', '']);
+}));
+
+test('saving or updating from open tabs captures the open workspace color', t => withPage(t, async page => {
+  const result = await page.evaluate(() => {
+    const id = start({ label: 'Colored' }, 'local', {});
+    __emit({ id, event: 'ready' });
+    const record = sessions.get(id).tabRecord;
+    record.group = 'Colored';
+    record.groupColor = '#00ff00';
+    const plain = start({ label: 'Plain' }, 'local', {});
+    __emit({ id: plain, event: 'ready' });
+    const withColor = captureWorkspace(new Set([record.element]));
+    const withoutColor = captureWorkspace(new Set([sessions.get(plain).tabRecord.element]));
+    return { withColor: withColor.layout.color, withoutColor: withoutColor.layout.color };
+  });
+  assert.deepEqual(result, { withColor: '#00ff00', withoutColor: undefined });
+}));
+
+test('setting a saved workspace color sends the color to the main process', t => withPage(t, async page => {
+  const result = await page.evaluate(async workspace => {
+    await setWorkspaceColor(workspace, '#123456');
+    await setWorkspaceColor(workspace, '');
+    return __calls.filter(entry => entry.name === 'set-workspace-color').map(entry => entry.args);
+  }, saved());
+  assert.deepEqual(result, [['w1', '#123456'], ['w1', '']]);
+}));

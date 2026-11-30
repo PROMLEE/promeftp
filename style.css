@@ -180,6 +180,8 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   display: flex; align-items: center; flex: none; gap: var(--space-3);
   padding: var(--space-2) var(--space-3); color: var(--group-color, var(--accent)); font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; cursor: context-menu;
 }
+/* A saved workspace with a color shows it as a bar at the row's edge in the sidebar and in the manager. */
+.workspace-sidebar-row[data-color], .workspace-manager-row[data-color] { box-shadow: inset 3px 0 0 var(--workspace-color); }
 .tab-group-label::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 /* A group linked to a saved workspace shows a small sync mark, so it reads as the workspace it came from. */
 .tab-group.linked .tab-group-label::after { content: '⟳'; opacity: 0.7; font-weight: 500; }
