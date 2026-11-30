@@ -1323,7 +1323,9 @@ function pickColor(current, onPick) {
 // Favorite colors: the neutral family first (the default look), then the tab colors. The neutral values differ by theme in style.css.
 const favoriteColorNames = ['charcoal', 'graphite', 'gray', 'silver', 'pearl'];
 const defaultFavoriteColor = 'gray';
+const isCustomFavoriteColor = key => /^#[\da-f]{6}$/i.test(key);
 function favoriteColorValue(key) {
+  if (isCustomFavoriteColor(key)) return key;
   if (Object.hasOwn(tabColors, key)) return tabColors[key];
   return `var(--favorite-${favoriteColorNames.includes(key) ? key : defaultFavoriteColor})`;
 }
@@ -1350,6 +1352,19 @@ function pickFavoriteColor(current) {
     swatch.addEventListener('click', () => { picked = key; dialog.close(); });
     grid.append(swatch);
   }
+  // Last swatch: any color. The native color input sits over the swatch; its change event picks the hex value.
+  const custom = document.createElement('label');
+  custom.className = 'favorite-swatch favorite-swatch-custom';
+  custom.title = t('Custom Color');
+  custom.setAttribute('aria-label', t('Custom Color'));
+  custom.setAttribute('aria-pressed', String(isCustomFavoriteColor(selected)));
+  if (isCustomFavoriteColor(selected)) custom.style.setProperty('--swatch', selected);
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.value = isCustomFavoriteColor(selected) ? selected : '#808080';
+  input.addEventListener('change', () => { picked = input.value.toLowerCase(); dialog.close(); });
+  custom.append(input);
+  grid.append(custom);
   const actions = document.createElement('div');
   actions.className = 'color-picker-actions';
   actions.append(button(t('Cancel'), () => dialog.close()));
