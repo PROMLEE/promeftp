@@ -52,10 +52,11 @@ test('preferences allow-list only names handled methods', () => {
 // 102 = 107 before the cleanup minus the five unused channels (show-about, set-appearance, save-sftp-favorites,
 // forget-ssh-password, copy-remote), then 104 with the two transfer conflict-policy channels, then 105 with update-workspace, then 107 with bookmark-order and set-bookmark-order,
 // then 111 with the workspace folder channels (workspace-folders, save-workspace-folder, remove-workspace-folder, move-workspace),
-// then 115 with the workspace auto-update channels (set-workspace-auto-update, claim/release-workspace-auto-update, autosave-workspace).
-// then 116 with open-tabs-window (move a tab to a new window).
+// then 115 with the workspace auto-update channels (set-workspace-auto-update, claim/release-workspace-auto-update, autosave-workspace),
+// then 116 with set-workspace-color.
+// then 117 with open-tabs-window (move a tab to a new window).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (116 handlers)', () => {
-  assert.equal(handledSet.size, 116);
-  assert.equal(exposedSet.size, 116);
+test('the surface sizes match the current app (117 handlers)', () => {
+  assert.equal(handledSet.size, 117);
+  assert.equal(exposedSet.size, 117);
 });
