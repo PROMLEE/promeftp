@@ -1322,14 +1322,9 @@ function pickColor(current, onPick) {
 
 // Favorite colors: the neutral family first (the default look), then the tab colors. The neutral values differ by theme in style.css.
 const favoriteColorNames = ['charcoal', 'graphite', 'gray', 'silver', 'pearl'];
-// Favorite-only colors (not tab colors). The palette shows all of them: 5 neutrals, 12 tab colors, 7 of these.
-const favoriteAccentColors = {
-  magenta: '#d64fb4', coral: '#f0836b', sky: '#5fb6e6', olive: '#8a9a3b', navy: '#4459a6', mauve: '#9b7a8f', sand: '#c2a878',
-};
 const defaultFavoriteColor = 'gray';
 function favoriteColorValue(key) {
   if (Object.hasOwn(tabColors, key)) return tabColors[key];
-  if (Object.hasOwn(favoriteAccentColors, key)) return favoriteAccentColors[key];
   return `var(--favorite-${favoriteColorNames.includes(key) ? key : defaultFavoriteColor})`;
 }
 // Resolves to the chosen color key, or undefined when the dialog is cancelled.
@@ -1345,7 +1340,7 @@ function pickFavoriteColor(current) {
   grid.className = 'favorite-swatches';
   const selected = current || defaultFavoriteColor;
   let picked;
-  for (const key of [...favoriteColorNames, ...Object.keys(tabColors), ...Object.keys(favoriteAccentColors)]) {
+  for (const key of [...favoriteColorNames, ...Object.keys(tabColors)]) {
     const swatch = document.createElement('button');
     swatch.type = 'button';
     swatch.className = 'favorite-swatch';
@@ -2857,9 +2852,6 @@ function setupFiles(session) {
     tree.className = 'file-tree';
     tree.setAttribute('aria-label', title + ' folder tree');
     tree.hidden = true;
-    // The header keeps the tree's own buttons (the current-folder button) in view while the rows scroll.
-    const treeHead = document.createElement('div');
-    treeHead.className = 'file-tree-head';
     // Drag the divider, or use the arrow keys, to set the folder tree's width. The width is shared by every file pane.
     const treeDivider = document.createElement('button');
     treeDivider.type = 'button';
@@ -2905,7 +2897,7 @@ function setupFiles(session) {
     if (side !== 'local') (session.tabRecord.fileLayout ? session.pane : layout.remotesRoot).append(element);
     const entry = {
       side, element, address, location, pathBar, pathSpace, breadcrumbs, back, forward, favoriteToggle, favorites, history, tools, items, body, tree,
-      treeDivider, treeHead, treeRatio: fileTreeRatio,
+      treeDivider, treeRatio: fileTreeRatio,
       folders: new Map(), expanded: new Set(['/']), entries: [], selected: new Set(), ...savedFileSort(side === 'local' ? 'local' : 'remote'),
       sortName, sortSize, sortModified, sortType, pathHistory: [], pathHistoryIndex: -1, pendingPathIndex: undefined, localRequest: 0,
       filterBar, filterField, filterCount, filterButton, filterText: '',
@@ -3360,7 +3352,7 @@ function setupFiles(session) {
     }
     side.treeBranches = branches;
     list.append(branch({ path: '/', name: '/' }, new Set()));
-    side.tree.replaceChildren(side.treeHead, list);
+    side.tree.replaceChildren(list);
     side.tree.scrollTop = scroll;
     // The folders above the current one may still be loading. Their rows move the current row, so reveal it
     // only once they have all arrived.
@@ -3832,9 +3824,8 @@ function setupFiles(session) {
       side.folders.clear();
       navigate(side, currentDirectory(side));
     });
-    side.treeHead.append(locate);
-    side.tools.append(tree, refresh);
-    side.toolbarControls.set('tree', tree).set('refresh', refresh);
+    side.tools.append(tree, locate, refresh);
+    side.toolbarControls.set('tree', tree).set('locate', locate).set('refresh', refresh);
     const canDrop = () => {
       const source = layout.drag;
       if (!source || source.side === side || layout.transferring) return false;
@@ -5715,10 +5706,9 @@ activate();
 function mouseHistoryButtonsOn() {
   try { return localStorage.getItem('file-mouse-history') !== 'off'; } catch { return true; }
 }
-// A tab moved from another window arrives here as a one-tab workspace. It keeps its own group name and color:
-// the workspace name is not sent with it, so the usual group naming would fail.
+// A tab moved from another window arrives here as a one-tab workspace.
 api.onRestoreTabs(saved => {
-  try { restoreWorkspace(saved, { keepGroups: true }); } catch (error) { showError(error); }
+  try { restoreWorkspace(saved); } catch (error) { showError(error); }
 });
 api.onCommand(command => {
   const session = sessions.get(active);

@@ -1,7 +1,7 @@
 const path = require('node:path').posix;
 const { createHash, randomUUID } = require('node:crypto');
 // Colors a favorite can take. The neutral family comes first and is the default look; '' means no color was chosen.
-const favoriteColors = ['charcoal', 'graphite', 'gray', 'silver', 'pearl', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'cyan', 'indigo', 'teal', 'lime', 'brown', 'magenta', 'coral', 'sky', 'olive', 'navy', 'mauve', 'sand'];
+const favoriteColors = ['charcoal', 'graphite', 'gray', 'silver', 'pearl', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'cyan', 'indigo', 'teal', 'lime', 'brown'];
 function scopeFor(input = {}) {
   return createHash('sha256').update(JSON.stringify([input.configPath || '', input.host || '', input.hostname || '', input.port ?? null, input.username || ''])).digest('hex');
 }
