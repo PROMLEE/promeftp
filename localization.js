@@ -661,6 +661,9 @@ Layout saved|레이아웃을 저장했습니다|レイアウトを保存しま�
 Workspace updated|워크스페이스를 업데이트했습니다|ワークスペースを更新しました|已更新工作区
 Update saved workspace with the current tabs?|저장된 워크스페이스를 현재 탭으로 업데이트할까요?|保存済みワークスペースを現在のタブで更新しますか？|要用当前标签页更新已保存的工作区吗？
 Update|업데이트|更新|更新
+Update Workspace|워크스페이스 업데이트|ワークスペースを更新|更新工作区
+Selected tabs|선택한 탭|選択したタブ|已选择的标签页
+Entire group|그룹 전체|グループ全体|整个分组
 Open Workspace|워크스페이스 열기|ワークスペースを開く|打开工作区
 Update with Open Tabs…|현재 열린 탭으로 업데이트…|開いているタブで更新…|用打开的标签页更新…
 Turn On Auto-Update|자동 업데이트 켜기|自動更新をオンにする|开启自动更新

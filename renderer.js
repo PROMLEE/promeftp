@@ -4793,8 +4793,8 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
       restoreWorkspace(saved);
     }],
     [t('Update with Open Tabs…'), async () => {
-      const open = new Set(tabRecords.filter(tab => !tab.agent).map(tab => tab.element));
-      if (await updateWorkspace(saved, open) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
+      const chosen = await pickUpdateTabs(saved);
+      if (chosen && await updateWorkspace(saved, chosen, { confirmed: true }) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
     }, tabRecords.some(tab => !tab.agent)],
     [saved.autoUpdate ? t('Turn Off Auto-Update') : t('Turn On Auto-Update'), () => setWorkspaceAutoUpdate(saved, !saved.autoUpdate)],
     [t('Workspace Color…'), () => pickColor(saved.color || '', color => setWorkspaceColor(saved, color))],
@@ -5004,15 +5004,125 @@ function captureWorkspace(chosen) {
   const color = panes.map(pane => validColor(pane.groupColor)).find(Boolean) || '';
   return { entries, layout: { active: activeIndex, panes, ...(color && { color }) } };
 }
-// Overwrites a saved workspace with the chosen open tabs. The main process asks for confirmation first.
-async function updateWorkspace(saved, chosen) {
+// Overwrites a saved workspace with the chosen open tabs. Callers that already confirmed pass { confirmed: true }.
+// Otherwise the main process asks first.
+async function updateWorkspace(saved, chosen, options = {}) {
   if (!chosen.size) throw Error(t('No tabs open'));
   const { entries, layout } = captureWorkspace(chosen);
-  const updated = await api['update-workspace'](saved.id, entries, layout);
+  const updated = await api['update-workspace'](saved.id, entries, layout, options);
   if (!updated) return false;
   await renderWorkspaces();
   await refreshSidebarWorkspaces();
   return true;
+}
+// The remote folders that a tab's SFTP panes show, joined for display. Empty for terminal-only tabs.
+function tabFolder(tab) {
+  const folders = new Set();
+  for (const pane of (tab.fileLayout?.remotesRoot || tab.root).querySelectorAll('[data-session]')) {
+    const folder = sessions.get(pane.dataset.session)?.remoteDirectory;
+    if (folder) folders.add(folder);
+  }
+  return [...folders].join(' · ');
+}
+// Lets the user choose which open tabs a saved workspace keeps. Every open tab starts selected, and at least one must stay selected.
+// Resolves to the chosen tab elements, or null when the dialog is cancelled.
+function pickUpdateTabs(saved) {
+  const tabs = tabRecords.filter(tab => !tab.agent);
+  const selected = new Set(tabs);
+  return new Promise(resolve => {
+    let chosen = null;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'workspace-update-dialog';
+    dialog.dataset.blocking = '';
+    dialog.setAttribute('aria-labelledby', 'workspace-update-title');
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const title = document.createElement('h3');
+    title.id = 'workspace-update-title';
+    title.textContent = t('Update Workspace');
+    const target = document.createElement('p');
+    target.className = 'workspace-update-name';
+    target.textContent = saved.name;
+    const list = document.createElement('div');
+    list.className = 'workspace-update-list';
+    const status = document.createElement('p');
+    status.className = 'workspace-update-status';
+    status.setAttribute('role', 'status');
+    const apply = button(t('Update'), () => { chosen = new Set([...selected].map(tab => tab.element)); dialog.close(); });
+    apply.className = 'primary';
+    const checks = [];
+    const groupBoxes = [];
+    function makeCheck(text, detail = '') {
+      const row = document.createElement('label');
+      row.className = 'check';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      const body = document.createElement('span');
+      body.className = 'workspace-update-text';
+      body.append(text);
+      if (detail) {
+        const path = document.createElement('small');
+        path.className = 'workspace-update-path';
+        path.textContent = detail;
+        body.append(path);
+      }
+      row.append(input, body);
+      return { row, input };
+    }
+    function refresh() {
+      for (const { tab, input } of checks) input.checked = selected.has(tab);
+      for (const { input, members } of groupBoxes) {
+        const picked = members.filter(tab => selected.has(tab)).length;
+        input.checked = picked === members.length;
+        input.indeterminate = picked > 0 && picked < members.length;
+      }
+      status.textContent = t('Selected tabs') + ': ' + selected.size + ' / ' + tabs.length;
+      apply.disabled = !selected.size;
+    }
+    const groups = new Map();
+    for (const tab of tabs) {
+      const key = tab.group || '';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(tab);
+    }
+    for (const [groupName, members] of groups) {
+      const container = document.createElement('div');
+      container.className = groupName ? 'workspace-update-group' : 'workspace-update-ungrouped';
+      if (groupName) {
+        const { row, input } = makeCheck(t('Entire group') + ': ' + groupName);
+        input.addEventListener('change', () => {
+          for (const tab of members) {
+            if (input.checked) selected.add(tab);
+            else selected.delete(tab);
+          }
+          refresh();
+        });
+        groupBoxes.push({ input, members });
+        container.append(row);
+      }
+      for (const tab of members) {
+        const { row, input } = makeCheck((tab.name || tab.label) + ' · ' + tab.mode.toUpperCase(), tabFolder(tab));
+        input.addEventListener('change', () => {
+          if (input.checked) selected.add(tab);
+          else selected.delete(tab);
+          refresh();
+        });
+        checks.push({ tab, input });
+        container.append(row);
+      }
+      list.append(container);
+    }
+    if (!tabs.length) list.textContent = t('No tabs open');
+    const actions = document.createElement('div');
+    actions.className = 'workspace-update-actions';
+    actions.append(button(t('Cancel'), () => dialog.close()), apply);
+    form.append(title, target, list, status, actions);
+    dialog.append(form);
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(chosen); }, { once: true });
+    document.body.append(dialog);
+    refresh();
+    dialog.showModal();
+  });
 }
 // A tab group and a saved workspace are the same thing to the user. From a group, save its non-agent tabs as a new workspace,
 // or update the workspace the group is linked to. A linked workspace that no longer exists is saved again as a new one.

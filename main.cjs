@@ -387,18 +387,21 @@ handle('save-workspace', async (value, tabs, layout = {}) => {
   });
   return saved;
 });
-// Replaces a saved workspace's tabs and layout with what is open now. Keeps its id, name and place in the list.
-handle('update-workspace', async (id, tabs, layout = {}) => {
+// Replaces a saved workspace's tabs and layout with the chosen open tabs. Keeps its id, name and place in the list.
+// The tab picker in the renderer is the confirmation and passes confirmed: true. Other callers get the native dialog.
+handle('update-workspace', async (id, tabs, layout = {}, options = {}) => {
   const saved = state.workspaces.find(item => item.id === id);
   if (!saved) throw Error('Workspace no longer exists.');
   const fields = workspaceLayout(tabs, layout);
-  const count = fields.panes?.length ?? fields.tabs.length;
-  const { response } = await dialog.showMessageBox(dialogParent(), {
-    type: 'question', message: localized('Update saved workspace with the current tabs?'),
-    detail: `${saved.name}\n${localized('Tabs to include')}: ${count}`,
-    buttons: [localized('Cancel'), localized('Update')], defaultId: 1, cancelId: 0,
-  });
-  if (response !== 1) return null;
+  if (!options.confirmed) {
+    const count = fields.panes?.length ?? fields.tabs.length;
+    const { response } = await dialog.showMessageBox(dialogParent(), {
+      type: 'question', message: localized('Update saved workspace with the current tabs?'),
+      detail: `${saved.name}\n${localized('Tabs to include')}: ${count}`,
+      buttons: [localized('Cancel'), localized('Update')], defaultId: 1, cancelId: 0,
+    });
+    if (response !== 1) return null;
+  }
   let updated = null;
   await updateState(next => {
     const index = next.workspaces.findIndex(item => item.id === id);
