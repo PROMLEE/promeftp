@@ -1958,6 +1958,7 @@ api.onSession(({ id, event, value }) => {
   if (event === 'history-changed' && !historyPanel.hidden) refreshHistory();
   const session = sessions.get(id);
   if (event === 'transfer-jobs') { renderTransferQueue(value); return; }
+  if (event === 'transfer-history-changed') { if (transferView === 'history') refreshTransferHistory(); return; }
   if (event === 'compare-progress' && value.requestId === activeCompareRequest) { byId('compare-progress-count').textContent = `${value.count} ${t('items scanned')}`; return; }
   if (event === 'transfer-conflict-dismissed') { dismissTransferConflict(value); return; }
   if (event === 'transfer-conflict') {
@@ -4353,6 +4354,7 @@ function showTransferDrawer() {
   clearTimeout(transferCollapseTimer);
   transferOpen = true;
   renderTransferQueue(transferJobs);
+  if (transferView === 'history') refreshTransferHistory(0);
 }
 function hideTransferDrawer() {
   clearTimeout(transferCollapseTimer);
@@ -4625,10 +4627,15 @@ async function resendTransfer(id) {
     showTransferDrawer();
   } catch (error) { showTransferError(error); }
 }
+let transferHistoryRequest = 0;
 async function loadTransferHistory() {
+  const request = ++transferHistoryRequest;
   const query = byId('transfer-history-search').value;
   const rows = await api['transfer-history'](query, 300);
+  // A slower earlier reload must not replace the rows of a newer one.
+  if (request !== transferHistoryRequest) return;
   const list = byId('transfer-history-list');
+  const scrollTop = transferDrawer.scrollTop;
   list.replaceChildren(...rows.map(entry => {
     const row = document.createElement('article');
     row.className = 'transfer-history-row';
@@ -4657,6 +4664,12 @@ async function loadTransferHistory() {
     empty.textContent = t(query.trim() ? 'No matching transfers.' : 'No transfers yet.');
     list.append(empty);
   }
+  transferDrawer.scrollTop = scrollTop;
+}
+// Reloads the history list soon after a change, so a finished transfer appears without reopening the tab.
+function refreshTransferHistory(delay = 150) {
+  clearTimeout(transferHistoryTimer);
+  transferHistoryTimer = setTimeout(() => loadTransferHistory().catch(showError), delay);
 }
 // Recomputed when the queue or the SFTP connection changes, so the retry button appears once SFTP is connected.
 function refreshTransferBanner() {
@@ -4690,10 +4703,7 @@ byId('transfer-clear-failed').addEventListener('click', async () => {
 });
 byId('transfer-tab-live').addEventListener('click', () => setTransferView('active'));
 byId('transfer-tab-history').addEventListener('click', () => setTransferView('history'));
-byId('transfer-history-search').addEventListener('input', () => {
-  clearTimeout(transferHistoryTimer);
-  transferHistoryTimer = setTimeout(() => loadTransferHistory().catch(showError), 150);
-});
+byId('transfer-history-search').addEventListener('input', () => refreshTransferHistory());
 // The queue must be rendered first: the banner counts from the rendered list.
 api['transfer-list']().then(jobs => { renderTransferQueue(jobs); showTransferBanner(jobs); }).catch(() => {});
 byId('transfer-toggle').addEventListener('click', hideTransferDrawer);

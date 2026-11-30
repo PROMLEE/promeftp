@@ -40,6 +40,8 @@ let updater;
 let pendingWrites = 0;
 let queuedTransferBusy = false;
 let transferQueue;
+// Job states that are written to the transfer history log; the history list reloads when one of them is published.
+const loggedTransferStates = new Set(['completed', 'skipped', 'cancelled', 'failed']);
 const comparisonPlans = new Map();
 const comparisonControllers = new Map();
 const transferConflictRequests = new Map();
@@ -1412,9 +1414,11 @@ function releaseFinishedDecisions(jobs) {
 transferQueue = createTransferService({
   file: path.join(app.getPath('userData'), 'sftp-transfer-queue.json'),
   historyFile: path.join(app.getPath('userData'), 'sftp-transfer-history.jsonl'),
-  emit: jobs => {
+  emit: (jobs, job) => {
     releaseFinishedDecisions(jobs);
     broadcast('session', { id: '*', event: 'transfer-jobs', value: jobs });
+    // The history row is written before the job is published, so an open history list can reload now and show it.
+    if (job && loggedTransferStates.has(job.state)) broadcast('session', { id: '*', event: 'transfer-history-changed' });
   },
   onBusy: busy => { queuedTransferBusy = busy; syncUpdateBusy(); },
   execute: async (job, signal, progress) => {
