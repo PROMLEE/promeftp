@@ -2424,6 +2424,27 @@ function fileIcon(entry) {
 }
 const fileColumnVisibility = { size: true, modifiedAt: true, type: true };
 try { Object.assign(fileColumnVisibility, JSON.parse(localStorage.getItem('sftp-columns'))); } catch {}
+// The file list's sort (column and direction), kept apart for local and remote panes and saved on this device,
+// so it survives a restart. Stored as { local: { key, descending }, remote: { key, descending } }.
+const fileSortStorageKey = 'sftp-sort';
+const fileSortKeys = new Set(['name', 'size', 'modifiedAt', 'type']);
+function savedFileSorts() {
+  try {
+    const value = JSON.parse(localStorage.getItem(fileSortStorageKey));
+    return value && typeof value === 'object' ? value : {};
+  } catch { return {}; }
+}
+// Anything unknown, such as a damaged value, falls back to the default: name, ascending.
+function savedFileSort(kind) {
+  const saved = savedFileSorts()[kind];
+  if (!fileSortKeys.has(saved?.key)) return { sortKey: 'name', sortDescending: false };
+  return { sortKey: saved.key, sortDescending: saved.descending === true };
+}
+function saveFileSort(side) {
+  const all = savedFileSorts();
+  all[toolbarKind(side)] = { key: side.sortKey, descending: side.sortDescending === true };
+  try { localStorage.setItem(fileSortStorageKey, JSON.stringify(all)); } catch {}
+}
 function fileType(entry) {
   if (entry.directory) return t('Folder');
   if (entry.link) return t('Link');
@@ -2816,7 +2837,7 @@ function setupFiles(session) {
     if (side !== 'local') (session.tabRecord.fileLayout ? session.pane : layout.remotesRoot).append(element);
     const entry = {
       side, element, address, location, pathBar, pathSpace, breadcrumbs, back, forward, favoriteToggle, favorites, history, tools, items, body, tree,
-      folders: new Map(), expanded: new Set(['/']), entries: [], selected: new Set(), sortKey: 'name', sortDescending: false,
+      folders: new Map(), expanded: new Set(['/']), entries: [], selected: new Set(), ...savedFileSort(side === 'local' ? 'local' : 'remote'),
       sortName, sortSize, sortModified, sortType, pathHistory: [], pathHistoryIndex: -1, pendingPathIndex: undefined, localRequest: 0,
       filterBar, filterField, filterCount, filterButton, filterText: '',
       toolbarControls: new Map([['filter', filterButton], ['back', back], ['forward', forward], ['favorite', favoriteToggle], ['favorites', favorites], ['recent', history]]),
@@ -3352,6 +3373,7 @@ function setupFiles(session) {
   function setSort(side, key) {
     if (side.sortKey === key) side.sortDescending = !side.sortDescending;
     else { side.sortKey = key; side.sortDescending = key === 'modifiedAt'; }
+    saveFileSort(side);
     render(side, side.allEntries ?? side.entries);
   }
 
