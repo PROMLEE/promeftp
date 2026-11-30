@@ -424,8 +424,8 @@ test('a key the user known_hosts already trusts is accepted without asking, even
   assert.equal(s.calls.trusted.length, 0);
 });
 
-test('"Don\'t ask again" in the app covers an agent connection whose key changed, in any grant mode', async () => {
-  const s = await open({ grant: { hostKeyTrust: 'off' }, state: { trustedHostKeys: { 'host:example.invalid': K_OLD },
+test('"Don\'t ask again" in the app covers an agent connection whose key changed when the grant allows automatic trust', async () => {
+  const s = await open({ grant: { hostKeyTrust: 'changed' }, state: { trustedHostKeys: { 'host:example.invalid': K_OLD },
     hostKeyAutoAccept: { 'host:example.invalid': true } }, confirmHostKey: () => false });
   await s.hostKey(K_NEW);
   assert.deepEqual(s.calls.answers, [{ id: 'h1', value: K_NEW }]);
@@ -434,6 +434,17 @@ test('"Don\'t ask again" in the app covers an agent connection whose key changed
   const [event] = eventsNamed(s, 'hostkey.autotrusted');
   assert.deepEqual([event.value.kind, event.value.mode, event.value.previous, event.value.source],
     ['changed', 'dont-ask', K_OLD, 'app']);
+});
+
+test('"Don\'t ask again" does not override an agent grant with hostKeyTrust off: a changed key still needs confirmation', async () => {
+  const s = await open({ grant: { hostKeyTrust: 'off' }, state: { trustedHostKeys: { 'host:example.invalid': K_OLD },
+    hostKeyAutoAccept: { 'host:example.invalid': true } }, confirmHostKey: () => false });
+  await s.hostKey(K_NEW);
+  assert.equal(s.calls.confirms.length, 1);
+  assert.equal(s.calls.trusted.length, 0);
+  assert.deepEqual(s.calls.answers, [{ id: 'h1', value: 'no' }]);
+  assert.equal(errorOf(s).code, 'HOST_KEY_UNCONFIRMED');
+  assert.equal(eventsNamed(s, 'hostkey.autotrusted').length, 0);
 });
 
 test('"Don\'t ask again" for one server does not accept a changed key of another server', async () => {

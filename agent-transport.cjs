@@ -151,9 +151,10 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
     const { previous, source, kind } = verdict;
     const detail = { host: info.host, fingerprint: info.fingerprint,
       ...(kind === 'changed' && { ...(previous && { trusted: previous }), source }) };
-    // "Don't ask again for this server" in the app's host key dialog is the user's own choice for this server, so it
-    // applies to agent connections too, whatever the grant's mode. It is recorded and reported as its own mode.
-    const dontAsk = state().hostKeyAutoAccept?.[`host:${info.host}`] === true;
+    // "Don't ask again for this server" in the app's host key dialog also applies to agent connections, but only when
+    // the grant allows automatic trust at all. A grant with hostKeyTrust 'off' never trusts a changed key without asking,
+    // so the flag does not override it. It is recorded and reported as its own mode.
+    const dontAsk = mode !== 'off' && state().hostKeyAutoAccept?.[`host:${info.host}`] === true;
     if (dontAsk || autoTrustAllowed(mode, kind)) {
       if (signal?.aborted) return { code: 'HOST_KEY_UNCONFIRMED', detail };
       const autoMode = dontAsk ? 'dont-ask' : mode;
