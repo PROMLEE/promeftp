@@ -140,3 +140,36 @@ test('migrate seeds an empty scope from old paths, sorted by folder name, and do
   assert.equal(pathFavorites.migrate({}, 'empty', []), false, 'an empty list migrates nothing');
   assert.equal(pathFavorites.migrate({}, 'missing', 'not-an-array'), false);
 });
+
+test('favorites have no color by default, and a stored color survives rename, reorder and path edits', () => {
+  const state = {};
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/srv/alpha' });
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/srv/beta' });
+  const [alpha] = pathFavorites.list(state, scope);
+  assert.equal(alpha.color, '', 'a new favorite has no color, so the renderer shows the neutral default');
+  pathFavorites.mutate(state, scope, { action: 'color', id: alpha.id, color: 'teal' });
+  pathFavorites.mutate(state, scope, { action: 'rename', id: alpha.id, displayName: 'Alpha' });
+  pathFavorites.mutate(state, scope, { action: 'edit-path', id: alpha.id, path: '/srv/alpha2' });
+  const ids = pathFavorites.list(state, scope).map(item => item.id).reverse();
+  pathFavorites.mutate(state, scope, { action: 'reorder', ids });
+  const kept = pathFavorites.list(state, scope).find(item => item.id === alpha.id);
+  assert.equal(kept.color, 'teal');
+  assert.equal(kept.path, '/srv/alpha2');
+});
+
+test('mutate color accepts known colors and the empty default, and rejects anything else', () => {
+  const state = {};
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/srv/alpha' });
+  const [alpha] = pathFavorites.list(state, scope);
+  for (const color of pathFavorites.favoriteColors) pathFavorites.mutate(state, scope, { action: 'color', id: alpha.id, color });
+  pathFavorites.mutate(state, scope, { action: 'color', id: alpha.id, color: '' });
+  assert.equal(pathFavorites.list(state, scope)[0].color, '');
+  for (const color of ['#ff0000', 'Red', 'constructor', 42, null]) {
+    assert.throws(() => pathFavorites.mutate(state, scope, { action: 'color', id: alpha.id, color }), { message: 'Unsupported favorite color.' }, String(color));
+  }
+  assert.throws(() => pathFavorites.mutate(state, scope, { action: 'color', id: 'missing', color: 'red' }), { message: 'Favorite no longer exists.' });
+});
+
+test('the neutral family comes first, so the default look is achromatic', () => {
+  assert.deepEqual(pathFavorites.favoriteColors.slice(0, 5), ['charcoal', 'graphite', 'gray', 'silver', 'pearl']);
+});
