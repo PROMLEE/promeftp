@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { createTransferService } = require('../transfer-service.cjs');
+const { createTransferService, canResend } = require('../transfer-service.cjs');
 
 async function setup(execute, { seed, withHistory = true } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'promeftp-transfer-'));
@@ -214,4 +214,55 @@ test('T10 a job keeps its decision group after enqueue, so answers can be shared
   await env.service.enqueue({ operation: 'upload', label: 'one.txt', sessionId: 's1', localPath: '/x', remotePath: '/y', decisionGroup: '0f8b8f0e-1c2d-4e5f-8a9b-0c1d2e3f4a5b' });
   const [job] = env.service.list();
   assert.equal(job.decisionGroup, '0f8b8f0e-1c2d-4e5f-8a9b-0c1d2e3f4a5b');
+});
+
+test('history rows keep the connection scope and identity, so an upload or download can be sent again', async t => {
+  const env = await setup(async () => {});
+  t.after(env.cleanup);
+  const id = await env.service.enqueue({ operation: 'upload', label: 'a.txt', sessionId: 's1', connectionScope: 'user@host:22',
+    connectionIdentity: 'ssh-config:host', localPath: '/local/a.txt', remotePath: '/remote/a.txt', targetName: 'host' });
+  await waitFor(() => env.service.list().length === 0, 'queue empties');
+  const [entry] = await env.service.history();
+  assert.equal(entry.id, id);
+  assert.equal(entry.connectionScope, 'user@host:22');
+  assert.equal(entry.connectionIdentity, 'ssh-config:host');
+  assert.equal(entry.resendable, true);
+  assert.equal(entry.localPath, '/local/a.txt');
+  assert.equal(entry.remotePath, '/remote/a.txt');
+  assert.equal((await env.service.historyEntry(id)).remotePath, '/remote/a.txt');
+});
+
+test('historyEntry returns the newest row when a retried job is logged again under the same id', async t => {
+  let calls = 0;
+  const env = await setup(async () => { calls += 1; if (calls === 1) throw new Error('offline'); });
+  t.after(env.cleanup);
+  const id = await env.service.enqueue({ operation: 'download', sessionId: 's1', connectionScope: 'user@host:22', localPath: '/l', remotePath: '/r' });
+  await waitFor(() => env.service.list()[0]?.state === 'failed', 'job fails');
+  await env.service.control(id, 'retry');
+  await waitFor(() => env.service.list().length === 0, 'retry finishes');
+  assert.equal((await env.service.historyEntry(id)).state, 'completed');
+  assert.equal(await env.service.historyEntry('no-such-id'), undefined);
+});
+
+test('only uploads and downloads with a known connection can be sent again', () => {
+  assert.equal(canResend({ operation: 'upload', connectionScope: 'user@host:22' }), true);
+  assert.equal(canResend({ operation: 'download', connectionIdentity: 'ssh-config:host' }), true);
+  assert.equal(canResend({ operation: 'remote-copy', connectionScope: 'user@host:22' }), false);
+  assert.equal(canResend({ operation: 'remote-duplicate', connectionScope: 'user@host:22' }), false);
+  assert.equal(canResend({ operation: 'mkdir-remote', connectionScope: 'user@host:22' }), false);
+  // Rows logged before connection details were stored cannot find a connection.
+  assert.equal(canResend({ operation: 'upload', label: 'old.txt' }), false);
+  assert.equal(canResend(undefined), false);
+});
+
+test('the reasons shown when a history row cannot be sent again have translations', async () => {
+  const fs = require('node:fs');
+  const renderer = fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8');
+  const block = renderer.slice(renderer.indexOf('const transferResendMessages = {'), renderer.indexOf('};', renderer.indexOf('const transferResendMessages = {')));
+  const keys = [...block.matchAll(/'([^']+)'/g)].map(match => match[1]).filter(key => key.includes(' ') || key.endsWith('.'));
+  assert.ok(keys.length >= 5, `only ${keys.length} reason messages found`);
+  const table = fs.readFileSync(path.join(__dirname, '..', 'localization.js'), 'utf8');
+  const rows = new Set(table.split('\n').map(line => line.split('|')[0].trim()));
+  const missing = keys.filter(key => !rows.has(key));
+  assert.deepEqual(missing, [], 'reason messages without a translation row');
 });
