@@ -153,3 +153,49 @@ test('opening a workspace without auto-update releases the window binding', t =>
   }, [saved({ autoUpdate: true }), saved({ id: 'w2', name: 'Other' })]);
   assert.deepEqual(result, { boundBefore: 'w1', boundAfter: null, released: ['w1'] });
 }));
+
+test('a tab added right after turning auto-update on is saved, even while the window is still settling', t => withPage(t, async page => {
+  const result = await page.evaluate(async workspace => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    restoreWorkspace(workspace);
+    await wait(20);
+    for (const session of sessions.values()) __emit({ id: session.id, event: 'ready' });
+    // Still inside the settle time that began when the window bound: the change must not be absorbed.
+    clearInterval(autoUpdateTimer);
+    const settling = Date.now() < autoUpdateSettleAt;
+    const added = start({ label: 'Added' }, 'local', {});
+    __emit({ id: added, event: 'ready' });
+    autoUpdateTick();
+    autoUpdateTick();
+    await wait(20);
+    const saves = __calls.filter(call => call.name === 'autosave-workspace');
+    return { settling, saveCount: saves.length, savedTabs: saves[0]?.args[1].length };
+  }, saved({ autoUpdate: true }));
+  assert.deepEqual(result, { settling: true, saveCount: 1, savedTabs: 3 });
+}));
+
+test('a folder a connection reports while it settles is not saved, but a later folder change is', t => withPage(t, async page => {
+  const result = await page.evaluate(async workspace => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    restoreWorkspace(workspace);
+    await wait(20);
+    const sessionList = [...sessions.values()];
+    for (const session of sessionList) __emit({ id: session.id, event: 'ready' });
+    clearInterval(autoUpdateTimer);
+    // The connection reports its own local folder during the settle time.
+    for (const session of sessionList) session.localDirectory = '/reported';
+    autoUpdateTick();
+    autoUpdateTick();
+    await wait(20);
+    const duringSettle = __calls.filter(call => call.name === 'autosave-workspace').length;
+    // After the settle time, a folder the user changes is saved.
+    autoUpdateSettleAt = 0;
+    for (const session of sessionList) session.localDirectory = '/chosen';
+    autoUpdateTick();
+    autoUpdateTick();
+    await wait(20);
+    const saves = __calls.filter(call => call.name === 'autosave-workspace');
+    return { duringSettle, afterSettle: saves.length, savedLocal: saves[0]?.args[1][0].local };
+  }, saved({ autoUpdate: true, tabs: [{ mode: 'local', input: { label: 'Local Shell' }, group: '', local: '/start' }] }));
+  assert.deepEqual(result, { duringSettle: 0, afterSettle: 1, savedLocal: '/chosen' });
+}));
