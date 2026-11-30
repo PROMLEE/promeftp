@@ -13,7 +13,7 @@ try { ({ chromium } = require('playwright')); } catch {}
 function stubBridge() {
   const defaults = { profiles: [], 'bookmark-folders': [], 'connection-history': [], snippets: [], workspaces: [], 'transfer-list': [],
     'config-aliases': [], 'config-files': [], 'terminal-triggers': [], 'keyboard-shortcuts': {}, appearance: {}, 'preferences-data': {},
-    'application-info': {}, 'global-auth-rules': [], 'sftp-favorites': [], 'agent-info': {}, 'update-status': {} };
+    'application-info': {}, 'local-shortcuts': [], 'global-auth-rules': [], 'sftp-favorites': [], 'agent-info': {}, 'update-status': {} };
   let onSession = () => {};
   window.__emit = payload => onSession(payload);
   window.promeftp = new Proxy({}, { get(_, name) {

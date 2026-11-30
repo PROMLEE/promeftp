@@ -631,6 +631,12 @@ Update with Open Tabs…|현재 열린 탭으로 업데이트…|開いている
 Rename Workspace…|워크스페이스 이름 변경…|ワークスペース名を変更…|重命名工作区…
 Delete Workspace|워크스페이스 삭제|ワークスペースを削除|删除工作区
 Local|로컬|ローカル|本地
+Home|홈|ホーム|主目录
+Desktop|데스크탑|デスクトップ|桌面
+Documents|문서|書類|文稿
+Downloads|다운로드|ダウンロード|下载
+Folder shortcuts|폴더 바로가기|フォルダーのショートカット|文件夹快捷方式
+Could not read the dropped files. Drop them from Finder again.|끌어 놓은 파일을 읽지 못했습니다. Finder에서 다시 끌어 놓으세요.|ドロップしたファイルを読み取れませんでした。Finder からもう一度ドロップしてください。|无法读取拖放的文件，请从访达重新拖放。
 Remote|원격|リモート|远程
 Connected|연결됨|接続済み|已连接
 Disconnected|연결 종료|切断済み|已断开

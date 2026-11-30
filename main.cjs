@@ -1598,6 +1598,17 @@ handle('local-mkdir', async (directory, name) => {
   const parent = await fs.realpath(directory ? expandHome(directory) : app.getPath('home'));
   await fs.mkdir(path.join(parent, name), { mode: 0o700 });
 });
+// The common folders shown on the Local line. Only the ones that exist on this Mac are returned.
+handle('local-shortcuts', async () => {
+  const places = ['home', 'desktop', 'documents', 'downloads'];
+  const found = await Promise.all(places.map(async key => {
+    let directory;
+    try { directory = app.getPath(key); } catch { return undefined; }
+    const attributes = await fs.stat(directory).catch(() => undefined);
+    return attributes?.isDirectory() ? { key, directory } : undefined;
+  }));
+  return found.filter(Boolean);
+});
 handle('local-action', async (action, directory, name, nextName) => {
   if (!validName(name)) throw Error('Invalid file name.');
   const parent = await fs.realpath(directory ? expandHome(directory) : app.getPath('home'));
