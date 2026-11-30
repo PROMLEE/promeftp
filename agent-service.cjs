@@ -205,7 +205,8 @@ async function createAgentService({ directory, state, save, profiles, transport,
   function startSession(client, p, grant, mode, request) {
     if (sessions.size >= 12 || [...sessions.values()].filter(s => s.client === client).length >= 4) throw problem('SESSION_LIMIT');
     const opened = Date.now();
-    const s = { id: randomUUID(), request, client, profile: p.id, grant, mode, opened,
+    // Kept in memory for this session only. The session ends when the user closes it or its grant changes.
+    const s = { id: randomUUID(), request, client, profile: p.id, grant, mode, opened, commandAlwaysAllowed: false,
       status: 'connecting', authDeadline: opened + authWindow, touched: opened, controller: new AbortController(), waiters: new Set() };
     sessions.set(s.id, s);
     busy(sessions.size);
@@ -445,14 +446,17 @@ async function createAgentService({ directory, state, save, profiles, transport,
                 viewing = s;
                 if (arbitrary) {
                   approval = randomUUID();
-                  if (autoApproved) {
-                    // The user chose to run commands without asking. The command is still recorded.
-                    audit(base(s, 'ssh.approval', 'allowed', 'AUTO_APPROVED', approval, request));
+                  if (autoApproved || s.commandAlwaysAllowed) {
+                    // The user chose to run commands without asking, or allowed them for this session. The command is still recorded.
+                    audit(base(s, 'ssh.approval', 'allowed', autoApproved ? 'AUTO_APPROVED' : 'SESSION_APPROVED', approval, request));
                   } else {
                     audit(base(s, 'ssh.approval', 'waiting_for_user', null, approval, request));
                     view(s, 'approval', { command });
-                    const approved = await transport.approve(s, command, profileFor(s.profile), client.name);
+                    // 'session' allows this command and later commands of this session. true allows only this one.
+                    const decision = await transport.approve(s, command, profileFor(s.profile), client.name);
                     current(s);
+                    const approved = decision === true || decision === 'session';
+                    if (decision === 'session') s.commandAlwaysAllowed = true;
                     audit(base(s, 'ssh.approval', approved ? 'allowed' : 'denied', null, approval, request));
                     if (!approved) throw problem('USER_DENIED');
                     how = 'approved';
