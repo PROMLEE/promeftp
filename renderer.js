@@ -368,7 +368,6 @@ function activate(id, focus = true) {
   const session = sessions.get(id);
   const selectedTab = session?.tabRecord;
   if (selectedTab) selectedTab.focus = id;
-  selectedTab?.element.classList.remove('agent-unseen');
   for (const tab of tabRecords) {
     const inFilter = selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup);
     tab.root.hidden = tab !== selectedTab || !inFilter;
@@ -1872,7 +1871,8 @@ function start(input, mode, options = {}) {
   status(session, mode === 'local' ? 'Starting…' : 'Connecting…');
   setupTerminal(session, label);
   if (mode === 'sftp') setupFiles(session);
-  if (!options.deferActivation) activate(id);
+  // An agent tab takes focus only when no dialog is open, so it never pulls focus away from a dialog the user is in.
+  if (!options.deferActivation) activate(id, !options.agent || !document.querySelector('dialog[open]'));
   // An agent tab shows a session the agent already opened. There is nothing to connect.
   if (options.agent) {
     session.status.hidden = true;
@@ -2032,24 +2032,18 @@ api.onSession(({ id, event, value }) => {
   }
 });
 
-// A terminal tab for an agent session (SSH or SFTP). Its id is the main process view id. The tab does not take focus.
+// A terminal tab for an agent session (SSH or SFTP). Its id is the main process view id. The tab opens selected and takes focus.
 function startAgentView(id, value) {
   if (sessions.has(id)) return;
   const name = agentText(value?.label) || 'SSH';
   const mode = value?.mode === 'sftp' ? 'sftp' : 'ssh';
   start({ label: name + ' · AGENT' + (mode === 'sftp' ? ' · SFTP' : ''), host: name }, 'ssh',
-    { id, agent: agentText(value?.client) || t('Agent'), agentMode: mode, deferActivation: true });
+    { id, agent: agentText(value?.client) || t('Agent'), agentMode: mode });
   const session = sessions.get(id);
   // What the agent may do, written first so the tab says what the session is for before any status line.
   session?.terminal.write(agentNote(t('Client') + ': ' + (agentText(value?.client) || t('Agent')) + ' · ' + t('Bookmark') + ': ' +
     agentText(value?.label) + ' (' + (agentText(value?.user) ? agentText(value.user) + '@' : '') + agentText(value?.host) + ') · ' +
     t('Mode') + ': ' + mode.toUpperCase()) + agentNote(t('Access') + ': ' + agentAccessText(value?.access)));
-  // The tab is added without being selected, so it stays hidden and shows a dot until the user opens it.
-  const record = session?.tabRecord;
-  if (record) {
-    record.root.hidden = true;
-    record.element.classList.add('agent-unseen');
-  }
 }
 // A line in an agent tab, dimmed and prefixed so it reads apart from the user's shell output.
 const agentNote = text => '\r\n\x1b[2m[agent] ' + text + '\x1b[0m\r\n';
