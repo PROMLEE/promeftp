@@ -233,7 +233,8 @@ Client|클라이언트|クライアント|客户端
 Bookmark|북마크|ブックマーク|书签
 SSH target|SSH 대상|SSH 接続先|SSH 目标
 Jump host|점프 호스트|踏み台ホスト|跳板主机
-Allow this SSH command once?|이 SSH 명령을 한 번 실행하도록 허용할까요?|この SSH コマンドを一度だけ実行しますか？|是否允许执行一次此 SSH 命令？
+Allow this SSH command?|이 SSH 명령을 실행하도록 허용할까요?|この SSH コマンドの実行を許可しますか？|是否允许执行此 SSH 命令？
+Always Allow This Session|이 세션에서는 항상 허용|このセッションでは常に許可|本次会话始终允许
 Deny|거부|拒否|拒绝
 Run Command|명령 실행|コマンドを実行|运行命令
 Agent client|에이전트 클라이언트|エージェントクライアント|智能体客户端
@@ -374,6 +375,9 @@ Save|저장|保存|保存
 Apply|적용|適用|应用
 Remove|삭제|削除|移除
 Cancel|취소|キャンセル|取消
+Quit with open sessions?|연결된 세션이 있습니다. 종료할까요?|接続中のセッションがあります。終了しますか？|有已连接的会话，要退出吗？
+Quitting closes every open session and agent tab.|종료하면 열려 있는 모든 세션과 에이전트 탭이 닫힙니다.|終了すると、開いているすべてのセッションとエージェントタブが閉じます。|退出会关闭所有已打开的会话和智能体标签页。
+Quit|종료|終了|退出
 Send|전송|送信|发送
 Done|완료|完了|完成
 App|앱|アプリ|应用
@@ -384,6 +388,11 @@ New Host|새 호스트|新規ホスト|新建主机
 New Window|새 창|新規ウインドウ|新建窗口
 Local Shell|로컬 셸|ローカルシェル|本地 Shell
 Close Tab|탭 닫기|タブを閉じる|关闭标签页
+Close Tabs to the Right|오른쪽 탭 닫기|右側のタブを閉じる|关闭右侧标签页
+Close Tabs to the Left|왼쪽 탭 닫기|左側のタブを閉じる|关闭左侧标签页
+Close Other Tabs|다른 탭 모두 닫기|他のタブをすべて閉じる|关闭其他标签页
+Close All Tabs|모든 탭 닫기|すべてのタブを閉じる|关闭所有标签页
+Move to New Window|새 창으로 이동|新規ウインドウへ移動|移到新窗口
 Snippets|스니펫|スニペット|代码片段
 Find|찾기|検索|查找
 Split Right|오른쪽으로 분할|右に分割|向右拆分
@@ -698,6 +707,7 @@ Edit…|편집…|編集…|编辑…
 Download|다운로드|ダウンロード|下载
 Copy|복사|コピー|复制
 Copy Path|경로 복사|パスをコピー|复制路径
+Copy Bookmark Name|북마크 이름 복사|ブックマーク名をコピー|复制书签名称
 Reveal in Finder|Finder에서 보기|Finderで表示|在 Finder 中显示
 Move to Trash|휴지통으로 이동|ゴミ箱に入れる|移到废纸篓
 Get Info|정보 가져오기|情報を見る|显示简介

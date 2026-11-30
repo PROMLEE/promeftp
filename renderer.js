@@ -63,7 +63,7 @@ function dropSide(event, element) {
   return event.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
 }
 function clearDropMarkers() {
-  for (const element of document.querySelectorAll('.drop-before, .drop-after, .bookmark-drop')) element.classList.remove('drop-before', 'drop-after', 'bookmark-drop');
+  for (const element of document.querySelectorAll('.drop-before, .drop-after, .bookmark-drop, .root-drop')) element.classList.remove('drop-before', 'drop-after', 'bookmark-drop', 'root-drop');
 }
 function showDropMarker(element, side) {
   if (element.classList.contains('drop-' + side)) return;
@@ -171,8 +171,7 @@ function bookmarkRow(entry) {
     ['Open SSH Tab', () => start(entry, 'ssh')],
     ['Open SFTP Tab', () => start(entry, 'sftp')],
     null,
-    ['Move to Bookmarks', () => moveBookmark(entry, ''), Boolean(entry.group)],
-    ...orderedFolderNames().map(folder => ['Move to ' + folder, () => moveBookmark(entry, folder), folder !== entry.group]),
+    [t('Copy Bookmark Name'), () => api['write-clipboard'](entry.label || entry.host || '')],
     null,
     ['Delete Bookmark', async () => {
       await api['remove-profile'](entry.id);
@@ -238,6 +237,9 @@ function bookmarkFolder(name, entries, searching) {
     else collapsedFolders.delete(name);
     toggle.setAttribute('aria-expanded', String(!children.hidden));
   });
+  // A bookmark held over a collapsed folder opens it after a short pause, so it can be dropped among its bookmarks.
+  let expandTimer;
+  const cancelExpand = () => { clearTimeout(expandTimer); expandTimer = undefined; };
   const title = document.createElement('span');
   title.textContent = name;
   toggle.append(icon('chevron'), icon('folder'), title);
@@ -281,9 +283,18 @@ function bookmarkFolder(name, entries, searching) {
       clearDropMarkers();
       folder.classList.add('bookmark-drop');
     }
+    if (children.hidden && expandTimer === undefined) {
+      expandTimer = setTimeout(() => {
+        expandTimer = undefined;
+        if (draggedBookmark && children.hidden) toggle.click();
+      }, 600);
+    }
   });
   folder.addEventListener('dragleave', event => {
-    if (!(event.relatedTarget instanceof Node) || !folder.contains(event.relatedTarget)) folder.classList.remove('bookmark-drop', 'drop-before', 'drop-after');
+    if (!(event.relatedTarget instanceof Node) || !folder.contains(event.relatedTarget)) {
+      cancelExpand();
+      folder.classList.remove('bookmark-drop', 'drop-before', 'drop-after');
+    }
   });
   folder.addEventListener('drop', event => {
     if (draggedFolder) {
@@ -299,6 +310,7 @@ function bookmarkFolder(name, entries, searching) {
     if (!draggedBookmark || draggedBookmark.group === name) return;
     event.preventDefault();
     const entry = draggedBookmark;
+    cancelExpand();
     clearLayoutDrag();
     clearDropMarkers();
     placeBookmark(entry, name);
@@ -327,16 +339,23 @@ function renderHosts() {
   byId('host-empty').textContent = query ? 'No matching bookmarks' : 'No bookmarks';
 }
 
-// A bookmark dropped on the empty part of the list, below every folder and bookmark, goes to the top level, last.
+// A bookmark taken out of a folder and dropped on the list outside any bookmark or folder goes to the top level, last.
+// The list outlines itself while that drop is possible, so it is clear where the bookmark will land.
+const isListGap = event => !event.target.closest('.bookmark-row, .bookmark-folder');
 byId('hosts').addEventListener('dragover', event => {
-  if (event.target !== event.currentTarget || !draggedBookmark?.group) return;
+  if (!draggedBookmark?.group || !isListGap(event)) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
+  byId('hosts').classList.add('root-drop');
+});
+byId('hosts').addEventListener('dragleave', event => {
+  if (!(event.relatedTarget instanceof Node) || !byId('hosts').contains(event.relatedTarget)) byId('hosts').classList.remove('root-drop');
 });
 byId('hosts').addEventListener('drop', event => {
-  if (event.target !== event.currentTarget || !draggedBookmark?.group) return;
+  if (!draggedBookmark?.group || !isListGap(event)) return;
   event.preventDefault();
   const entry = draggedBookmark;
+  byId('hosts').classList.remove('root-drop');
   clearLayoutDrag();
   clearDropMarkers();
   placeBookmark(entry, '');
@@ -349,7 +368,6 @@ function activate(id, focus = true) {
   const session = sessions.get(id);
   const selectedTab = session?.tabRecord;
   if (selectedTab) selectedTab.focus = id;
-  selectedTab?.element.classList.remove('agent-unseen');
   for (const tab of tabRecords) {
     const inFilter = selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup);
     tab.root.hidden = tab !== selectedTab || !inFilter;
@@ -1500,7 +1518,7 @@ function makeTab(input, mode, options) {
   const record = {
     element, mode, name: options.name || '',
     label: input.label || input.host, group: options.group || '', groupColor: options.groupColor || '', color: options.color || '',
-    agent: options.agent === true,
+    agent: Boolean(options.agent),
   };
   // An agent tab already says AGENT in its label, so it has no mode suffix.
   const modeSuffix = record.agent ? '' : ' · ' + mode.toUpperCase();
@@ -1519,24 +1537,8 @@ function makeTab(input, mode, options) {
     record.root?.style.setProperty('--pane-tint', tint || 'transparent');
   }
   async function duplicateTab() {
-    const root = record.fileLayout?.remotesRoot || record.root;
-    const entries = [];
-    let focus = null;
-    function encode(node) {
-      if (node.axis) return { axis: node.axis, ratio: node.ratio, first: encode(node.firstElementChild), second: encode(node.lastElementChild) };
-      const session = sessions.get(node.dataset.session);
-      if (!session) throw Error('A pane in this tab has closed.');
-      const index = entries.length;
-      entries.push({ mode: session.mode, input: session.input, local: session.fileLayout?.local?.directory ?? session.localDirectory,
-        remote: session.remoteDirectory });
-      if (session.id === record.focus) focus = index;
-      return index;
-    }
-    const firstPane = root.firstElementChild;
-    if (!firstPane) return;
-    const tree = encode(firstPane);
-    restoreWorkspace({ tabs: entries, panes: [{ name: record.name, group: record.group, groupColor: record.groupColor, color: record.color,
-      tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus }, { keepGroups: true });
+    const saved = tabWorkspace(record);
+    if (saved) restoreWorkspace(saved, { keepGroups: true });
   }
   updateCaption();
   const menu = () => chooseMenu([
@@ -1565,6 +1567,7 @@ function makeTab(input, mode, options) {
     ]),
     null,
     ['Close Tab', () => closeTab(record)],
+    ...tabStripMenu(record),
   ]).catch(showError);
   element.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
   const closeButton = iconButton('close', 'Close tab', () => closeTab(record));
@@ -1632,6 +1635,56 @@ function closeTab(record) {
   record.root.remove();
   renderTabs();
   if (wasActive) activate(tabRecords.at(-1)?.focus);
+}
+function closeTabs(records) {
+  for (const record of records) closeTab(record);
+}
+// The tabs shown in the strip, in the order they appear there (a group filter hides the rest).
+function visibleTabStrip() {
+  return [...tabGroups.querySelectorAll('.tab')].map(element => tabRecords.find(tab => tab.element === element)).filter(Boolean);
+}
+// A tab as a one-tab workspace: its panes and their connections, for restoreWorkspace or a new window. Null when empty.
+function tabWorkspace(record) {
+  const root = record.fileLayout?.remotesRoot || record.root;
+  const entries = [];
+  let focus = null;
+  function encode(node) {
+    if (node.axis) return { axis: node.axis, ratio: node.ratio, first: encode(node.firstElementChild), second: encode(node.lastElementChild) };
+    const session = sessions.get(node.dataset.session);
+    if (!session) throw Error('A pane in this tab has closed.');
+    const index = entries.length;
+    entries.push({ mode: session.mode, input: session.input, local: session.fileLayout?.local?.directory ?? session.localDirectory,
+      remote: session.remoteDirectory });
+    if (session.id === record.focus) focus = index;
+    return index;
+  }
+  const firstPane = root.firstElementChild;
+  if (!firstPane) return null;
+  const tree = encode(firstPane);
+  return { tabs: entries, panes: [{ name: record.name, group: record.group, groupColor: record.groupColor, color: record.color,
+    tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus };
+}
+// The bulk close and move entries of a tab's right-click menu. Agent tabs cannot be moved: they are not saved.
+function tabStripMenu(record) {
+  const strip = visibleTabStrip();
+  const index = strip.indexOf(record);
+  return [
+    null,
+    [t('Close Tabs to the Right'), () => closeTabs(strip.slice(index + 1)), index >= 0 && index < strip.length - 1],
+    [t('Close Tabs to the Left'), () => closeTabs(strip.slice(0, Math.max(index, 0))), index > 0],
+    [t('Close Other Tabs'), () => closeTabs(strip.filter(tab => tab !== record)), strip.length > 1],
+    [t('Close All Tabs'), () => closeTabs(strip), strip.length > 0],
+    null,
+    [t('Move to New Window'), () => moveTabToNewWindow(record).catch(showError), !record.agent],
+  ];
+}
+// Opens the tab in a new window, which reconnects it from the saved settings, then closes it here.
+// The old connection cannot move: its terminal and shell belong to this window's renderer.
+async function moveTabToNewWindow(record) {
+  const saved = tabWorkspace(record);
+  if (!saved) return;
+  await api['open-tabs-window'](saved.tabs, saved);
+  if (tabRecords.includes(record)) closeTab(record);
 }
 
 // Keep in sync with MAX_LOCAL_PANES in state-rules.cjs
@@ -1829,7 +1882,8 @@ function start(input, mode, options = {}) {
   status(session, mode === 'local' ? 'Starting…' : 'Connecting…');
   setupTerminal(session, label);
   if (mode === 'sftp') setupFiles(session);
-  if (!options.deferActivation) activate(id);
+  // An agent tab takes focus only when no dialog is open, so it never pulls focus away from a dialog the user is in.
+  if (!options.deferActivation) activate(id, !options.agent || !document.querySelector('dialog[open]'));
   // An agent tab shows a session the agent already opened. There is nothing to connect.
   if (options.agent) {
     session.status.hidden = true;
@@ -1989,24 +2043,18 @@ api.onSession(({ id, event, value }) => {
   }
 });
 
-// A terminal tab for an agent session (SSH or SFTP). Its id is the main process view id. The tab does not take focus.
+// A terminal tab for an agent session (SSH or SFTP). Its id is the main process view id. The tab opens selected and takes focus.
 function startAgentView(id, value) {
   if (sessions.has(id)) return;
   const name = agentText(value?.label) || 'SSH';
   const mode = value?.mode === 'sftp' ? 'sftp' : 'ssh';
   start({ label: name + ' · AGENT' + (mode === 'sftp' ? ' · SFTP' : ''), host: name }, 'ssh',
-    { id, agent: agentText(value?.client) || t('Agent'), agentMode: mode, deferActivation: true });
+    { id, agent: agentText(value?.client) || t('Agent'), agentMode: mode });
   const session = sessions.get(id);
   // What the agent may do, written first so the tab says what the session is for before any status line.
   session?.terminal.write(agentNote(t('Client') + ': ' + (agentText(value?.client) || t('Agent')) + ' · ' + t('Bookmark') + ': ' +
     agentText(value?.label) + ' (' + (agentText(value?.user) ? agentText(value.user) + '@' : '') + agentText(value?.host) + ') · ' +
     t('Mode') + ': ' + mode.toUpperCase()) + agentNote(t('Access') + ': ' + agentAccessText(value?.access)));
-  // The tab is added without being selected, so it stays hidden and shows a dot until the user opens it.
-  const record = session?.tabRecord;
-  if (record) {
-    record.root.hidden = true;
-    record.element.classList.add('agent-unseen');
-  }
 }
 // A line in an agent tab, dimmed and prefixed so it reads apart from the user's shell output.
 const agentNote = text => '\r\n\x1b[2m[agent] ' + text + '\x1b[0m\r\n';
@@ -5253,6 +5301,10 @@ activate();
 function mouseHistoryButtonsOn() {
   try { return localStorage.getItem('file-mouse-history') !== 'off'; } catch { return true; }
 }
+// A tab moved from another window arrives here as a one-tab workspace.
+api.onRestoreTabs(saved => {
+  try { restoreWorkspace(saved); } catch (error) { showError(error); }
+});
 api.onCommand(command => {
   const session = sessions.get(active);
   if (command === 'new-host') { byId('new-host').click(); return; }
