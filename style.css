@@ -522,6 +522,10 @@ dialog .actions { margin-top: var(--space-5); justify-content: flex-end; }
 .file-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .file-tree ul { list-style: none; margin: 0; padding: 0 0 0 var(--space-5); }
 .file-tree > ul { padding-left: 0; }
+/* The locate button at the top of the tree panel. It stays visible while the rows scroll underneath. */
+.file-tree-header { position: sticky; top: calc(-1 * var(--space-2)); z-index: 1; display: flex; justify-content: flex-end; margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 0; padding: var(--space-1) var(--space-1); background: var(--paper); }
+.file-tree-header .icon-button { width: 22px; height: 22px; }
+.file-tree-header .icon-button svg { width: 13px; height: 13px; }
 .file-tree-row { display: flex; min-width: 0; }
 .file-tree-row > button:last-child { min-width: 0; text-align: start; padding: var(--space-1) var(--space-2); }
 .file-label-button { display: flex; align-items: center; gap: var(--space-2); }
