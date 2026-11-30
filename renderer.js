@@ -63,7 +63,7 @@ function dropSide(event, element) {
   return event.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
 }
 function clearDropMarkers() {
-  for (const element of document.querySelectorAll('.drop-before, .drop-after, .bookmark-drop')) element.classList.remove('drop-before', 'drop-after', 'bookmark-drop');
+  for (const element of document.querySelectorAll('.drop-before, .drop-after, .bookmark-drop, .root-drop')) element.classList.remove('drop-before', 'drop-after', 'bookmark-drop', 'root-drop');
 }
 function showDropMarker(element, side) {
   if (element.classList.contains('drop-' + side)) return;
@@ -171,8 +171,7 @@ function bookmarkRow(entry) {
     ['Open SSH Tab', () => start(entry, 'ssh')],
     ['Open SFTP Tab', () => start(entry, 'sftp')],
     null,
-    ['Move to Bookmarks', () => moveBookmark(entry, ''), Boolean(entry.group)],
-    ...orderedFolderNames().map(folder => ['Move to ' + folder, () => moveBookmark(entry, folder), folder !== entry.group]),
+    [t('Copy Bookmark Name'), () => api['write-clipboard'](entry.label || entry.host || '')],
     null,
     ['Delete Bookmark', async () => {
       await api['remove-profile'](entry.id);
@@ -238,6 +237,9 @@ function bookmarkFolder(name, entries, searching) {
     else collapsedFolders.delete(name);
     toggle.setAttribute('aria-expanded', String(!children.hidden));
   });
+  // A bookmark held over a collapsed folder opens it after a short pause, so it can be dropped among its bookmarks.
+  let expandTimer;
+  const cancelExpand = () => { clearTimeout(expandTimer); expandTimer = undefined; };
   const title = document.createElement('span');
   title.textContent = name;
   toggle.append(icon('chevron'), icon('folder'), title);
@@ -281,9 +283,18 @@ function bookmarkFolder(name, entries, searching) {
       clearDropMarkers();
       folder.classList.add('bookmark-drop');
     }
+    if (children.hidden && expandTimer === undefined) {
+      expandTimer = setTimeout(() => {
+        expandTimer = undefined;
+        if (draggedBookmark && children.hidden) toggle.click();
+      }, 600);
+    }
   });
   folder.addEventListener('dragleave', event => {
-    if (!(event.relatedTarget instanceof Node) || !folder.contains(event.relatedTarget)) folder.classList.remove('bookmark-drop', 'drop-before', 'drop-after');
+    if (!(event.relatedTarget instanceof Node) || !folder.contains(event.relatedTarget)) {
+      cancelExpand();
+      folder.classList.remove('bookmark-drop', 'drop-before', 'drop-after');
+    }
   });
   folder.addEventListener('drop', event => {
     if (draggedFolder) {
@@ -299,6 +310,7 @@ function bookmarkFolder(name, entries, searching) {
     if (!draggedBookmark || draggedBookmark.group === name) return;
     event.preventDefault();
     const entry = draggedBookmark;
+    cancelExpand();
     clearLayoutDrag();
     clearDropMarkers();
     placeBookmark(entry, name);
@@ -327,16 +339,23 @@ function renderHosts() {
   byId('host-empty').textContent = query ? 'No matching bookmarks' : 'No bookmarks';
 }
 
-// A bookmark dropped on the empty part of the list, below every folder and bookmark, goes to the top level, last.
+// A bookmark taken out of a folder and dropped on the list outside any bookmark or folder goes to the top level, last.
+// The list outlines itself while that drop is possible, so it is clear where the bookmark will land.
+const isListGap = event => !event.target.closest('.bookmark-row, .bookmark-folder');
 byId('hosts').addEventListener('dragover', event => {
-  if (event.target !== event.currentTarget || !draggedBookmark?.group) return;
+  if (!draggedBookmark?.group || !isListGap(event)) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
+  byId('hosts').classList.add('root-drop');
+});
+byId('hosts').addEventListener('dragleave', event => {
+  if (!(event.relatedTarget instanceof Node) || !byId('hosts').contains(event.relatedTarget)) byId('hosts').classList.remove('root-drop');
 });
 byId('hosts').addEventListener('drop', event => {
-  if (event.target !== event.currentTarget || !draggedBookmark?.group) return;
+  if (!draggedBookmark?.group || !isListGap(event)) return;
   event.preventDefault();
   const entry = draggedBookmark;
+  byId('hosts').classList.remove('root-drop');
   clearLayoutDrag();
   clearDropMarkers();
   placeBookmark(entry, '');
