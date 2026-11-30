@@ -183,3 +183,16 @@ test('copyAttributes skips symbolic links and records a failure without throwing
   assert.equal(missing.length, 1);
   assert.match(missing[0], /\/srv\/nothing: /);
 });
+
+// A second session on the SFTP connection is refused when the server is at MaxSessions (the SFTP subsystem holds one
+// slot). cp never ran, so the app copies through the SFTP channel instead. The wording differs by OpenSSH version.
+test('T11: a refused extra session is NO_SESSION, whichever OpenSSH wording the client prints', () => {
+  assert.equal(classifyBackupFailure({ code: 255, stderr: 'mux_client_request_session: session open refused by peer\r\n' }), 'NO_SESSION');
+  assert.equal(classifyBackupFailure({ code: 255, stderr: 'mux_client_request_session: session request failed: Session open refused by peer\n' }), 'NO_SESSION');
+  assert.equal(classifyBackupFailure({ code: 255, stdout: '', stderr: 'Session open refused by peer' }), 'NO_SESSION');
+});
+
+test('T12: a plain connection failure is still FAILED, not a fallback', () => {
+  assert.equal(classifyBackupFailure({ code: 255, stderr: 'ssh: connect to host example.com port 22: Connection refused' }), 'FAILED');
+  assert.equal(classifyBackupFailure({ code: 255, stderr: 'Control socket connect(/tmp/promeftp-x/mux): No such file or directory' }), 'FAILED');
+});

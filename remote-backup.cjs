@@ -39,8 +39,11 @@ function backupCommand(source, target, directory) {
 // Sorts a failed command into the messages the app can act on. Order matters: the most specific cause comes first.
 // A refused shell prints its message to stdout or stderr. Exit 1 with no output at all is treated as a refused shell
 // too, because cp always explains its own failures on stderr.
+// NO_SESSION: the server refused to open another session on the SFTP connection (OpenSSH "Session open refused by
+// peer", usually MaxSessions reached because the SFTP subsystem already holds a slot). cp never ran, so nothing changed.
 function classifyBackupFailure({ code, stdout = '', stderr = '' } = {}) {
   const text = `${stdout}\n${stderr}`;
+  if (/session open refused by peer/i.test(text)) return 'NO_SESSION';
   if (/only.*sftp|sftp connections only|internal-sftp|not allowed|restricted|This account is currently not available/i.test(text)) return 'NO_SHELL';
   if (code === 1 && !String(stdout).trim() && !String(stderr).trim()) return 'NO_SHELL';
   if (code === 127 || /cp: (command )?not found/i.test(text)) return 'NO_CP';
