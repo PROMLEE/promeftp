@@ -449,6 +449,9 @@ groupFilter.className = 'tab-group-filter';
 groupFilter.setAttribute('aria-label', t('Show tab group'));
 tabs.append(groupFilter);
 let selectedTabGroup = localStorage.getItem('tab-group-filter') || '*';
+// A tab group linked to a saved workspace, by group name. Opening a workspace links its group, and saving a group links it too.
+// The link lasts while the group has tabs, so it is dropped once the group is empty.
+const groupWorkspaceIds = new Map();
 groupFilter.addEventListener('change', () => {
   selectedTabGroup = groupFilter.value;
   localStorage.setItem('tab-group-filter', selectedTabGroup);
@@ -467,6 +470,7 @@ function renderTabs() {
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name).push(tab);
   }
+  for (const name of [...groupWorkspaceIds.keys()]) if (!groups.has(name)) groupWorkspaceIds.delete(name);
   const names = [...new Set(tabRecords.map(tab => tab.group).filter(Boolean))];
   const options = [new Option(t('All Groups'), '*'), new Option(t('Ungrouped'), '_'), ...names.map(name => new Option(name, name))];
   groupFilter.replaceChildren(...options);
@@ -476,22 +480,29 @@ function renderTabs() {
   for (const [name, entries] of groups) {
     if (selectedTabGroup !== '*' && (selectedTabGroup === '_' ? Boolean(name) : name !== selectedTabGroup)) continue;
     const group = document.createElement('div');
-    group.className = 'tab-group' + (name ? ' named' : '');
+    const linked = groupWorkspaceIds.has(name);
+    group.className = 'tab-group' + (name ? ' named' : '') + (linked ? ' linked' : '');
     if (name) {
       group.setAttribute('role', 'group');
       group.setAttribute('aria-label', name);
       const title = document.createElement('span');
       title.className = 'tab-group-label';
       title.textContent = name;
-      title.title = name;
+      title.title = linked ? name + ' · ' + t('Linked to a saved workspace') : name;
       const groupColor = entries.find(tab => tab.groupColor)?.groupColor || '';
       group.style.setProperty('--group-color', validColor(groupColor) || 'var(--accent)');
       title.addEventListener('contextmenu', event => {
         event.preventDefault();
         chooseMenu([
+          [linked ? t('Update Workspace with Group…') : t('Save Group as Workspace…'), () => saveGroupWorkspace(name, entries).catch(showError),
+            entries.some(tab => !tab.agent)],
+          null,
           [t('Rename Group…'), async () => {
             const next = await askName(name, t('Rename Group'));
             if (next === undefined || !next.trim()) return;
+            const linkedId = groupWorkspaceIds.get(name);
+            groupWorkspaceIds.delete(name);
+            if (linkedId && !groupWorkspaceIds.has(next.trim())) groupWorkspaceIds.set(next.trim(), linkedId);
             for (const tab of entries) tab.group = next.trim();
             if (selectedTabGroup === name) selectedTabGroup = next.trim();
             renderTabs();
@@ -502,7 +513,7 @@ function renderTabs() {
             renderTabs();
           })],
           ['Reset Group Color', () => { for (const tab of entries) tab.groupColor = ''; renderTabs(); }],
-          [t('Ungroup Tabs'), () => { for (const tab of entries) tab.group = ''; if (selectedTabGroup === name) selectedTabGroup = '_'; renderTabs(); activate(active, false); }],
+          [t('Ungroup Tabs'), () => { for (const tab of entries) tab.group = ''; groupWorkspaceIds.delete(name); if (selectedTabGroup === name) selectedTabGroup = '_'; renderTabs(); activate(active, false); }],
         ]);
       });
       group.append(title);
@@ -4366,7 +4377,7 @@ function newTabGroupName(base) {
   return name;
 }
 // Opening a saved workspace puts all of its tabs into one tab group named after the workspace, so the tabs open together.
-// Duplicate Tab passes keepGroups to keep the source tab's group.
+// That group stays linked to the workspace. Duplicate Tab passes keepGroups to keep the source tab's group and its link.
 function restoreWorkspace(saved, { keepGroups = false } = {}) {
   const group = keepGroups ? '' : newTabGroupName(saved.name);
   const alreadyOpen = new Set(tabRecords);
@@ -4401,6 +4412,7 @@ function restoreWorkspace(saved, { keepGroups = false } = {}) {
     (record.fileLayout?.remotesRoot || record.root).replaceChildren(content);
     record.focus = ids[entry.focus] || record.focus;
   }
+  if (saved.id && !keepGroups && layout.length) groupWorkspaceIds.set(group, saved.id);
   renderTabs();
   activate(ids[saved.active] || ids.filter(Boolean).at(-1));
   // A workspace opened from the list (it has an id) sets this window's auto-update target. Duplicate Tab has none.
@@ -4734,7 +4746,7 @@ const guideTopics = [
   ['File navigation', 'Use the star to save the current folder and the bookmark button to open saved paths. Local favorites are shared across local panels; remote favorites are saved per server account (host, port and user) on this Mac and shared by every bookmark, window and workspace that connects to it. Use the clock for recent paths. Mouse Back and Forward navigate visited paths. Right-click any file or folder and choose Copy Path to copy its full path.'],
   ['Transfer queue and folder compare', 'Open Compare folders from a remote pane to compare the current folders. Select files and queue them for transfer. The Transfers drawer shows progress with pause, cancel, and retry controls. Reconnect this SFTP session before retrying interrupted work.'],
   ['Tabs and splits', 'Drag tabs to reorder, group them, or drop a terminal on an edge to split. Right-click a tab to rename it, set its tab color, duplicate it, group it, or close it. Right-click a group name to rename the group or set its separate group color. ⌘D splits right; ⌘⇧D splits down.'],
-  ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs as one tab group named after the workspace, and keeps current sessions open. Group saved workspaces into folders: right-click a folder to rename or remove it, drag a workspace onto a folder, or right-click a workspace and choose Move to. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
+  ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs as one tab group named after the workspace, and keeps current sessions open. That group stays linked to its workspace. Right-click the group to update that workspace with its tabs, or to save an unlinked group as a new workspace. Group saved workspaces into folders: right-click a folder to rename or remove it, drag a workspace onto a folder, or right-click a workspace and choose Move to. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
   ['Workspace auto-update', 'Turn on Auto-Update from a saved workspace\'s right-click menu. A window that opens an auto-update workspace saves its tabs to it after a short pause: tabs you add, close or move, and folder changes. Tabs that were already open are not saved into it. Saving waits while a tab is still connecting, and only one window can auto-update a workspace at a time.'],
   ['PAM authentication', 'Keyboard-interactive questions appear in the session. Save reusable answers after a successful login, or create global exact-match and regular-expression rules in Preferences → Authentication. Saved values are plain text in the local profile file. Turn off automatic sending if you want to review answers first.'],
   ['Terminal triggers', 'Select recent terminal output and right-click to create a trigger. Choose notify, ask for input in the matching pane, or send a saved response when new output matches. Saved responses can contain multiple lines; each line is sent with Return. Enable or disable rules in the manager beside Snippets.'],
@@ -4816,6 +4828,26 @@ async function updateWorkspace(saved, chosen) {
   await renderWorkspaces();
   await refreshSidebarWorkspaces();
   return true;
+}
+// A tab group and a saved workspace are the same thing to the user. From a group, save its non-agent tabs as a new workspace,
+// or update the workspace the group is linked to. A linked workspace that no longer exists is saved again as a new one.
+async function saveGroupWorkspace(name, entries) {
+  const chosen = new Set(entries.filter(tab => !tab.agent).map(tab => tab.element));
+  if (!chosen.size) throw Error(t('No tabs open'));
+  const linkedId = groupWorkspaceIds.get(name);
+  const linked = linkedId ? (await api.workspaces()).find(item => item.id === linkedId) : null;
+  if (linked) {
+    await updateWorkspace(linked, chosen);
+    return;
+  }
+  groupWorkspaceIds.delete(name);
+  const title = await askName(name, t('Save Group as Workspace'));
+  if (title === undefined || !title.trim()) return;
+  const { entries: tabEntries, layout } = captureWorkspace(chosen);
+  const saved = await api['save-workspace'](title.trim(), tabEntries, layout);
+  groupWorkspaceIds.set(name, saved.id);
+  renderTabs();
+  await refreshWorkspaceLists();
 }
 workspaceForm.addEventListener('submit', async event => {
   event.preventDefault();
