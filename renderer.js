@@ -4535,12 +4535,6 @@ async function setWorkspaceAutoUpdate(saved, enabled) {
   try {
     await api['set-workspace-auto-update'](saved.id, enabled);
     if (!enabled && autoUpdateTarget?.id === saved.id) unbindAutoUpdate();
-    // Turning it on for a workspace this window already has open binds the window, so tabs added next are saved. Tabs of
-    // other workspaces in this window stay out of it, as they do when a workspace is opened.
-    if (enabled && [...groupWorkspaceIds.values()].includes(saved.id)) {
-      const fresh = (await api.workspaces()).find(item => item.id === saved.id);
-      if (fresh) await bindAutoUpdate(fresh, new Set(tabRecords.filter(tab => groupWorkspaceIds.get(tab.group) !== saved.id)));
-    }
     await refreshWorkspaceLists();
   } catch (error) { showError(error); }
 }
