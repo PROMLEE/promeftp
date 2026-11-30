@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, Menu, nativeTheme, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, Menu, nativeTheme, safeStorage, nativeImage } = require('electron');
 const { createDecipheriv, createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const { existsSync } = require('node:fs');
@@ -1665,6 +1665,77 @@ handle('compare-apply', async (id, selectedPaths, conflictPolicy = 'ask', reques
   return ids;
 });
 
+// Drag from a file row, or from the pane's Drag to Finder handle, to Finder. Local files are dragged where they are.
+// Remote files are first downloaded into a staging folder in the system temp directory, and the native drag starts with
+// those copies. A mouse release before the drag starts cancels the download. Electron reports no drop-complete event, so
+// a staging folder is removed when the next drag starts, when the app quits, and at launch.
+const dragStagingRoot = () => path.join(app.getPath('temp'), 'promeftp-drag-out');
+let dragStagingDir;
+let pendingDragOut;
+const dragIcon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR4nGOoqGj4TwlmGDVg1IBRA4aLAQD3oG8foPQ4VQAAAABJRU5ErkJggg==');
+async function clearDragStaging() {
+  const directory = dragStagingDir;
+  dragStagingDir = undefined;
+  if (directory) await fs.rm(directory, { recursive: true, force: true }).catch(() => {});
+}
+async function startFinderDrag(sender, payload) {
+  if (pendingDragOut) pendingDragOut.signal.aborted = true;
+  const pending = { sender, signal: { aborted: false } };
+  pendingDragOut = pending;
+  const { signal } = pending;
+  await clearDragStaging();
+  let ownDirectory;
+  let files = [];
+  try {
+    if (Array.isArray(payload?.local)) {
+      files = await Promise.all(payload.local.map(async target => {
+        if (typeof target !== 'string' || !path.isAbsolute(target)) throw Error('Invalid file.');
+        await fs.lstat(target);
+        return target;
+      }));
+    } else {
+      const record = sessions.get(payload?.sessionId);
+      const channel = record?.connection?.channel;
+      if (record?.mode !== 'sftp' || !channel?.readdir) throw Error('Reconnect this SFTP session before dragging.');
+      if (!Array.isArray(payload.entries) || !payload.entries.length) throw Error('Nothing to drag.');
+      await fs.mkdir(dragStagingRoot(), { recursive: true, mode: 0o700 });
+      dragStagingDir = await fs.mkdtemp(path.join(dragStagingRoot(), 'run-'));
+      ownDirectory = dragStagingDir;
+      let last = 0;
+      for (const [index, entry] of payload.entries.entries()) {
+        if (typeof entry?.name !== 'string' || !validName(entry.name)) throw Error('Invalid file name.');
+        if (typeof entry.remotePath !== 'string' || !entry.remotePath.startsWith('/')) throw Error('Invalid remote path.');
+        const local = path.join(ownDirectory, entry.name);
+        await download(channel, entry.remotePath, local, false, 0, signal, progress => {
+          // Progress is sent at most every 200 ms; the renderer only shows the latest one.
+          const now = Date.now();
+          if (now - last < 200 || sender.isDestroyed()) return;
+          last = now;
+          sender.send('drag-out-progress', { sessionId: payload.sessionId, done: index, count: payload.entries.length, bytes: progress.bytes, total: progress.total });
+        });
+        files.push(local);
+      }
+    }
+    if (signal.aborted) throw Error('Drag to Finder cancelled.');
+    if (!files.length) throw Error('Nothing to drag.');
+    if (pendingDragOut === pending) pendingDragOut = undefined;
+    sender.startDrag({ file: files[0], files, icon: dragIcon });
+  } catch (error) {
+    if (pendingDragOut === pending) pendingDragOut = undefined;
+    if (ownDirectory && dragStagingDir === ownDirectory) await clearDragStaging();
+    throw signal.aborted ? Object.assign(error, { cancelled: true }) : error;
+  }
+}
+ipcMain.on('drag-out', (event, payload) => {
+  if (!mainWindows.owns(event.sender) || event.senderFrame !== event.sender.mainFrame) return;
+  const reply = result => { if (!event.sender.isDestroyed()) event.sender.send('drag-out-result', { sessionId: payload?.sessionId, ...result }); };
+  startFinderDrag(event.sender, payload).then(
+    () => reply({ ok: true }),
+    error => reply(error.cancelled ? { cancelled: true } : { error: error.message }));
+});
+ipcMain.on('drag-out-cancel', event => {
+  if (pendingDragOut?.sender === event.sender) pendingDragOut.signal.aborted = true;
+});
 handle('local-directory', async directory => {
   const result = await dialog.showOpenDialog(dialogParent(), {
     title: 'Choose local folder', defaultPath: directory || app.getPath('home'), properties: ['openDirectory'],
@@ -1683,6 +1754,17 @@ handle('local-mkdir', async (directory, name) => {
   if (!validName(name) || !name.trim()) throw Error('Invalid folder name.');
   const parent = await fs.realpath(directory ? expandHome(directory) : app.getPath('home'));
   await fs.mkdir(path.join(parent, name), { mode: 0o700 });
+});
+// The common folders shown on the Local line. Only the ones that exist on this Mac are returned.
+handle('local-shortcuts', async () => {
+  const places = ['home', 'desktop', 'documents', 'downloads'];
+  const found = await Promise.all(places.map(async key => {
+    let directory;
+    try { directory = app.getPath(key); } catch { return undefined; }
+    const attributes = await fs.stat(directory).catch(() => undefined);
+    return attributes?.isDirectory() ? { key, directory } : undefined;
+  }));
+  return found.filter(Boolean);
 });
 handle('local-action', async (action, directory, name, nextName) => {
   if (!validName(name)) throw Error('Invalid file name.');
@@ -2355,6 +2437,7 @@ handle('open-tabs-window', async (tabs, layout = {}) => {
 let windowsReady = false;
 app.setName('PromeFTP');
 if (!app.requestSingleInstanceLock()) app.quit();
+else fs.rm(dragStagingRoot(), { recursive: true, force: true }).catch(() => {});
 // Opening PromeFTP again while it runs opens another window.
 app.on('second-instance', () => {
   if (windowsReady) runCommand(undefined, 'new-window');
@@ -2428,6 +2511,9 @@ app.on('before-quit', event => {
   if (!queuedTransferBusy) { agent?.stop(); return; }
   event.preventDefault(); waitingForTransfersBeforeQuit = true; agent?.stop();
   Promise.resolve(transferQueue?.stop()).finally(() => app.quit());
+});
+app.on('will-quit', () => {
+  if (dragStagingDir) require('node:fs').rmSync(dragStagingDir, { recursive: true, force: true });
 });
 app.on('window-all-closed', () => {
   for (const { connection } of sessions.values()) connection?.close();

@@ -392,6 +392,17 @@ body.terminal-transparent .auth-requests { background: var(--paper); }
 .file-tools svg { width: 14px; height: 14px; }
 .file-tools .transfer-button { color: var(--accent); }
 .file-tools .transfer-button:not(:disabled) { background: var(--selection); }
+/* The Local line's folder shortcuts sit between the name and the tools. In a narrow pane (under 380px) the row of
+   buttons gives way to one menu button, so the tools keep their width. */
+.local-shortcuts { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; }
+.local-shortcut-row { display: flex; gap: 2px; min-width: 0; }
+.local-shortcuts .icon-button { flex: none; width: 22px; height: 22px; }
+.local-shortcuts .icon-button svg { width: 13px; height: 13px; }
+.local-shortcuts .local-shortcut-menu { display: none; }
+@container (max-width: 380px) {
+  .local-shortcut-row { display: none; }
+  .local-shortcuts .local-shortcut-menu { display: inline-flex; }
+}
 .file-address { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-5) var(--space-3); border-bottom: 1px solid var(--line); }
 .file-sort { display: flex; align-items: center; gap: 1px; padding: 1px var(--space-4); padding-inline-end: 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-2xs); overflow-y: hidden; scrollbar-gutter: stable; scrollbar-width: thin; }
 .file-sort button[data-column=name] { flex: 1; min-width: 0; text-align: left; }

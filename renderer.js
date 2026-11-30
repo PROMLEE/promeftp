@@ -5,6 +5,9 @@ const message = byId('message');
 const workspace = byId('workspace');
 const tabs = byId('tabs');
 const sessions = new Map();
+// The result of an Option-drag to Finder, from the main process. A remote result goes to its session's status line.
+api.onDragOutResult(result => sessions.get(result.sessionId)?.reportDragOut?.(result));
+api.onDragOutProgress(progress => sessions.get(progress.sessionId)?.reportDragOut?.({ progress }));
 let active;
 const tabRecords = [];
 let terminalPreferences = { ...defaultTerminal };
@@ -3389,6 +3392,50 @@ function setupFiles(session) {
     showTransferDrawer();
   }
 
+  // Drags the files to Finder. Local files are dragged where they are. Remote files are first downloaded to a staging
+  // folder by the main process, which then starts the native drag with those copies. Releasing the mouse before the
+  // drag starts cancels the download. The main process reports progress while it stages.
+  function startFinderDrag(side, entries) {
+    if (!isLocal(side) && (busy || !session.ready || !session.remoteDirectory)) return;
+    const directory = currentDirectory(side).replace(/\/$/, '');
+    document.addEventListener('pointerup', () => api.dragOutCancel(), { capture: true, once: true });
+    if (isLocal(side)) {
+      api.dragOut({ local: entries.map(entry => directory + '/' + entry.name) });
+      return;
+    }
+    status(session, t('Preparing for Finder.'));
+    api.dragOut({ sessionId: session.id, entries: entries.map(entry => ({ name: entry.name, remotePath: directory + '/' + entry.name })) });
+  }
+  // A button in the pane's tools that drags the selected files to Finder with no modifier key. Rows keep their
+  // in-app drag, which moves files between panes.
+  function addFinderHandle(side) {
+    const handle = iconButton('finder', 'Drag selected files to Finder', () => status(session, t('Drag this button to Finder.')));
+    handle.draggable = true;
+    handle.classList.add('finder-drag-handle');
+    handle.addEventListener('dragstart', event => {
+      event.preventDefault();
+      const entries = selectedRows(side);
+      if (!entries.length) { status(session, t('Select files to drag to Finder.'), true); return; }
+      startFinderDrag(side, entries);
+    });
+    side.tools.append(handle);
+  }
+  // Files dropped from Finder go up as upload jobs into the remote folder on screen. Their paths come from the preload.
+  async function uploadFinderFiles(paths) {
+    if (!paths.length || !session.remoteDirectory || !session.ready) return;
+    const remoteTarget = session.remoteDirectory.replace(/\/$/, '');
+    const decisionGroup = crypto.randomUUID();
+    for (const [index, localPath] of paths.entries()) {
+      const name = localPath.split('/').pop();
+      await api['transfer-enqueue']({
+        operation: 'upload', sessionId: session.id, localPath, remotePath: remoteTarget + '/' + name, label: name,
+        decisionGroup, decisionTotal: paths.length, decisionIndex: index,
+      });
+    }
+    status(session, `${paths.length} transfer job${paths.length === 1 ? '' : 's'} queued.`);
+    showTransferDrawer();
+  }
+
   function navigate(side, target) {
     if (isLocal(side)) loadLocal(side, target).catch(localError);
     else run(() => loadRemote(target));
@@ -3666,7 +3713,10 @@ function setupFiles(session) {
         row.draggable = true;
         row.addEventListener('dragstart', event => {
           if (layout.transferring || (side === remote && (busy || !session.ready))) { event.preventDefault(); return; }
-          layout.drag = { side, session, directory: currentDirectory(side), entries: side.selected.has(entry.name) ? selectedRows(side) : [entry] };
+          const dragged = side.selected.has(entry.name) ? selectedRows(side) : [entry];
+          // Option-drag takes the files out to Finder instead of into a pane.
+          if (event.altKey) { event.preventDefault(); startFinderDrag(side, dragged); return; }
+          layout.drag = { side, session, directory: currentDirectory(side), entries: dragged };
           event.dataTransfer.setData('text/plain', 'PromeFTP');
           event.dataTransfer.effectAllowed = 'copy';
         });
@@ -3741,6 +3791,23 @@ function setupFiles(session) {
       else if (isLocal(sourceSide)) transfer(false, entries, undefined, sourceSide);
       else transfer(false, entries, { id: source.id, directory });
     });
+    // A drag from Finder (no layout drag in progress) uploads into this remote pane's folder.
+    const fromFinder = event => !layout.drag && Array.from(event.dataTransfer?.types || []).includes('Files');
+    const canUploadFiles = () => !isLocal(side) && !layout.transferring && session.ready && Boolean(session.remoteDirectory) && !busy;
+    side.element.addEventListener('dragover', event => {
+      if (!fromFinder(event) || !canUploadFiles()) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      side.element.classList.add('drop-target');
+    });
+    side.element.addEventListener('drop', event => {
+      if (!fromFinder(event) || !canUploadFiles()) return;
+      event.preventDefault();
+      side.element.classList.remove('drop-target');
+      const paths = api.takeDroppedPaths();
+      if (!paths.length) { status(session, t('Could not read the dropped files. Drop them from Finder again.'), true); return; }
+      uploadFinderFiles(paths).catch(error => status(session, error.message, true));
+    });
   };
   for (const side of first ? [...layout.locals, remote] : [remote]) wireSide(side);
   const receive = iconButton('left', 'Download selection', () => transfer(true, selectedRows(remote)));
@@ -3754,6 +3821,37 @@ function setupFiles(session) {
       control.setAttribute('aria-label', t(hint));
       control.setAttribute('aria-pressed', String(hiddenFiles));
     }
+  }
+  // The Local line's shortcuts to the folders every Mac has. A wide pane shows one button per folder; a narrow pane
+  // shows one menu button instead (the container query in style.css). Folders that do not exist are left out.
+  const localPlaces = {
+    home: ['Home', 'home'], desktop: ['Desktop', 'desktop'], documents: ['Documents', 'document'], downloads: ['Downloads', 'download'],
+  };
+  let localPlacesCache;
+  function addLocalShortcuts(side) {
+    localPlacesCache ??= api['local-shortcuts']().then(found => found || []).catch(() => []);
+    const group = document.createElement('div');
+    group.className = 'local-shortcuts';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', t('Folder shortcuts'));
+    const row = document.createElement('div');
+    row.className = 'local-shortcut-row';
+    let places = [];
+    const menu = iconButton('folder', 'Folder shortcuts', () => {
+      chooseMenu(places.map(place => [t(localPlaces[place.key][0]), () => navigate(side, place.directory)]))
+        .catch(error => status(session, error.message, true));
+    });
+    menu.classList.add('local-shortcut-menu');
+    group.append(row, menu);
+    side.element.querySelector('.file-heading').insertBefore(group, side.tools);
+    localPlacesCache.then(found => {
+      places = found;
+      if (!found.length) { group.remove(); return; }
+      for (const place of found) {
+        const [label, name] = localPlaces[place.key];
+        row.append(iconButton(name, label, () => navigate(side, place.directory)));
+      }
+    });
   }
   // The tools every local pane has. Upload sends that pane's own selection.
   function addLocalTools(side) {
@@ -3785,6 +3883,8 @@ function setupFiles(session) {
     side.split = iconButton('splitRight', 'Split local pane right', () => splitLocal(side, 'row'));
     side.splitDown = iconButton('splitDown', 'Split local pane down', () => splitLocal(side, 'column'));
     side.tools.append(hidden, newLocalFolder, send, side.split, side.splitDown);
+    addLocalShortcuts(side);
+    addFinderHandle(side);
     side.toolbarControls.set('hidden-files', hidden).set('new-folder', newLocalFolder).set('upload', send)
       .set('split-right', side.split).set('split-down', side.splitDown).set('choose-folder', chooseLocal);
     finishToolbar(side);
@@ -3868,6 +3968,15 @@ function setupFiles(session) {
     for (const side of layout.locals) addLocalTools(side);
     layout.refreshLocalControls = refreshLocalTools;
   }
+  session.reportDragOut = result => {
+    if (result.error) status(session, result.error, true);
+    else if (result.cancelled) status(session, t('Drag to Finder cancelled.'));
+    else if (result.progress) {
+      const { done, count, bytes, total } = result.progress;
+      const percent = total ? ' · ' + Math.floor(100 * bytes / total) + '%' : '';
+      status(session, `${t('Preparing for Finder.')} ${done + 1}/${count}${percent}`);
+    } else if (result.ok) status(session, t('Ready to drag to Finder.'));
+  };
   session.applyFavorites = (scope, items) => {
     if (scope === 'local') for (const pane of layout.locals) { favoritesCache.set(pane, items || []); syncFavoriteControl(pane); refreshFavoriteMarks(pane); }
     else { favoritesCache.set(remote, items || []); syncFavoriteControl(remote); refreshFavoriteMarks(remote); }
@@ -3881,6 +3990,7 @@ function setupFiles(session) {
     });
   });
   remote.tools.append(newRemoteFolder, receive);
+  addFinderHandle(remote);
   remote.toolbarControls.set('new-folder', newRemoteFolder).set('download', receive);
   if (session.tabRecord.fileLayout) {
     const splitRight = iconButton('splitRight', 'Split SFTP right', () => splitSession(session, 'row'));

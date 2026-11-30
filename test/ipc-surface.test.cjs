@@ -55,8 +55,9 @@ test('preferences allow-list only names handled methods', () => {
 // then 115 with the workspace auto-update channels (set-workspace-auto-update, claim/release-workspace-auto-update, autosave-workspace),
 // then 116 with set-workspace-color.
 // then 117 with open-tabs-window (move a tab to a new window).
+// then 118 with local-shortcuts (the Local line folder shortcuts).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (117 handlers)', () => {
-  assert.equal(handledSet.size, 117);
-  assert.equal(exposedSet.size, 117);
+test('the surface sizes match the current app (118 handlers)', () => {
+  assert.equal(handledSet.size, 118);
+  assert.equal(exposedSet.size, 118);
 });
