@@ -1963,7 +1963,7 @@ api.onSession(({ id, event, value }) => {
       session.toolbar.hidden = false;
       session.refreshFileControls?.();
     } else api.resize(id, session.terminal.cols, session.terminal.rows).catch(() => {});
-    session.load?.(session.remoteDirectory || '.');
+    session.load?.(session.remoteDirectory || '.', true);
   }
   if (event === 'error') status(session, value, true);
   if (event === 'closed') {
@@ -3098,8 +3098,13 @@ function setupFiles(session) {
     render(side, hiddenFiles ? result.entries : result.entries.filter(entry => !entry.name.startsWith('.')));
   }
 
-  async function loadRemote(target) {
+  // restoredRemote is the folder a workspace or connection opened with, kept as saved while the user has not moved away from it.
+  // The server may report that folder under another name (a trailing slash, a symlink), and such a report is not a change.
+  async function loadRemote(target, { restored = false } = {}) {
+    const same = target === session.remoteDirectory;
     const result = await api.sftp(session.id, 'list', target);
+    if (restored) session.restoredRemote = session.restoredRemote ?? (target.startsWith('/') ? target : undefined);
+    else if (!same) session.restoredRemote = undefined;
     session.remoteDirectory = result.directory;
     showPath(remote, result.directory);
     render(remote, result.entries);
@@ -3746,7 +3751,7 @@ function setupFiles(session) {
     const focused = [remote, ...layout.locals].find(side => side.element.contains(document.activeElement));
     openFilter(focused || (session.ready ? remote : activeLocal()));
   };
-  session.load = target => run(() => loadRemote(target));
+  session.load = (target, restored = false) => run(() => loadRemote(target, { restored }));
   session.refreshRemote = () => session.remoteDirectory && refreshFolder(remote, session.remoteDirectory);
   session.refreshLocal = () => Promise.all(layout.locals.filter(side => side.directory).map(side => refreshFolder(side, side.directory)));
   session.transferFiles = transfer;
@@ -4825,7 +4830,7 @@ function captureWorkspace(chosen) {
     const { mode, input, localDirectory, remoteDirectory } = session;
     const index = entries.length;
     indices.set(session.id, index);
-    entries.push({ mode, input, local: session.fileLayout?.local?.directory ?? localDirectory, remote: remoteDirectory });
+    entries.push({ mode, input, local: session.fileLayout?.local?.directory ?? localDirectory, remote: session.restoredRemote ?? remoteDirectory });
     if (session.id === active) activeIndex = index;
     return index;
   }
