@@ -1489,7 +1489,7 @@ function makeTab(input, mode, options) {
   const record = {
     element, mode, name: options.name || '',
     label: input.label || input.host, group: options.group || '', groupColor: options.groupColor || '', color: options.color || '',
-    agent: options.agent === true,
+    agent: Boolean(options.agent),
   };
   // An agent tab already says AGENT in its label, so it has no mode suffix.
   const modeSuffix = record.agent ? '' : ' · ' + mode.toUpperCase();
@@ -1508,24 +1508,8 @@ function makeTab(input, mode, options) {
     record.root?.style.setProperty('--pane-tint', tint || 'transparent');
   }
   async function duplicateTab() {
-    const root = record.fileLayout?.remotesRoot || record.root;
-    const entries = [];
-    let focus = null;
-    function encode(node) {
-      if (node.axis) return { axis: node.axis, ratio: node.ratio, first: encode(node.firstElementChild), second: encode(node.lastElementChild) };
-      const session = sessions.get(node.dataset.session);
-      if (!session) throw Error('A pane in this tab has closed.');
-      const index = entries.length;
-      entries.push({ mode: session.mode, input: session.input, local: session.fileLayout?.local?.directory ?? session.localDirectory,
-        remote: session.remoteDirectory });
-      if (session.id === record.focus) focus = index;
-      return index;
-    }
-    const firstPane = root.firstElementChild;
-    if (!firstPane) return;
-    const tree = encode(firstPane);
-    restoreWorkspace({ tabs: entries, panes: [{ name: record.name, group: record.group, groupColor: record.groupColor, color: record.color,
-      tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus });
+    const saved = tabWorkspace(record);
+    if (saved) restoreWorkspace(saved);
   }
   updateCaption();
   const menu = () => chooseMenu([
@@ -1554,6 +1538,7 @@ function makeTab(input, mode, options) {
     ]),
     null,
     ['Close Tab', () => closeTab(record)],
+    ...tabStripMenu(record),
   ]).catch(showError);
   element.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
   const closeButton = iconButton('close', 'Close tab', () => closeTab(record));
@@ -1621,6 +1606,56 @@ function closeTab(record) {
   record.root.remove();
   renderTabs();
   if (wasActive) activate(tabRecords.at(-1)?.focus);
+}
+function closeTabs(records) {
+  for (const record of records) closeTab(record);
+}
+// The tabs shown in the strip, in the order they appear there (a group filter hides the rest).
+function visibleTabStrip() {
+  return [...tabGroups.querySelectorAll('.tab')].map(element => tabRecords.find(tab => tab.element === element)).filter(Boolean);
+}
+// A tab as a one-tab workspace: its panes and their connections, for restoreWorkspace or a new window. Null when empty.
+function tabWorkspace(record) {
+  const root = record.fileLayout?.remotesRoot || record.root;
+  const entries = [];
+  let focus = null;
+  function encode(node) {
+    if (node.axis) return { axis: node.axis, ratio: node.ratio, first: encode(node.firstElementChild), second: encode(node.lastElementChild) };
+    const session = sessions.get(node.dataset.session);
+    if (!session) throw Error('A pane in this tab has closed.');
+    const index = entries.length;
+    entries.push({ mode: session.mode, input: session.input, local: session.fileLayout?.local?.directory ?? session.localDirectory,
+      remote: session.remoteDirectory });
+    if (session.id === record.focus) focus = index;
+    return index;
+  }
+  const firstPane = root.firstElementChild;
+  if (!firstPane) return null;
+  const tree = encode(firstPane);
+  return { tabs: entries, panes: [{ name: record.name, group: record.group, groupColor: record.groupColor, color: record.color,
+    tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus };
+}
+// The bulk close and move entries of a tab's right-click menu. Agent tabs cannot be moved: they are not saved.
+function tabStripMenu(record) {
+  const strip = visibleTabStrip();
+  const index = strip.indexOf(record);
+  return [
+    null,
+    [t('Close Tabs to the Right'), () => closeTabs(strip.slice(index + 1)), index >= 0 && index < strip.length - 1],
+    [t('Close Tabs to the Left'), () => closeTabs(strip.slice(0, Math.max(index, 0))), index > 0],
+    [t('Close Other Tabs'), () => closeTabs(strip.filter(tab => tab !== record)), strip.length > 1],
+    [t('Close All Tabs'), () => closeTabs(strip), strip.length > 0],
+    null,
+    [t('Move to New Window'), () => moveTabToNewWindow(record).catch(showError), !record.agent],
+  ];
+}
+// Opens the tab in a new window, which reconnects it from the saved settings, then closes it here.
+// The old connection cannot move: its terminal and shell belong to this window's renderer.
+async function moveTabToNewWindow(record) {
+  const saved = tabWorkspace(record);
+  if (!saved) return;
+  await api['open-tabs-window'](saved.tabs, saved);
+  if (tabRecords.includes(record)) closeTab(record);
 }
 
 // Keep in sync with MAX_LOCAL_PANES in state-rules.cjs
@@ -4947,6 +4982,10 @@ activate();
 function mouseHistoryButtonsOn() {
   try { return localStorage.getItem('file-mouse-history') !== 'off'; } catch { return true; }
 }
+// A tab moved from another window arrives here as a one-tab workspace.
+api.onRestoreTabs(saved => {
+  try { restoreWorkspace(saved); } catch (error) { showError(error); }
+});
 api.onCommand(command => {
   const session = sessions.get(active);
   if (command === 'new-host') { byId('new-host').click(); return; }

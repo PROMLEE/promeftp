@@ -51,8 +51,8 @@ test('preferences allow-list only names handled methods', () => {
 
 // 102 = 107 before the cleanup minus the five unused channels (show-about, set-appearance, save-sftp-favorites,
 // forget-ssh-password, copy-remote), then 104 with the two transfer conflict-policy channels, then 105 with update-workspace, then 107 with bookmark-order and set-bookmark-order. Update this only when a
-// channel is added or removed on purpose.
-test('the surface sizes match the current app (107 handlers)', () => {
-  assert.equal(handledSet.size, 107);
-  assert.equal(exposedSet.size, 107);
+// channel is added or removed on purpose. 108 adds open-tabs-window (move a tab to a new window).
+test('the surface sizes match the current app (108 handlers)', () => {
+  assert.equal(handledSet.size, 108);
+  assert.equal(exposedSet.size, 108);
 });

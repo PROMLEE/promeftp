@@ -2253,6 +2253,14 @@ async function createMainWindow() {
   return created;
 }
 
+// Opens a new window that restores the given tab. The renderer closes the original tab once this resolves.
+handle('open-tabs-window', async (tabs, layout = {}) => {
+  const fields = workspaceLayout(tabs, layout);
+  const created = await createMainWindow();
+  created.webContents.send('restore-tabs', fields);
+  return true;
+});
+
 // Set once the first window has opened; a relaunch during startup does not open a second one.
 let windowsReady = false;
 app.setName('PromeFTP');
