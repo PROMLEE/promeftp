@@ -1899,12 +1899,13 @@ async function backupRemote(id, directory, names) {
       if (outcome.timedOut) { results.push({ name, error: 'TIMEOUT' }); continue; }
       if (outcome.code === 0) { results.push({ name, backup, method: 'cp' }); continue; }
       const reason = classifyBackupFailure(outcome);
-      if (reason !== 'NO_SHELL' && reason !== 'NO_CP') {
+      if (reason !== 'NO_SHELL' && reason !== 'NO_CP' && reason !== 'NO_SESSION') {
         const firstLine = (outcome.stderr || outcome.stdout || '').split('\n').find(line => line.trim()) || '';
         results.push({ name, error: reason, detail: firstLine.trim().slice(0, 200) });
         continue;
       }
-      // Only a real refusal of shell commands (or a missing cp) moves this session to the fallback.
+      // Only a refusal of shell commands, a missing cp, or a refused extra session on this connection moves this session
+      // to the fallback. Each copies through the SFTP channel, which does not need another session.
       record.backupShell = false;
     }
     results.push(await queueCopy(name, backup, source, target, attrs));
