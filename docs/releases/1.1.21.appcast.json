@@ -1,0 +1,23 @@
+{
+  "heading": "Workspace folders, drag to Finder, and tab groups",
+  "summary": "Saved workspaces can be grouped and kept up to date automatically, files can be dragged to Finder from any pane, and the SFTP folder tree and transfer history work more smoothly.",
+  "changes": [
+    [
+      "Workspaces",
+      "Group saved workspaces into folders and open them as one tab group. Turn on Auto-Update to save a window's tab changes without a confirmation prompt."
+    ],
+    [
+      "Drag to Finder",
+      "Each file pane has a Drag to Finder button, and Option-drag from a file row works too. Finder files can be dropped onto a pane."
+    ],
+    [
+      "Tabs and quitting",
+      "Bulk close and Move to New Window in the tab menu. Cmd+Q asks before quitting while sessions are open."
+    ],
+    [
+      "SFTP and history",
+      "Each pane keeps its own folder tree width, and the file sort is remembered. History can resend a transfer with the latest file version."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
