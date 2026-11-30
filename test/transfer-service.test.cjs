@@ -266,3 +266,27 @@ test('the reasons shown when a history row cannot be sent again have translation
   const missing = keys.filter(key => !rows.has(key));
   assert.deepEqual(missing, [], 'reason messages without a translation row');
 });
+
+test('historyEntry finds each row by its own id, even after other transfers were logged later', async t => {
+  const env = await setup(async () => {});
+  t.after(env.cleanup);
+  const first = await env.service.enqueue({ operation: 'upload', label: 'first.txt', sessionId: 's1', connectionScope: 'user@host:22',
+    localPath: '/local/first.txt', remotePath: '/remote/first.txt', targetName: 'host' });
+  await waitFor(() => env.service.list().length === 0, 'first transfer finishes');
+  const second = await env.service.enqueue({ operation: 'upload', label: 'second.txt', sessionId: 's1', connectionScope: 'user@host:22',
+    localPath: '/local/second.txt', remotePath: '/remote/second.txt', targetName: 'host' });
+  await waitFor(() => env.service.list().length === 0, 'second transfer finishes');
+  // A row that an open history list still shows must keep pointing at its own file.
+  assert.equal((await env.service.historyEntry(first)).remotePath, '/remote/first.txt');
+  assert.equal((await env.service.historyEntry(second)).remotePath, '/remote/second.txt');
+  assert.deepEqual((await env.service.history()).map(entry => entry.label), ['second.txt', 'first.txt']);
+});
+
+test('the history list reloads when a transfer is logged and ignores a slower earlier reload', () => {
+  const fs = require('node:fs');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+  const renderer = fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8');
+  assert.match(main, /loggedTransferStates\.has\(job\.state\)\) broadcast\('session', \{ id: '\*', event: 'transfer-history-changed' \}\)/);
+  assert.match(renderer, /event === 'transfer-history-changed'\) \{ if \(transferView === 'history'\) refreshTransferHistory\(\)/);
+  assert.match(renderer, /if \(request !== transferHistoryRequest\) return;/);
+});
