@@ -38,6 +38,16 @@ function dragStart(page, fileName, altKey) {
   }, [fileName, altKey]);
 }
 
+function handleDragStart(page, fileName) {
+  return page.evaluate(fileName => {
+    const name = [...document.querySelectorAll('.file-name')].find(node => node.textContent.trim() === fileName);
+    const handle = name.closest('.file-panel').querySelector('.finder-drag-handle');
+    const event = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+    handle.dispatchEvent(event);
+    return event.defaultPrevented;
+  }, fileName);
+}
+
 test('Option-drag sends local and remote file rows to Finder, and a plain drag sends nothing', async t => {
   if (!chromium) return t.skip('Playwright is not installed');
   let browser;
@@ -70,6 +80,15 @@ test('Option-drag sends local and remote file rows to Finder, and a plain drag s
     assert.equal(await dragStart(page, 'local.txt', true), true);
     const calls = await page.evaluate(() => window.__dragCalls);
     assert.deepEqual(calls[1], { local: ['/local/local.txt'] });
+    // The Drag to Finder button in the remote pane: nothing selected sends nothing, and the selected file is sent.
+    await page.evaluate(() => { window.__dragCalls.length = 0; });
+    assert.equal(await handleDragStart(page, 'remote.txt'), true);
+    assert.deepEqual(await page.evaluate(() => window.__dragCalls), []);
+    await page.locator('.file-name', { hasText: /^remote\.txt$/ }).first().click();
+    assert.equal(await handleDragStart(page, 'remote.txt'), true);
+    assert.deepEqual(await page.evaluate(() => window.__dragCalls), [
+      { sessionId: id, entries: [{ name: 'remote.txt', remotePath: '/remote/remote.txt' }] },
+    ]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

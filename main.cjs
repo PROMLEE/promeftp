@@ -1579,11 +1579,13 @@ handle('compare-apply', async (id, selectedPaths, conflictPolicy = 'ask', reques
   return ids;
 });
 
-// Option-drag from a file row to Finder. Local files are dragged where they are. Remote files are first downloaded
-// into a staging folder in the system temp directory, and the native drag starts with those copies. Electron reports
-// no drop-complete event, so a staging folder is removed when the next drag starts, when the app quits, and at launch.
+// Drag from a file row, or from the pane's Drag to Finder handle, to Finder. Local files are dragged where they are.
+// Remote files are first downloaded into a staging folder in the system temp directory, and the native drag starts with
+// those copies. A mouse release before the drag starts cancels the download. Electron reports no drop-complete event, so
+// a staging folder is removed when the next drag starts, when the app quits, and at launch.
 const dragStagingRoot = () => path.join(app.getPath('temp'), 'promeftp-drag-out');
 let dragStagingDir;
+let pendingDragOut;
 const dragIcon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR4nGOoqGj4TwlmGDVg1IBRA4aLAQD3oG8foPQ4VQAAAABJRU5ErkJggg==');
 async function clearDragStaging() {
   const directory = dragStagingDir;
@@ -1591,37 +1593,62 @@ async function clearDragStaging() {
   if (directory) await fs.rm(directory, { recursive: true, force: true }).catch(() => {});
 }
 async function startFinderDrag(sender, payload) {
+  if (pendingDragOut) pendingDragOut.signal.aborted = true;
+  const pending = { sender, signal: { aborted: false } };
+  pendingDragOut = pending;
+  const { signal } = pending;
   await clearDragStaging();
-  let files;
-  if (Array.isArray(payload?.local)) {
-    files = await Promise.all(payload.local.map(async target => {
-      if (typeof target !== 'string' || !path.isAbsolute(target)) throw Error('Invalid file.');
-      await fs.lstat(target);
-      return target;
-    }));
-  } else {
-    const record = sessions.get(payload?.sessionId);
-    const channel = record?.connection?.channel;
-    if (record?.mode !== 'sftp' || !channel?.readdir) throw Error('Reconnect this SFTP session before dragging.');
-    if (!Array.isArray(payload.entries) || !payload.entries.length) throw Error('Nothing to drag.');
-    await fs.mkdir(dragStagingRoot(), { recursive: true, mode: 0o700 });
-    dragStagingDir = await fs.mkdtemp(path.join(dragStagingRoot(), 'run-'));
-    files = [];
-    for (const entry of payload.entries) {
-      if (typeof entry?.name !== 'string' || !validName(entry.name)) throw Error('Invalid file name.');
-      if (typeof entry.remotePath !== 'string' || !entry.remotePath.startsWith('/')) throw Error('Invalid remote path.');
-      const local = path.join(dragStagingDir, entry.name);
-      await download(channel, entry.remotePath, local, false, 0, undefined, () => {});
-      files.push(local);
+  let ownDirectory;
+  let files = [];
+  try {
+    if (Array.isArray(payload?.local)) {
+      files = await Promise.all(payload.local.map(async target => {
+        if (typeof target !== 'string' || !path.isAbsolute(target)) throw Error('Invalid file.');
+        await fs.lstat(target);
+        return target;
+      }));
+    } else {
+      const record = sessions.get(payload?.sessionId);
+      const channel = record?.connection?.channel;
+      if (record?.mode !== 'sftp' || !channel?.readdir) throw Error('Reconnect this SFTP session before dragging.');
+      if (!Array.isArray(payload.entries) || !payload.entries.length) throw Error('Nothing to drag.');
+      await fs.mkdir(dragStagingRoot(), { recursive: true, mode: 0o700 });
+      dragStagingDir = await fs.mkdtemp(path.join(dragStagingRoot(), 'run-'));
+      ownDirectory = dragStagingDir;
+      let last = 0;
+      for (const [index, entry] of payload.entries.entries()) {
+        if (typeof entry?.name !== 'string' || !validName(entry.name)) throw Error('Invalid file name.');
+        if (typeof entry.remotePath !== 'string' || !entry.remotePath.startsWith('/')) throw Error('Invalid remote path.');
+        const local = path.join(ownDirectory, entry.name);
+        await download(channel, entry.remotePath, local, false, 0, signal, progress => {
+          // Progress is sent at most every 200 ms; the renderer only shows the latest one.
+          const now = Date.now();
+          if (now - last < 200 || sender.isDestroyed()) return;
+          last = now;
+          sender.send('drag-out-progress', { sessionId: payload.sessionId, done: index, count: payload.entries.length, bytes: progress.bytes, total: progress.total });
+        });
+        files.push(local);
+      }
     }
+    if (signal.aborted) throw Error('Drag to Finder cancelled.');
+    if (!files.length) throw Error('Nothing to drag.');
+    if (pendingDragOut === pending) pendingDragOut = undefined;
+    sender.startDrag({ file: files[0], files, icon: dragIcon });
+  } catch (error) {
+    if (pendingDragOut === pending) pendingDragOut = undefined;
+    if (ownDirectory && dragStagingDir === ownDirectory) await clearDragStaging();
+    throw signal.aborted ? Object.assign(error, { cancelled: true }) : error;
   }
-  if (!files.length) throw Error('Nothing to drag.');
-  sender.startDrag({ file: files[0], files, icon: dragIcon });
 }
 ipcMain.on('drag-out', (event, payload) => {
   if (!mainWindows.owns(event.sender) || event.senderFrame !== event.sender.mainFrame) return;
   const reply = result => { if (!event.sender.isDestroyed()) event.sender.send('drag-out-result', { sessionId: payload?.sessionId, ...result }); };
-  startFinderDrag(event.sender, payload).then(() => reply({ ok: true }), error => reply({ error: error.message }));
+  startFinderDrag(event.sender, payload).then(
+    () => reply({ ok: true }),
+    error => reply(error.cancelled ? { cancelled: true } : { error: error.message }));
+});
+ipcMain.on('drag-out-cancel', event => {
+  if (pendingDragOut?.sender === event.sender) pendingDragOut.signal.aborted = true;
 });
 handle('local-directory', async directory => {
   const result = await dialog.showOpenDialog(dialogParent(), {

@@ -42,6 +42,7 @@ const icons = {
   sheet: 'M4 4h16v16H4z M4 9h16M4 14h16M10 9v11',
   folderPlus: 'M3 6h7l2 2h9v11H3z M12 10v7m-3-3.5h6',
   folder: 'M3 6h7l2 2h9v11H3z',
+  finder: 'M4 14v6h16v-6 M12 4v11m-4-4 4 4 4-4',
   home: 'M4 11 12 4l8 7v9H4z M10 20v-6h4v6',
   desktop: 'M3 4h18v12H3z M9 20h6 M12 16v4',
   file: 'M5 3h9l5 5v13H5z M14 3v6h5',
