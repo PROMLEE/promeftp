@@ -4612,7 +4612,8 @@ const transferResendMessages = {
   unsupported: 'This transfer cannot be sent again from history.',
   missing: 'This transfer is no longer in the history.',
 };
-// Queues the file again with its current contents. On success the queue drawer opens so the new transfer is visible.
+// Queues the file again with its current contents. On success the drawer opens on the tab the user is on.
+// The History tab stays selected; the new row appears there when the transfer is logged (transfer-history-changed).
 async function resendTransfer(id) {
   byId('transfer-message').hidden = true;
   try {
@@ -4623,7 +4624,6 @@ async function resendTransfer(id) {
       message.hidden = false;
       return;
     }
-    setTransferView('active');
     showTransferDrawer();
   } catch (error) { showTransferError(error); }
 }
