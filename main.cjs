@@ -408,6 +408,52 @@ handle('update-workspace', async (id, tabs, layout = {}) => {
   });
   return updated;
 });
+// Auto-update keeps a workspace with its flag on in step with the tabs of the one window that opened it. Only that window
+// may save to it, so two windows never take turns overwriting the same workspace. The map holds workspace id → window.
+const workspaceAutoOwners = new Map();
+function releaseWorkspaceAutoUpdates(window) {
+  for (const [id, owner] of workspaceAutoOwners) if (owner === window) workspaceAutoOwners.delete(id);
+}
+handle('set-workspace-auto-update', async (id, enabled) => {
+  await updateState(next => {
+    const saved = next.workspaces.find(item => item.id === id);
+    if (!saved) throw Error('Workspace no longer exists.');
+    if (enabled) saved.autoUpdate = true;
+    else delete saved.autoUpdate;
+  });
+  if (!enabled) workspaceAutoOwners.delete(id);
+});
+// A window asks to keep this workspace up to date. It is refused while another open window already holds it.
+handle('claim-workspace-auto-update', id => {
+  const window = requestContext.getStore()?.window;
+  if (!window || !state.workspaces.some(item => item.id === id && item.autoUpdate)) return false;
+  const owner = workspaceAutoOwners.get(id);
+  if (owner && owner !== window && mainWindows.has(owner)) return false;
+  workspaceAutoOwners.set(id, window);
+  return true;
+});
+handle('release-workspace-auto-update', id => {
+  const window = requestContext.getStore()?.window;
+  if (workspaceAutoOwners.get(id) === window) workspaceAutoOwners.delete(id);
+});
+// Saves the tabs a window holds to its auto-update workspace. Unlike update-workspace it asks no confirmation, and it
+// returns null when this window no longer holds the workspace or the flag is off, so the window stops sending saves.
+handle('autosave-workspace', async (id, tabs, layout = {}) => {
+  const window = requestContext.getStore()?.window;
+  const saved = state.workspaces.find(item => item.id === id);
+  if (!saved?.autoUpdate || !window || workspaceAutoOwners.get(id) !== window) return null;
+  const fields = workspaceLayout(tabs, layout);
+  let updated = null;
+  await updateState(next => {
+    const index = next.workspaces.findIndex(item => item.id === id);
+    if (index < 0) return;
+    const { panes, ...rest } = next.workspaces[index];
+    updated = { ...rest, ...fields };
+    if (!fields.panes) delete updated.panes;
+    next.workspaces[index] = updated;
+  });
+  return updated;
+});
 handle('confirm-remove-workspace', async id => {
   const saved = state.workspaces.find(item => item.id === id);
   if (!saved) return false;
@@ -419,6 +465,7 @@ handle('confirm-remove-workspace', async id => {
   await updateState(next => {
     next.workspaces = next.workspaces.filter(item => item.id !== id);
   });
+  workspaceAutoOwners.delete(id);
   return true;
 });
 // Workspace folders follow the bookmark folders: a folder is a name, a workspace names the folder it is in ('' is the top
@@ -2274,6 +2321,7 @@ async function createMainWindow() {
   created.on('closed', () => {
     mainWindows.remove(created);
     closeWindowSessions(created);
+    releaseWorkspaceAutoUpdates(created);
   });
   await created.loadFile('index.html');
   return created;

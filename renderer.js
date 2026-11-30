@@ -2017,7 +2017,7 @@ api.onSession(({ id, event, value }) => {
       session.toolbar.hidden = false;
       session.refreshFileControls?.();
     } else api.resize(id, session.terminal.cols, session.terminal.rows).catch(() => {});
-    session.load?.(session.remoteDirectory || '.');
+    session.load?.(session.remoteDirectory || '.', true);
   }
   if (event === 'error') status(session, value, true);
   if (event === 'closed') {
@@ -3146,8 +3146,13 @@ function setupFiles(session) {
     render(side, hiddenFiles ? result.entries : result.entries.filter(entry => !entry.name.startsWith('.')));
   }
 
-  async function loadRemote(target) {
+  // restoredRemote is the folder a workspace or connection opened with, kept as saved while the user has not moved away from it.
+  // The server may report that folder under another name (a trailing slash, a symlink), and such a report is not a change.
+  async function loadRemote(target, { restored = false } = {}) {
+    const same = target === session.remoteDirectory;
     const result = await api.sftp(session.id, 'list', target);
+    if (restored) session.restoredRemote = session.restoredRemote ?? (target.startsWith('/') ? target : undefined);
+    else if (!same) session.restoredRemote = undefined;
     session.remoteDirectory = result.directory;
     showPath(remote, result.directory);
     render(remote, result.entries);
@@ -3794,7 +3799,7 @@ function setupFiles(session) {
     const focused = [remote, ...layout.locals].find(side => side.element.contains(document.activeElement));
     openFilter(focused || (session.ready ? remote : activeLocal()));
   };
-  session.load = target => run(() => loadRemote(target));
+  session.load = (target, restored = false) => run(() => loadRemote(target, { restored }));
   session.refreshRemote = () => session.remoteDirectory && refreshFolder(remote, session.remoteDirectory);
   session.refreshLocal = () => Promise.all(layout.locals.filter(side => side.directory).map(side => refreshFolder(side, side.directory)));
   session.transferFiles = transfer;
@@ -4417,6 +4422,7 @@ function newTabGroupName(base) {
 // Duplicate Tab passes keepGroups to keep the source tab's group.
 function restoreWorkspace(saved, { keepGroups = false } = {}) {
   const group = keepGroups ? '' : newTabGroupName(saved.name);
+  const alreadyOpen = new Set(tabRecords);
   let layout = saved.panes;
   if (!layout) {
     layout = saved.tabs.map(({ group }, tree) => ({ group, tree }));
@@ -4450,6 +4456,135 @@ function restoreWorkspace(saved, { keepGroups = false } = {}) {
   }
   renderTabs();
   activate(ids[saved.active] || ids.filter(Boolean).at(-1));
+  // A workspace opened from the list (it has an id) sets this window's auto-update target. Duplicate Tab has none.
+  if (saved.id) bindAutoUpdate(saved, alreadyOpen);
+}
+
+// Auto-update: a window that opens a workspace with auto-update on keeps that workspace in step with its own tabs.
+// Tabs already open when the workspace was opened are never saved into it. A save waits while a tab is still connecting,
+// and for a few seconds after that, so a folder the connection reports does not replace the saved one. A change must
+// hold for one more tick before it is saved, which keeps a burst of edits to one save.
+const autoUpdateInterval = 1000;
+const autoUpdateSettleMs = 5000;
+let autoUpdateTarget = null; // { id, excluded: Set of tab records this window does not save }
+let autoUpdateTimer = null;
+let autoUpdateSaved = null; // signature of the state last saved, or taken as the baseline when the window bound
+let autoUpdateStructure = null; // the same state without folder paths, as of the last save or baseline
+let autoUpdateCandidate = null; // a changed signature waiting for one more tick
+let autoUpdateSettleAt = 0;
+let autoUpdateBusy = false;
+let autoUpdateAttempt = 0;
+// Opening a workspace binds this window to it only when the workspace has auto-update on. Any other workspace unbinds,
+// so tabs from two workspaces never end up in one saved workspace.
+async function bindAutoUpdate(saved, excluded) {
+  const attempt = ++autoUpdateAttempt;
+  // Opening the workspace this window already keeps up to date again keeps the binding. The new copy's tabs then count as
+  // tabs added to this window, so they are saved too instead of silently dropping out of the workspace.
+  if (saved.autoUpdate && autoUpdateTarget?.id === saved.id) return;
+  unbindAutoUpdate();
+  if (!saved.autoUpdate) return;
+  let claimed = false;
+  try { claimed = await api['claim-workspace-auto-update'](saved.id); } catch { claimed = false; }
+  if (attempt !== autoUpdateAttempt) {
+    if (claimed) api['release-workspace-auto-update'](saved.id).catch(() => {});
+    return;
+  }
+  if (!claimed) {
+    showError(new Error(t('Another window is already auto-updating this workspace.')));
+    return;
+  }
+  // The baseline is the window as it stands when it binds, before its connections report anything. Changes made after
+  // that are the user's, and they are saved. Only folder paths that a connection reports while it settles are not.
+  autoUpdateTarget = { id: saved.id, excluded };
+  const baseline = autoUpdateState(autoUpdateTarget);
+  autoUpdateSaved = baseline?.signature ?? null;
+  autoUpdateStructure = baseline?.structure ?? null;
+  autoUpdateCandidate = null;
+  autoUpdateSettleAt = Date.now() + autoUpdateSettleMs;
+  autoUpdateTimer = setInterval(autoUpdateTick, autoUpdateInterval);
+}
+function unbindAutoUpdate() {
+  clearInterval(autoUpdateTimer);
+  autoUpdateTimer = null;
+  if (autoUpdateTarget) api['release-workspace-auto-update'](autoUpdateTarget.id).catch(() => {});
+  autoUpdateTarget = null;
+  autoUpdateSaved = null;
+  autoUpdateStructure = null;
+  autoUpdateCandidate = null;
+}
+// The window's non-agent tabs that this window saves, in the shape a saved workspace stores. `structure` is the same
+// state without folder paths (the connection's paths, and the local folders of a split), so a settling connection can be
+// told apart from a change the user made.
+function autoUpdateState(target) {
+  const records = tabRecords.filter(tab => !tab.agent && !target.excluded.has(tab));
+  if (!records.length) return null;
+  const { entries, layout } = captureWorkspace(new Set(records.map(tab => tab.element)));
+  return {
+    records,
+    entries,
+    layout,
+    signature: JSON.stringify({ entries, layout }),
+    structure: JSON.stringify({
+      entries: entries.map(({ local, remote, ...rest }) => rest),
+      layout: { ...layout, panes: layout.panes?.map(({ localSplit, ...rest }) => rest) },
+    }),
+  };
+}
+function autoUpdateTick() {
+  const target = autoUpdateTarget;
+  if (!target || autoUpdateBusy) return;
+  const state = autoUpdateState(target);
+  if (!state) return;
+  const connecting = [...sessions.values()].some(session => !session.agent && !session.ready && !session.closed && state.records.includes(session.tabRecord));
+  if (connecting) {
+    autoUpdateSettleAt = Date.now() + autoUpdateSettleMs;
+    autoUpdateCandidate = null;
+    return;
+  }
+  if (autoUpdateSaved === null) {
+    autoUpdateSaved = state.signature;
+    autoUpdateStructure = state.structure;
+    autoUpdateCandidate = null;
+    return;
+  }
+  if (state.signature === autoUpdateSaved) {
+    autoUpdateCandidate = null;
+    return;
+  }
+  // While a connection settles, a folder it reports is not the user's change: take it as the new baseline. Any other
+  // change, such as a tab added right after turning auto-update on, is saved like the rest.
+  if (Date.now() < autoUpdateSettleAt && state.structure === autoUpdateStructure) {
+    autoUpdateSaved = state.signature;
+    autoUpdateCandidate = null;
+    return;
+  }
+  if (state.signature !== autoUpdateCandidate) {
+    autoUpdateCandidate = state.signature;
+    return;
+  }
+  autoUpdateBusy = true;
+  api['autosave-workspace'](target.id, state.entries, state.layout).then(updated => {
+    if (autoUpdateTarget !== target) return;
+    // null means the workspace was removed, or this window no longer holds its auto-update.
+    if (!updated) unbindAutoUpdate();
+    else refreshSidebarWorkspaces().catch(() => {});
+  }).catch(error => {
+    if (autoUpdateTarget === target) showError(error);
+  }).finally(() => {
+    autoUpdateBusy = false;
+    if (autoUpdateTarget === target) {
+      autoUpdateSaved = state.signature;
+      autoUpdateStructure = state.structure;
+      autoUpdateCandidate = null;
+    }
+  });
+}
+async function setWorkspaceAutoUpdate(saved, enabled) {
+  try {
+    await api['set-workspace-auto-update'](saved.id, enabled);
+    if (!enabled && autoUpdateTarget?.id === saved.id) unbindAutoUpdate();
+    await refreshWorkspaceLists();
+  } catch (error) { showError(error); }
 }
 
 let workspaceTabChoices = [];
@@ -4540,7 +4675,7 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
   });
   title.className = 'host';
   const detail = document.createElement('small');
-  detail.textContent = count + (count === 1 ? ' tab' : ' tabs');
+  detail.textContent = count + (count === 1 ? ' tab' : ' tabs') + (saved.autoUpdate ? ' · ' + t('Auto-update on') : '');
   title.append(detail);
   row.append(title);
   const menu = () => chooseMenu([
@@ -4552,6 +4687,7 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
       const open = new Set(tabRecords.filter(tab => !tab.agent).map(tab => tab.element));
       if (await updateWorkspace(saved, open) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
     }, tabRecords.some(tab => !tab.agent)],
+    [saved.autoUpdate ? t('Turn Off Auto-Update') : t('Turn On Auto-Update'), () => setWorkspaceAutoUpdate(saved, !saved.autoUpdate)],
     [t('Rename Workspace…'), async () => {
       const name = await askName(saved.name, 'Rename workspace');
       if (name === undefined) return;
@@ -4683,6 +4819,7 @@ const guideTopics = [
   ['Transfer queue and folder compare', 'Open Compare folders from a remote pane to compare the current folders. Select files and queue them for transfer. The Transfers drawer shows progress with pause, cancel, and retry controls. Reconnect this SFTP session before retrying interrupted work.'],
   ['Tabs and splits', 'Drag tabs to reorder, group them, or drop a terminal on an edge to split. Right-click a tab to rename it, set its tab color, duplicate it, group it, or close it. Right-click a group name to rename the group or set its separate group color. ⌘D splits right; ⌘⇧D splits down.'],
   ['Workspaces', 'Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs as one tab group named after the workspace, and keeps current sessions open. Group saved workspaces into folders: right-click a folder to rename or remove it, drag a workspace onto a folder, or right-click a workspace and choose Move to. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.'],
+  ['Workspace auto-update', 'Turn on Auto-Update from a saved workspace\'s right-click menu. A window that opens an auto-update workspace saves its tabs to it after a short pause: tabs you add, close or move, and folder changes. Tabs that were already open are not saved into it. Saving waits while a tab is still connecting, and only one window can auto-update a workspace at a time.'],
   ['PAM authentication', 'Keyboard-interactive questions appear in the session. Save reusable answers after a successful login, or create global exact-match and regular-expression rules in Preferences → Authentication. Saved values are plain text in the local profile file. Turn off automatic sending if you want to review answers first.'],
   ['Terminal triggers', 'Select recent terminal output and right-click to create a trigger. Choose notify, ask for input in the matching pane, or send a saved response when new output matches. Saved responses can contain multiple lines; each line is sent with Return. Enable or disable rules in the manager beside Snippets.'],
   ['Snippets and search', '⌘P opens snippets; choose one to paste it into the focused terminal. ⌘F searches terminal output. Return moves to the next match and Shift+Return moves to the previous match.'],
@@ -4741,7 +4878,7 @@ function captureWorkspace(chosen) {
     const { mode, input, localDirectory, remoteDirectory } = session;
     const index = entries.length;
     indices.set(session.id, index);
-    entries.push({ mode, input, local: session.fileLayout?.local?.directory ?? localDirectory, remote: remoteDirectory });
+    entries.push({ mode, input, local: session.fileLayout?.local?.directory ?? localDirectory, remote: session.restoredRemote ?? remoteDirectory });
     if (session.id === active) activeIndex = index;
     return index;
   }
