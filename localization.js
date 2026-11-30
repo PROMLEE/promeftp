@@ -556,6 +556,25 @@ Favorite folders|즐겨찾는 폴더|お気に入りのフォルダ|收藏的文
 Transfers|전송|転送|传输
 Edit Path|경로 편집|パスを編集|编辑路径
 Rename Favorite|즐겨찾기 이름 변경|お気に入り名を変更|重命名收藏
+Change Color…|색상 변경…|色を変更…|更改颜色…
+Favorite Color|즐겨찾기 색상|お気に入りの色|收藏颜色
+Charcoal|차콜|チャコール|炭黑
+Graphite|흑연|グラファイト|石墨
+Gray|회색|グレー|灰色
+Silver|은색|シルバー|银色
+Pearl|진주|パール|珍珠
+Red|빨강|レッド|红色
+Orange|주황|オレンジ|橙色
+Yellow|노랑|イエロー|黄色
+Green|초록|グリーン|绿色
+Blue|파랑|ブルー|蓝色
+Purple|보라|パープル|紫色
+Pink|분홍|ピンク|粉色
+Cyan|청록|シアン|青色
+Indigo|남색|インディゴ|靛蓝色
+Teal|틸|ティール|蓝绿色
+Lime|라임|ライム|青柠色
+Brown|갈색|茶色|棕色
 Move Up|위로 이동|上へ移動|上移
 Move Down|아래로 이동|下へ移動|下移
 Remove from Favorites|즐겨찾기에서 제거|お気に入りから削除|从收藏夹移除

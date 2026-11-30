@@ -1306,6 +1306,48 @@ function pickColor(current, onPick) {
   dialog.showModal();
 }
 
+// Favorite colors: the neutral family first (the default look), then the tab colors. The neutral values differ by theme in style.css.
+const favoriteColorNames = ['charcoal', 'graphite', 'gray', 'silver', 'pearl'];
+const defaultFavoriteColor = 'gray';
+function favoriteColorValue(key) {
+  if (Object.hasOwn(tabColors, key)) return tabColors[key];
+  return `var(--favorite-${favoriteColorNames.includes(key) ? key : defaultFavoriteColor})`;
+}
+// Resolves to the chosen color key, or undefined when the dialog is cancelled.
+function pickFavoriteColor(current) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'favorite-color-dialog';
+  dialog.dataset.blocking = '';
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  const title = document.createElement('h3');
+  title.textContent = t('Favorite Color');
+  const grid = document.createElement('div');
+  grid.className = 'favorite-swatches';
+  const selected = current || defaultFavoriteColor;
+  let picked;
+  for (const key of [...favoriteColorNames, ...Object.keys(tabColors)]) {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.className = 'favorite-swatch';
+    swatch.style.setProperty('--swatch', favoriteColorValue(key));
+    swatch.setAttribute('aria-label', t(key[0].toUpperCase() + key.slice(1)));
+    swatch.setAttribute('aria-pressed', String(key === selected));
+    swatch.addEventListener('click', () => { picked = key; dialog.close(); });
+    grid.append(swatch);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'color-picker-actions';
+  actions.append(button(t('Cancel'), () => dialog.close()));
+  form.append(title, grid, actions);
+  dialog.append(form);
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => { resolve(picked); dialog.remove(); }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 async function chooseMenu(entries) {
   const key = await api['context-menu'](entries.map((entry, id) => entry && {
     id, label: entry[0], enabled: entry[2], checked: entry[3],
@@ -2943,6 +2985,7 @@ function setupFiles(session) {
     const scope = isLocal(side) ? 'local' : session.input;
     const values = await api['sftp-favorites'](scope, legacy);
     favoritesCache.set(side, values);
+    refreshFavoriteMarks(side);
     if (legacy.length) { try { localStorage.removeItem(key); } catch {} }
     syncFavoriteControl(side);
   }
@@ -2956,9 +2999,19 @@ function setupFiles(session) {
     side.favoriteToggle.title = t(hint);
     side.favoriteToggle.setAttribute('aria-label', t(hint));
   }
+  // A favorite folder is marked wherever its exact path shows up: in the file list and in the folder tree.
+  function markFavorite(side, element) {
+    const item = favoriteFolders(side).find(value => value.path === element.dataset.path);
+    element.classList.toggle('favorite-folder', Boolean(item));
+    if (item) element.style.setProperty('--favorite-color', favoriteColorValue(item.color));
+    else element.style.removeProperty('--favorite-color');
+  }
+  function refreshFavoriteMarks(side) {
+    for (const element of [...side.items.querySelectorAll('[data-path]'), ...side.tree.querySelectorAll('[data-path]')]) markFavorite(side, element);
+  }
   async function mutateFavorite(side, change) {
     const result = await api['mutate-sftp-favorite'](isLocal(side) ? 'local' : session.input, change);
-    favoritesCache.set(side, result); syncFavoriteControl(side); return result;
+    favoritesCache.set(side, result); syncFavoriteControl(side); refreshFavoriteMarks(side); return result;
   }
   function toggleFavorite(side) {
     const current = currentDirectory(side);
@@ -2980,13 +3033,14 @@ function setupFiles(session) {
         const row = document.createElement('button'); row.type = 'button'; row.className = 'favorite-popover-row'; row.draggable = true; row.title = item.path;
         const name = document.createElement('span'); name.textContent = item.displayName;
         const location = document.createElement('small'); location.className = 'favorite-path'; location.textContent = item.path;
-        row.append(icon('folder'), name, location);
+        const glyph = icon('folder'); glyph.style.color = favoriteColorValue(item.color);
+        row.append(glyph, name, location);
         row.addEventListener('click', () => { navigate(side, item.path); popover.remove(); });
         row.addEventListener('contextmenu', async event => {
           event.preventDefault(); event.stopPropagation();
           try {
           const action = await api['context-menu']([
-            { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') },
+            { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') }, { id: 'color', label: t('Change Color…') },
             { id: 'up', label: t('Move Up'), enabled: index > 0 }, { id: 'down', label: t('Move Down'), enabled: index < favoriteFolders(side).length - 1 }, null,
             { id: 'remove', label: t('Remove from Favorites') },
           ]);
@@ -3000,6 +3054,10 @@ function setupFiles(session) {
             const value = await askName(item.path, 'Edit Favorite Path');
             if (value === undefined) return;
             await mutateFavorite(side, { action: 'edit-path', id: item.id, path: value }); render(); return;
+          } else if (action === 'color') {
+            const value = await pickFavoriteColor(item.color);
+            if (value === undefined) return;
+            await mutateFavorite(side, { action: 'color', id: item.id, color: value }); render(); return;
           } else if (action === 'remove') { await mutateFavorite(side, { action, id: item.id }); render(); return; }
           else if (action === 'up' || action === 'down') {
             const target = index + (action === 'up' ? -1 : 1); [values[index], values[target]] = [values[target], values[index]];
@@ -3035,7 +3093,7 @@ function setupFiles(session) {
     if (chosen === null) return;
     const item = items[chosen];
     const action = await api['context-menu']([
-      { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') },
+      { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') }, { id: 'color', label: t('Change Color…') },
       { id: 'up', label: t('Move Up'), enabled: chosen > 0 }, { id: 'down', label: t('Move Down'), enabled: chosen < items.length - 1 },
       null, { id: 'remove', label: t('Remove from Favorites') },
     ]);
@@ -3049,6 +3107,9 @@ function setupFiles(session) {
       const value = await askName(item.path, 'Edit Favorite Path');
       if (value === undefined) return;
       await mutateFavorite(side, { action: 'edit-path', id: item.id, path: value });
+    } else if (action === 'color') {
+      const value = await pickFavoriteColor(item.color);
+      if (value !== undefined) await mutateFavorite(side, { action: 'color', id: item.id, color: value });
     } else if (action === 'remove') await mutateFavorite(side, { action, id: item.id });
     else if (action === 'up' || action === 'down') {
       const values = [...items], target = action === 'up' ? chosen - 1 : chosen + 1;
@@ -3220,6 +3281,8 @@ function setupFiles(session) {
       open.title = path;
       if (path === currentDirectory(side)) open.setAttribute('aria-current', 'location');
       row.append(toggle, open);
+      row.dataset.path = path;
+      markFavorite(side, row);
       row.addEventListener('contextmenu', event => {
         event.preventDefault();
         chooseMenu([
@@ -3472,6 +3535,7 @@ function setupFiles(session) {
     for (const entry of side.entries) {
       const row = document.createElement('div');
       row.className = 'file-row';
+      if (entry.directory && !entry.link) { row.dataset.path = itemPath(side, entry.name); markFavorite(side, row); }
       const name = button(entry.name, event => {
         if (entry.link) {
           if (!event.shiftKey && !event.metaKey) navigate(side, itemPath(side, entry.name));
@@ -3794,8 +3858,8 @@ function setupFiles(session) {
     layout.refreshLocalControls = refreshLocalTools;
   }
   session.applyFavorites = (scope, items) => {
-    if (scope === 'local') for (const pane of layout.locals) { favoritesCache.set(pane, items || []); syncFavoriteControl(pane); }
-    else { favoritesCache.set(remote, items || []); syncFavoriteControl(remote); }
+    if (scope === 'local') for (const pane of layout.locals) { favoritesCache.set(pane, items || []); syncFavoriteControl(pane); refreshFavoriteMarks(pane); }
+    else { favoritesCache.set(remote, items || []); syncFavoriteControl(remote); refreshFavoriteMarks(remote); }
   };
   const newRemoteFolder = iconButton('plus', 'New remote folder', async () => {
     const name = await askName('');
