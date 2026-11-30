@@ -5704,9 +5704,10 @@ activate();
 function mouseHistoryButtonsOn() {
   try { return localStorage.getItem('file-mouse-history') !== 'off'; } catch { return true; }
 }
-// A tab moved from another window arrives here as a one-tab workspace.
+// A tab moved from another window arrives here as a one-tab workspace. It keeps its own name, group and color, like
+// Duplicate Tab does: the payload has no workspace name, so opening it as a saved workspace would fail.
 api.onRestoreTabs(saved => {
-  try { restoreWorkspace(saved); } catch (error) { showError(error); }
+  try { restoreWorkspace(saved, { keepGroups: true }); } catch (error) { showError(error); }
 });
 api.onCommand(command => {
   const session = sessions.get(active);
