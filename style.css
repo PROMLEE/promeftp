@@ -152,6 +152,8 @@ aside {
 .bookmark-folder-heading [aria-expanded=true] svg:first-child { transform: rotate(90deg); }
 .bookmark-folder-items { margin-left: var(--space-5); border-left: 1px solid var(--line); padding-left: var(--space-2); }
 .bookmark-drop { background: var(--selection); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The bookmark list while a bookmark from a folder can be dropped at the top level, last. */
+#hosts.root-drop { box-shadow: inset 0 -2px 0 var(--accent); }
 /* Insertion line while dragging a bookmark or a folder: above or below the row it will land next to. */
 .bookmark-row.drop-before, .bookmark-folder.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .bookmark-row.drop-after, .bookmark-folder.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
@@ -190,7 +192,6 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tab > button:first-child { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); max-width: 180px; }
 .tab > button:first-child > span { overflow: hidden; text-overflow: ellipsis; }
 .tab .icon-button { width: 22px; height: 24px; }
-.tab.agent-unseen > button:first-child::after { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .tab .tab-close { opacity: 0; pointer-events: none; transition: opacity 100ms ease; }
 .tab:hover .tab-close, .tab:focus-within .tab-close { opacity: 1; pointer-events: auto; }
 .tab .tab-close:focus-visible { opacity: 1; }
