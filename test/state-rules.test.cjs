@@ -170,3 +170,16 @@ test('T14 workspaceLocalSplit drops a malformed split (undefined), so the pane o
   assert.equal(workspaceLocalSplit({ axis: 'row', ratio: 0.5, directories: ['/a', 3] }), undefined);
   assert.equal(workspaceLocalSplit('row'), undefined);
 });
+
+test('workspaceFolderNames lists the made folders, including empty ones, and the folders workspaces name', () => {
+  const snapshot = {
+    workspaceFolders: ['Prod', 'Empty'],
+    workspaces: [{ id: 'a', name: 'One', folder: 'Prod' }, { id: 'b', name: 'Two' }, { id: 'c', name: 'Three', folder: 'Logs' }],
+  };
+  assert.deepEqual([...rules.workspaceFolderNames(snapshot)].sort(), ['Empty', 'Logs', 'Prod']);
+});
+
+test('workspaceFolderNames reads a state written before folders existed as having no folders', () => {
+  assert.deepEqual([...rules.workspaceFolderNames({ workspaces: [{ id: 'a', name: 'Old' }] })], []);
+  assert.deepEqual([...rules.workspaceFolderNames({})], []);
+});
