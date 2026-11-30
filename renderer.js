@@ -2582,7 +2582,8 @@ function makeFileLayout(root, directory, ratio) {
   return layout;
 }
 
-// The folder tree's width share of the file browser. Every file pane uses the same share, saved on this device.
+// The folder tree's width share. Each file pane keeps its own share, so dragging one pane's divider leaves the
+// other panes alone. The saved share (localStorage) is only the default for panes opened after it was set.
 const fileTreeRatioKey = 'sftp-tree-ratio';
 let fileTreeRatio = (() => {
   try {
@@ -2590,17 +2591,18 @@ let fileTreeRatio = (() => {
     return saved === null ? fileTreeRatioDefault : clampTreeRatio(saved);
   } catch { return fileTreeRatioDefault; }
 })();
-function applyFileTreeRatio(value) {
-  fileTreeRatio = clampTreeRatio(value);
-  document.documentElement.style.setProperty('--file-tree-ratio', String(fileTreeRatio));
-  for (const divider of document.querySelectorAll('.file-tree-divider')) {
-    divider.setAttribute('aria-valuenow', String(Math.round(fileTreeRatio * 100)));
-  }
+// pane is a file pane's entry (its root element and its divider). The share is set on that element only, and
+// the folder tree inherits it through --file-tree-ratio.
+function applyFileTreeRatio(pane, value) {
+  pane.treeRatio = clampTreeRatio(value);
+  pane.element.style.setProperty('--file-tree-ratio', String(pane.treeRatio));
+  pane.treeDivider.setAttribute('aria-valuenow', String(Math.round(pane.treeRatio * 100)));
 }
-function saveFileTreeRatio() {
+// Remembers the pane's share as the default for panes opened later. Panes already open keep their own share.
+function rememberFileTreeRatio(pane) {
+  fileTreeRatio = pane.treeRatio;
   try { localStorage.setItem(fileTreeRatioKey, String(fileTreeRatio)); } catch {}
 }
-applyFileTreeRatio(fileTreeRatio);
 
 // The file pane toolbars: which buttons show and in what order. One layout per pane kind (local, remote),
 // shared by every pane. It lives in localStorage, so other windows pick a change up from the storage event.
@@ -2773,6 +2775,7 @@ function setupFiles(session) {
   function panel(title, side) {
     const element = document.createElement('section');
     element.className = 'file-panel file-browser';
+    element.style.setProperty('--file-tree-ratio', String(fileTreeRatio));
     const heading = document.createElement('h3');
     heading.textContent = title;
     const address = document.createElement('form');
@@ -2862,19 +2865,19 @@ function setupFiles(session) {
     treeDivider.addEventListener('pointermove', event => {
       if (!treeDivider.hasPointerCapture(event.pointerId)) return;
       const rect = body.getBoundingClientRect();
-      if (rect.width) applyFileTreeRatio((event.clientX - rect.left) / rect.width);
+      if (rect.width) applyFileTreeRatio(entry, (event.clientX - rect.left) / rect.width);
     });
     const endTreeDrag = event => {
       if (treeDivider.hasPointerCapture(event.pointerId)) treeDivider.releasePointerCapture(event.pointerId);
-      saveFileTreeRatio();
+      rememberFileTreeRatio(entry);
     };
     treeDivider.addEventListener('pointerup', endTreeDrag);
     treeDivider.addEventListener('pointercancel', endTreeDrag);
     treeDivider.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault();
-      applyFileTreeRatio(fileTreeRatio + (event.key === 'ArrowRight' ? 0.025 : -0.025));
-      saveFileTreeRatio();
+      applyFileTreeRatio(entry, entry.treeRatio + (event.key === 'ArrowRight' ? 0.025 : -0.025));
+      rememberFileTreeRatio(entry);
     });
     const items = document.createElement('div');
     items.className = 'file-items';
@@ -2893,6 +2896,7 @@ function setupFiles(session) {
     if (side !== 'local') (session.tabRecord.fileLayout ? session.pane : layout.remotesRoot).append(element);
     const entry = {
       side, element, address, location, pathBar, pathSpace, breadcrumbs, back, forward, favoriteToggle, favorites, history, tools, items, body, tree,
+      treeDivider, treeRatio: fileTreeRatio,
       folders: new Map(), expanded: new Set(['/']), entries: [], selected: new Set(), ...savedFileSort(side === 'local' ? 'local' : 'remote'),
       sortName, sortSize, sortModified, sortType, pathHistory: [], pathHistoryIndex: -1, pendingPathIndex: undefined, localRequest: 0,
       filterBar, filterField, filterCount, filterButton, filterText: '',
