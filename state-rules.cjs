@@ -42,6 +42,10 @@ function bookmarkOrder(value, snapshot) {
     bookmarks: pick(value?.bookmarks, new Set(snapshot.profiles.map(entry => entry.id))),
   };
 }
+// Folder names of saved workspaces: the folders the user made (kept while empty) plus any folder a workspace names.
+function workspaceFolderNames(snapshot) {
+  return new Set([...(snapshot.workspaceFolders || []), ...(snapshot.workspaces || []).map(item => item.folder).filter(Boolean)]);
+}
 function workspaceName(value) {
   const name = typeof value === 'string' ? value.trim() : '';
   if (!name || name.length > 80) throw Error('Enter a workspace name (1–80 characters).');
@@ -88,4 +92,9 @@ function workspaceLocalSplit(value) {
   return { tree: cleaned, focus };
 }
 
-module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceName, snippetScope, workspaceLocalSplit, MAX_LOCAL_PANES };
+// A saved workspace's color is a #rrggbb value. Anything else means the workspace has no color, so older workspaces stay as they are.
+function workspaceColor(value) {
+  return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : undefined;
+}
+
+module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, workspaceColor, MAX_LOCAL_PANES };

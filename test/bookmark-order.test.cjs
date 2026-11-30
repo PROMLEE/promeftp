@@ -28,6 +28,8 @@ function stubBridge(legacy) {
     'bookmark-order': () => state.order,
     'set-bookmark-order': change => { state.order = { ...state.order, ...change }; },
     'move-bookmark': (id, folder) => { state.profiles.find(entry => entry.id === id).group = folder; },
+    // Picks the menu entry the test named in window.__menuPick, as a click on it would.
+    'context-menu': entries => { const index = entries.findIndex(entry => entry && entry.label === window.__menuPick); window.__menuPick = undefined; return index < 0 ? null : index; },
   };
   const lists = ['connection-history', 'snippets', 'workspaces', 'transfer-list', 'config-aliases', 'config-files', 'terminal-triggers', 'global-auth-rules', 'sftp-favorites'];
   window.promeftp = new Proxy({}, { get(_, name) {
@@ -107,4 +109,37 @@ test('the bookmark order a window kept in localStorage is carried into the saved
     const top = await page.$$eval('#hosts > .bookmark-row', rows => rows.map(element => element.textContent));
     assert.deepEqual(top, ['R2', 'R1']);
   }, ['r2', 'r1']);
+});
+
+test('the bookmark menu has no Move to entries and copies a bookmark name', async t => {
+  await withPage(t, async page => {
+    await row(page, 'A1').click({ button: 'right' });
+    await settle(page);
+    const labels = await page.evaluate(() => window.__calls.filter(call => call[0] === 'context-menu').pop()[1].map(item => item && item.label).filter(Boolean));
+    assert.ok(labels.every(label => !label.startsWith('Move to')), labels.join(', '));
+    assert.ok(labels.includes('Copy Bookmark Name'), labels.join(', '));
+    await page.evaluate(() => { window.__menuPick = 'Copy Bookmark Name'; });
+    await row(page, 'A1').click({ button: 'right' });
+    await settle(page);
+    assert.deepEqual(await page.evaluate(() => window.__calls.filter(call => call[0] === 'write-clipboard').map(call => call[1])), ['A1']);
+  });
+});
+
+test('holding a bookmark over a collapsed folder opens it so the bookmark can be dropped inside', async t => {
+  await withPage(t, async page => {
+    await heading(page, 'Gamma').locator('button').first().click();
+    await settle(page);
+    const gammaOpen = () => page.evaluate(() => [...document.querySelectorAll('.bookmark-folder')].find(folder => folder.textContent.includes('Gamma')).querySelector('.bookmark-folder-items').hidden === false);
+    assert.equal(await gammaOpen(), false);
+    const from = await row(page, 'A1').boundingBox();
+    const to = await heading(page, 'Gamma').boundingBox();
+    await page.mouse.move(from.x + 20, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 30, to.y + to.height / 2, { steps: 8 });
+    await page.waitForTimeout(800);
+    assert.equal(await gammaOpen(), true);
+    await page.mouse.up();
+    await settle(page);
+    assert.ok((await rowsIn(page, 'Gamma')).includes('A1'));
+  });
 });

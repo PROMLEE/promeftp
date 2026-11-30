@@ -16,6 +16,8 @@
   --selection: #dbe8f7;
   --danger: #ad322b;
   --success: #2e7142;
+  /* Favorite folder colors. The neutral family is the default; the values differ by theme. */
+  --favorite-charcoal: #2f3338; --favorite-graphite: #5d646e; --favorite-gray: #8a9099; --favorite-silver: #9ba1a9; --favorite-pearl: #c4c8ce;
   --terminal: #f4f5f7;
   --terminal-text: #25272b;
   --terminal-divider: #c3c8d0;
@@ -52,6 +54,7 @@
     --selection: #31455c;
     --danger: #ff9c92;
     --success: #7fd19a;
+    --favorite-charcoal: #d2d6dc; --favorite-graphite: #aeb4bd; --favorite-gray: #8f959e; --favorite-silver: #7b828c; --favorite-pearl: #5b6168;
   }
 }
 * { box-sizing: border-box; }
@@ -152,6 +155,8 @@ aside {
 .bookmark-folder-heading [aria-expanded=true] svg:first-child { transform: rotate(90deg); }
 .bookmark-folder-items { margin-left: var(--space-5); border-left: 1px solid var(--line); padding-left: var(--space-2); }
 .bookmark-drop { background: var(--selection); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The bookmark list while a bookmark from a folder can be dropped at the top level, last. */
+#hosts.root-drop { box-shadow: inset 0 -2px 0 var(--accent); }
 /* Insertion line while dragging a bookmark or a folder: above or below the row it will land next to. */
 .bookmark-row.drop-before, .bookmark-folder.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .bookmark-row.drop-after, .bookmark-folder.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
@@ -180,7 +185,11 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   display: flex; align-items: center; flex: none; gap: var(--space-3);
   padding: var(--space-2) var(--space-3); color: var(--group-color, var(--accent)); font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; cursor: context-menu;
 }
+/* A saved workspace with a color shows it as a bar at the row's edge in the sidebar and in the manager. */
+.workspace-sidebar-row[data-color], .workspace-manager-row[data-color] { box-shadow: inset 3px 0 0 var(--workspace-color); }
 .tab-group-label::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+/* A group linked to a saved workspace shows a small sync mark, so it reads as the workspace it came from. */
+.tab-group.linked .tab-group-label::after { content: '⟳'; opacity: 0.7; font-weight: 500; }
 .tab-group.named .tab.active { background: color-mix(in srgb, var(--group-color, var(--accent)) 12%, var(--selection)); }
 .tab { min-width: 0; border-radius: var(--radius-sm); color: var(--muted); }
 .tab.active { background: var(--selection); color: var(--ink); }
@@ -190,7 +199,6 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tab > button:first-child { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); max-width: 180px; }
 .tab > button:first-child > span { overflow: hidden; text-overflow: ellipsis; }
 .tab .icon-button { width: 22px; height: 24px; }
-.tab.agent-unseen > button:first-child::after { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .tab .tab-close { opacity: 0; pointer-events: none; transition: opacity 100ms ease; }
 .tab:hover .tab-close, .tab:focus-within .tab-close { opacity: 1; pointer-events: auto; }
 .tab .tab-close:focus-visible { opacity: 1; }
@@ -200,6 +208,21 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .color-picker-dialog h3 { margin: 0; font-size: var(--fs-md); }
 .color-picker-dialog input[type=color] { width: 100%; height: 38px; }
 .color-picker-actions { display: flex; justify-content: flex-end; gap: var(--space-4); }
+.workspace-update-dialog { width: min(440px, calc(100vw - 32px)); padding: 18px; }
+.workspace-update-dialog form { display: grid; gap: var(--space-7); }
+.workspace-update-dialog h3 { margin: 0; font-size: var(--fs-md); }
+.workspace-update-name { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.workspace-update-list { display: grid; gap: var(--space-4); max-height: 50vh; overflow: auto; }
+.workspace-update-list .check { align-items: flex-start; min-width: 0; }
+.workspace-update-list .check input { margin-top: 2px; }
+.workspace-update-group, .workspace-update-ungrouped { display: grid; gap: var(--space-3); }
+.workspace-update-group { padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.workspace-update-group > .check { font-weight: 600; }
+.workspace-update-group .check { padding-left: var(--space-7); }
+.workspace-update-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.workspace-update-path { color: var(--muted); font-size: var(--fs-xs); }
+.workspace-update-status { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.workspace-update-actions { display: flex; justify-content: flex-end; gap: var(--space-4); }
 
 #workspace { flex: 1; min-height: 0; position: relative; }
 #editor {
@@ -369,6 +392,17 @@ body.terminal-transparent .auth-requests { background: var(--paper); }
 .file-tools svg { width: 14px; height: 14px; }
 .file-tools .transfer-button { color: var(--accent); }
 .file-tools .transfer-button:not(:disabled) { background: var(--selection); }
+/* The Local line's folder shortcuts sit between the name and the tools. In a narrow pane (under 380px) the row of
+   buttons gives way to one menu button, so the tools keep their width. */
+.local-shortcuts { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; }
+.local-shortcut-row { display: flex; gap: 2px; min-width: 0; }
+.local-shortcuts .icon-button { flex: none; width: 22px; height: 22px; }
+.local-shortcuts .icon-button svg { width: 13px; height: 13px; }
+.local-shortcuts .local-shortcut-menu { display: none; }
+@container (max-width: 380px) {
+  .local-shortcut-row { display: none; }
+  .local-shortcuts .local-shortcut-menu { display: inline-flex; }
+}
 .file-address { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-5) var(--space-3); border-bottom: 1px solid var(--line); }
 .file-sort { display: flex; align-items: center; gap: 1px; padding: 1px var(--space-4); padding-inline-end: 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-2xs); overflow-y: hidden; scrollbar-gutter: stable; scrollbar-width: thin; }
 .file-sort button[data-column=name] { flex: 1; min-width: 0; text-align: left; }
@@ -462,7 +496,7 @@ dialog .actions { margin-top: var(--space-5); justify-content: flex-end; }
 .toolbar-item-row .icon-button { flex: none; width: 24px; height: 24px; }
 .toolbar-item-row .icon-button svg { width: 13px; height: 13px; }
 .file-breadcrumbs { min-width: 0; display: flex; align-items: center; overflow: auto; scrollbar-width: none; font-size: var(--fs-xs); color: var(--muted); }
-.file-breadcrumbs button { flex: none; max-width: 105px; padding: 1px var(--space-2); color: inherit; }
+.file-breadcrumbs button { flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px var(--space-2); color: inherit; }
 .file-breadcrumb-separator { flex: none; padding: 0 var(--space-1); color: var(--muted); opacity: .7; font-size: var(--fs-base); line-height: 1; pointer-events: none; }
 .file-breadcrumbs button svg, .file-tree-row > button:last-child svg { width: 12px; height: 12px; color: var(--accent); }
 .file-breadcrumbs button + button { border-left: 0; }
@@ -477,7 +511,15 @@ dialog .actions { margin-top: var(--space-5); justify-content: flex-end; }
 
 .file-browser-body { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .file-items { min-width: 0; }
-.file-tree { flex: 0 0 36%; min-width: 0; overflow: auto; border-right: 1px solid var(--line); padding: var(--space-2) var(--space-1); font-size: var(--fs-xs); }
+.file-tree { flex: 0 0 calc(var(--file-tree-ratio, 0.36) * 100%); min-width: 0; overflow: auto; padding: var(--space-2) var(--space-1); font-size: var(--fs-xs); }
+.file-tree[hidden] + .file-tree-divider { display: none; }
+.file-tree-divider {
+  flex: 0 0 6px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0;
+  cursor: col-resize; touch-action: none; background: var(--paper); position: relative;
+}
+.file-tree-divider::before { content: ''; position: absolute; inset: 0 auto 0 2px; width: 1px; background: var(--line); }
+.file-tree-divider:hover::before, .file-tree-divider:focus-visible::before { background: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.file-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .file-tree ul { list-style: none; margin: 0; padding: 0 0 0 var(--space-5); }
 .file-tree > ul { padding-left: 0; }
 .file-tree-row { display: flex; min-width: 0; }
@@ -772,6 +814,18 @@ label:has(> .info-tip) > input:not([type=checkbox]):not([type=radio]), label:has
 /* The full path, wrapped at any character so long paths are never cut off. */
 .favorite-popover-row .favorite-path { min-width:0; overflow-wrap:anywhere; white-space:normal; color:var(--muted); font-size: var(--fs-xs); line-height:1.35; }
 .favorite-empty { color:var(--muted); font-size: var(--fs-xs); }
+/* Favorite folders in the file list and the folder tree: a bar and a light tint in the favorite's color. The name keeps its color. */
+.file-row.favorite-folder { box-shadow: inset 3px 0 0 var(--favorite-color); }
+.file-row.favorite-folder:not(.selected):not(:hover) { background: color-mix(in srgb, var(--favorite-color) 14%, transparent); }
+.file-row.favorite-folder .file-name svg { color: var(--favorite-color); }
+.file-tree-row.favorite-folder { box-shadow: inset 3px 0 0 var(--favorite-color); background: color-mix(in srgb, var(--favorite-color) 14%, transparent); }
+.file-tree-row.favorite-folder > button:last-child svg { color: var(--favorite-color); }
+.favorite-color-dialog { min-width: 260px; padding: 18px; }
+.favorite-color-dialog form { display: grid; gap: var(--space-7); }
+.favorite-color-dialog h3 { margin: 0; font-size: var(--fs-md); }
+.favorite-swatches { display: grid; grid-template-columns: repeat(6, 28px); gap: var(--space-5); justify-content: start; }
+.favorite-swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--swatch); }
+.favorite-swatch[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 760px) {
   .compare-heading { display:none; }
   .compare-row { grid-template-columns:20px minmax(0,1fr) 100px; }
