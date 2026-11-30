@@ -413,6 +413,36 @@ test('T3: with commandAutoApprove, ssh.command runs without asking and the activ
   assert.equal(JSON.parse(finished.detail).target, 'auto-approved command');
 });
 
+test('T4: approving with "session" lets later commands of that session run without asking, recorded as SESSION_APPROVED', async t => {
+  const ctx = await start(t, { permission: p => ({ ...grant(p), commandApproval: true }) });
+  ctx.fake.approved = 'session';
+  const session = await openSsh(ctx);
+  assert.deepEqual(await ctx.call({ method: 'ssh.command', params: { session, command: 'uptime' } }).then(r => r.data), { exitCode: 0, truncated: false });
+  assert.deepEqual(await ctx.call({ method: 'ssh.command', params: { session, command: 'df -h' } }).then(r => r.data), { exitCode: 0, truncated: false });
+  assert.equal(ctx.fake.approvals.length, 1);
+  assert.equal(ctx.fake.runs, 2);
+  const rows = ctx.service.history({ session, operation: 'ssh.approval' });
+  // The first command was asked for (waiting, then allowed). The second one is allowed by the session choice only.
+  assert.equal(rows.filter(row => row.result === 'waiting_for_user').length, 1);
+  assert.deepEqual(rows.filter(row => row.reason === 'SESSION_APPROVED').map(row => row.result), ['allowed']);
+  assert.equal(rows.length, 3);
+});
+
+test('T5: approving once (true) still asks for the next command, and a new session asks again after "session"', async t => {
+  const ctx = await start(t, { permission: p => ({ ...grant(p), commandApproval: true }) });
+  ctx.fake.approved = true;
+  const first = await openSsh(ctx);
+  await ctx.call({ method: 'ssh.command', params: { session: first, command: 'uptime' } });
+  await ctx.call({ method: 'ssh.command', params: { session: first, command: 'uptime' } });
+  assert.equal(ctx.fake.approvals.length, 2);
+  ctx.fake.approved = 'session';
+  await ctx.call({ method: 'ssh.command', params: { session: first, command: 'uptime' } });
+  await ctx.call({ method: 'session.close', params: { session: first } });
+  const second = await openSsh(ctx);
+  await ctx.call({ method: 'ssh.command', params: { session: second, command: 'uptime' } });
+  assert.equal(ctx.fake.approvals.length, 4);
+});
+
 test('historyOf: with no service (startup failed) the history is empty; with a service it is that service history', async t => {
   assert.deepEqual(historyOf(undefined, { session: 'x' }), []);
   const ctx = await start(t);

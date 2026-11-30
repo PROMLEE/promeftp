@@ -167,6 +167,7 @@ File navigation|파일 탐색|ファイル移動|文件导航
 Use the star to save the current folder and the bookmark button to open saved paths. Local favorites are shared across local panels; remote favorites are saved per server account (host, port and user) on this Mac and shared by every bookmark, window and workspace that connects to it. Use the clock for recent paths. Mouse Back and Forward navigate visited paths. Right-click any file or folder and choose Copy Path to copy its full path.|별표로 현재 폴더를 저장하고 북마크 버튼으로 저장한 경로를 엽니다. 로컬 즐겨찾기는 모든 로컬 패널에서 공유하고, 원격 즐겨찾기는 이 Mac에서 서버 계정(호스트·포트·사용자)별로 저장되어 그 서버에 접속하는 모든 북마크·창·워크스페이스가 함께 씁니다. 시계 버튼으로 최근 경로를 엽니다. 마우스 뒤로/앞으로 버튼으로 방문한 경로를 이동합니다. 파일이나 폴더를 우클릭하고 경로 복사를 선택하면 전체 경로를 복사합니다.|星で現在のフォルダを保存し、ブックマークボタンから保存したパスを開きます。ローカルのお気に入りはすべてのローカルペインで共有し、リモートのお気に入りはこの Mac でサーバーアカウント（ホスト・ポート・ユーザー）ごとに保存され、そのサーバーに接続するすべてのブックマーク・ウインドウ・ワークスペースで共有します。時計ボタンで最近のパスを開きます。マウスの戻る／進むボタンで訪問したパスを移動します。ファイルやフォルダを右クリックして「パスをコピー」を選ぶと、フルパスをコピーします。|点击星标可保存当前文件夹，点击书签按钮可打开已保存的路径。本地收藏在所有本地面板间共享，远程收藏按服务器账户（主机、端口和用户）保存在此 Mac 上，连接到该服务器的所有书签、窗口和工作区共享。点击时钟按钮可打开最近的路径。鼠标后退/前进按钮可切换访问过的路径。右键点击文件或文件夹并选择“复制路径”，即可复制完整路径。
 Tabs and splits|탭과 분할 화면|タブと分割|标签页与分屏
 Workspaces|워크스페이스|ワークスペース|工作区
+Workspace auto-update|워크스페이스 자동 업데이트|ワークスペースの自動更新|工作区自动更新
 Transfer queue and folder compare|전송 큐와 폴더 비교|転送キューとフォルダ比較|传输队列与文件夹比较
 Open Compare folders from a remote pane to compare the current folders. Select files and queue them for transfer. The Transfers drawer shows progress with pause, cancel, and retry controls. Reconnect this SFTP session before retrying interrupted work.|원격 패널에서 폴더 비교를 열어 현재 폴더를 비교합니다. 파일을 선택해 전송 큐에 넣습니다. 전송 드로어에서 진행률을 보고 일시정지, 취소, 재시도를 할 수 있습니다. 중단된 작업을 다시 시도하기 전에 이 SFTP 세션을 다시 연결하세요.|リモートペインから「フォルダを比較」を開いて現在のフォルダを比較します。ファイルを選んで転送キューに追加します。転送ドロワーで進行状況を確認し、一時停止、キャンセル、再試行ができます。中断された作業を再試行する前に、この SFTP セッションを再接続してください。|从远程窗格打开“比较文件夹”以比较当前文件夹。选择文件并加入传输队列。“传输”抽屉可查看进度，并提供暂停、取消和重试控制。重试被中断的任务前，请先重新连接此 SFTP 会话。
 PAM authentication|PAM 인증|PAM 認証|PAM 身份验证
@@ -174,8 +175,9 @@ Snippets and search|스니펫과 검색|スニペットと検索|代码片段与
 Preferences and shortcuts|설정과 단축키|設定とショートカット|设置与快捷键
 Use + or ⌘N to enter a host. Choose SSH for a terminal or SFTP for file transfer. Select an OpenSSH alias to inherit its hostname, user, port, and identity.|+ 또는 ⌘N으로 호스트를 입력합니다. 터미널은 SSH, 파일 전송은 SFTP를 선택합니다. OpenSSH 별칭을 선택하면 hostname, 사용자, 포트, 키 설정을 가져옵니다.|+ または ⌘N でホストを入力します。ターミナルには SSH、ファイル転送には SFTP を選びます。OpenSSH エイリアスを選ぶと hostname、ユーザー、ポート、鍵の設定を引き継ぎます。|使用 + 或 ⌘N 输入主机。终端请选择 SSH，文件传输请选择 SFTP。选择 OpenSSH 别名可继承 hostname、用户、端口和密钥设置。
 Local files are on the left and remote files are on the right. Drag files between panels to transfer. Use the grip in a remote panel toolbar to move that panel within the same tab. Shift selects a range; ⌘ toggles individual items. Right-click files for actions. Remote-to-remote copies work between remote panels in the same tab.|왼쪽은 로컬, 오른쪽은 원격 파일입니다. 패널 사이에 끌어 파일을 전송하세요. 원격 패널 도구 막대의 잡기 아이콘을 끌면 같은 탭 안에서 패널을 이동할 수 있습니다. Shift는 범위 선택, ⌘는 개별 항목 선택입니다. 파일을 우클릭하면 동작 메뉴가 열립니다. 원격 간 복사는 같은 탭 안의 원격 패널 사이에서 가능합니다.|左側がローカル、右側がリモートです。パネル間でドラッグして転送します。リモートパネルのツールバーにあるグリップをドラッグすると、同じタブ内でパネルを移動できます。Shift で範囲選択、⌘ で個別選択します。ファイルを右クリックすると操作メニューが開きます。同じタブ内のリモートパネル間でリモートコピーできます。|左侧是本地文件，右侧是远程文件。在面板间拖动文件即可传输。拖动远程面板工具栏中的抓手，可在同一标签页内移动面板。Shift 选择范围；⌘ 切换单项选择。右键文件可打开操作菜单。同一标签页中的远程面板之间支持远程复制。
-Drag tabs to reorder, group them, or drop a terminal on an edge to split. Right-click a tab to rename it, set its tab color, duplicate it, group it, or close it. Right-click a group name to rename the group or set its separate group color. ⌘D splits right; ⌘⇧D splits down.|탭을 끌어 순서를 바꾸거나 그룹화하고, 터미널 가장자리에 놓아 분할하세요. 탭 우클릭으로 이름·탭 색상을 바꾸거나 복제·그룹화·닫기를 할 수 있습니다. 그룹명 우클릭으로 그룹 이름과 탭 색상과 별개인 그룹 색상을 바꿉니다. ⌘D는 오른쪽, ⌘⇧D는 아래로 분할합니다.|タブをドラッグして並べ替え・グループ化し、ターミナルの端にドロップして分割します。タブを右クリックすると名前やタブ色の変更、複製、グループ化、終了ができます。グループ名を右クリックすると名前とタブ色とは別のグループ色を変更できます。⌘D は右、⌘⇧D は下に分割します。|拖动标签页可排序或分组，将终端拖到边缘可分屏。右键标签页可重命名、设置标签颜色、复制、分组或关闭。右键分组名称可重命名或设置独立于标签颜色的分组颜色。⌘D 向右分屏；⌘⇧D 向下分屏。
-Save selected open tabs or entire tab groups, including split layout and SFTP paths. Opening a workspace adds its tabs and keeps current sessions open. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.|열린 탭 또는 탭 그룹을 선택해 분할 구조와 SFTP 경로까지 저장합니다. 워크스페이스를 열면 기존 세션은 유지되고 저장된 탭이 추가됩니다. 저장한 워크스페이스를 우클릭해 현재 열린 탭으로 업데이트하거나, 같은 이름으로 저장하면 선택한 탭으로 업데이트합니다. 복원한 연결은 다시 인증해야 합니다. 저장한 워크스페이스를 우클릭해 이름을 바꾸거나 삭제하세요.|開いているタブまたはタブグループを選択し、分割構成と SFTP パスを保存します。ワークスペースを開いても現在のセッションは維持され、保存したタブが追加されます。保存済みワークスペースを右クリックして開いているタブで更新するか、同じ名前で保存すると選択したタブで更新します。復元した接続では再認証が必要です。保存済みワークスペースを右クリックして名前変更・削除できます。|选择已打开的标签页或整个标签组，可保存分屏布局和 SFTP 路径。打开工作区会保留当前会话并添加已保存标签页。右键已保存工作区可用当前打开的标签页更新，或以相同名称保存即可用所选标签页更新。恢复的连接需要重新验证。右键已保存工作区可重命名或删除。
+Drag tabs to reorder, put them in a workspace, or drop a terminal on an edge to split. Right-click a tab to rename it, set its tab color, duplicate it, put it in a workspace, or close it. Right-click a workspace name to rename it or set its separate workspace color. ⌘D splits right; ⌘⇧D splits down.|탭을 끌어 순서를 바꾸거나 워크스페이스에 넣고, 터미널 가장자리에 놓아 분할하세요. 탭 우클릭으로 이름·탭 색상을 바꾸거나 복제·워크스페이스 지정·닫기를 할 수 있습니다. 워크스페이스 이름 우클릭으로 이름을 바꾸거나 탭 색상과 별개인 워크스페이스 색상을 설정합니다. ⌘D는 오른쪽, ⌘⇧D는 아래로 분할합니다.|タブをドラッグして並べ替えたりワークスペースに入れたりし、ターミナルの端にドロップして分割します。タブを右クリックすると名前やタブ色の変更、複製、ワークスペースへの指定、閉じるができます。ワークスペース名を右クリックすると名前変更やタブ色とは別のワークスペース色の設定ができます。⌘D は右、⌘⇧D は下に分割します。|拖动标签页可排序或放入工作区，将终端拖到边缘可分屏。右键标签页可重命名、设置标签颜色、复制、放入工作区或关闭。右键工作区名称可重命名，或设置独立于标签颜色的工作区颜色。⌘D 向右分屏；⌘⇧D 向下分屏。
+Save selected open tabs or entire open workspaces, including split layout and SFTP paths. Opening a workspace adds its tabs as one open workspace named after it, and keeps current sessions open. That open workspace stays linked to the saved one: right-click it to update the saved workspace with its tabs, or to save an unsaved open workspace as a new one. Organize saved workspaces into folders: right-click a folder to rename or remove it, drag a workspace onto a folder, or right-click a workspace and choose Move to. To update a saved workspace, right-click it and choose Update with Open Tabs, or save the selected tabs under its existing name. Restored connections authenticate again. Right-click a saved workspace to rename or delete it.|열린 탭 또는 열린 워크스페이스를 선택해 분할 구조와 SFTP 경로까지 저장합니다. 워크스페이스를 열면 저장된 탭이 워크스페이스 이름을 단 열린 워크스페이스 하나로 추가되고 기존 세션은 유지됩니다. 이 열린 워크스페이스는 저장한 워크스페이스와 연결된 상태로 유지됩니다. 우클릭해 저장한 워크스페이스를 이 탭들로 업데이트하거나, 연결되지 않은 열린 워크스페이스를 새 워크스페이스로 저장할 수 있습니다. 저장한 워크스페이스는 폴더로 정리할 수 있습니다. 폴더를 우클릭해 이름을 바꾸거나 삭제하고, 워크스페이스를 폴더 위로 끌어 놓거나 우클릭해 이동을 선택하세요. 저장한 워크스페이스를 우클릭해 현재 열린 탭으로 업데이트하거나, 같은 이름으로 저장하면 선택한 탭으로 업데이트합니다. 복원한 연결은 다시 인증해야 합니다. 저장한 워크스페이스를 우클릭해 이름을 바꾸거나 삭제하세요.|開いているタブまたは開いているワークスペースを選択し、分割構成と SFTP パスを保存します。ワークスペースを開くと、保存したタブがワークスペース名の開いたワークスペース 1 つとして追加され、現在のセッションは維持されます。この開いたワークスペースは保存済みワークスペースと連携したままになります。右クリックすると、連携先の保存済みワークスペースをこのタブで更新したり、連携していない開いたワークスペースを新しいワークスペースとして保存したりできます。保存済みワークスペースはフォルダにまとめられます。フォルダを右クリックして名前変更・削除したり、ワークスペースをフォルダへドラッグしたり、右クリックして「移動」を選んだりできます。保存済みワークスペースを右クリックして開いているタブで更新するか、同じ名前で保存すると選択したタブで更新します。復元した接続では再認証が必要です。保存済みワークスペースを右クリックして名前変更・削除できます。|选择已打开的标签页或整个已打开的工作区，可保存分屏布局和 SFTP 路径。打开工作区时，已保存的标签页会作为一个以工作区名称命名的已打开工作区加入，并保留当前会话。该已打开工作区会保持与已保存工作区的关联。右键它可用其中的标签页更新已保存的工作区，或把未关联的已打开工作区保存为新工作区。已保存的工作区可以放入文件夹：右键文件夹可重命名或删除，把工作区拖到文件夹上，或右键工作区选择移动。右键已保存工作区可用当前打开的标签页更新，或以相同名称保存即可用所选标签页更新。恢复的连接需要重新验证。右键已保存工作区可重命名或删除。
+Turn on Auto-Update from a saved workspace's right-click menu. A window that opens an auto-update workspace saves its tabs to it after a short pause: tabs you add, close or move, and folder changes. Tabs that were already open are not saved into it. Saving waits while a tab is still connecting, and only one window can auto-update a workspace at a time.|저장한 워크스페이스를 우클릭해 자동 업데이트를 켜세요. 자동 업데이트 워크스페이스를 연 창은 잠시 뒤 탭 변화를 그 워크스페이스에 저장합니다. 추가·닫기·이동한 탭과 폴더 변경이 대상입니다. 워크스페이스를 열기 전부터 열려 있던 탭은 저장되지 않습니다. 탭이 연결 중이면 저장을 기다리며, 한 번에 한 창만 워크스페이스를 자동 업데이트할 수 있습니다.|保存済みワークスペースを右クリックして自動更新をオンにします。自動更新のワークスペースを開いたウィンドウは、少し経ってからタブの変更をそのワークスペースに保存します。追加・終了・移動したタブとフォルダの変更が対象です。ワークスペースを開く前から開いていたタブは保存されません。タブが接続中の間は保存を待ち、一度に自動更新できるウィンドウは 1 つだけです。|右键已保存的工作区并开启自动更新。打开自动更新工作区的窗口会在短暂停顿后，将标签页的变化保存到该工作区，包括新增、关闭、移动的标签页以及文件夹变化。打开工作区前已经打开的标签页不会保存进去。标签页仍在连接时会等待保存，且同一时间只有一个窗口可以自动更新该工作区。
 Keyboard-interactive questions appear in the session. Save reusable answers after a successful login, or create global exact-match and regular-expression rules in Preferences → Authentication. Saved values are plain text in the local profile file. Turn off automatic sending if you want to review answers first.|Keyboard-interactive 질문은 세션에 표시됩니다. 로그인 성공 후 재사용할 응답을 저장하거나 설정 → 인증에서 전역 완전 일치·정규식 규칙을 만드세요. 저장값은 로컬 프로필 파일에 평문으로 보관됩니다. 응답을 확인한 뒤 보내려면 자동 전송을 끄세요.|Keyboard-interactive の質問はセッションに表示されます。ログイン成功後に回答を保存するか、設定 → 認証で完全一致・正規表現のグローバルルールを作成します。保存値はローカルプロファイルに平文で保存されます。確認してから送信するには自動送信をオフにします。|Keyboard-interactive 问题会显示在会话中。成功登录后可保存可重用回答，也可在设置 → 身份验证中创建全局精确匹配和正则规则。已保存的值以明文存储在本地配置文件中。若要先检查回答，请关闭自动发送。
 Select recent terminal output and right-click to create a trigger. Choose notify, ask for input in the matching pane, or send a saved response when new output matches. Saved responses can contain multiple lines; each line is sent with Return. Enable or disable rules in the manager beside Snippets.|최근 터미널 출력을 선택하고 우클릭해 트리거를 만드세요. 새 출력이 일치하면 알림, 해당 창에서 입력 요청, 저장 응답 전송 중 동작을 선택합니다. 저장 응답은 여러 줄로 입력할 수 있고 각 줄 끝에 Return을 보냅니다. Snippets 옆 트리거 관리창에서 규칙을 켜거나 끌 수 있습니다.|最近のターミナル出力を選択して右クリックし、トリガーを作成します。新しい出力が一致したとき、通知、ペインでの入力要求、保存済み応答の送信を選べます。保存済み応答は複数行にでき、各行の末尾に Return を送ります。Snippets の横の管理画面でルールを有効・無効にできます。|选择最近的终端输出并右键创建触发器。匹配新输出时，可选择提醒、在对应窗格请求输入或发送已保存回答。已保存回答可包含多行，每行末尾发送 Return。可在 Snippets 旁的管理器中启用或停用规则。
 ⌘P opens snippets; choose one to paste it into the focused terminal. ⌘F searches terminal output. Return moves to the next match and Shift+Return moves to the previous match.|⌘P로 스니펫을 열고 선택한 명령을 포커스된 터미널에 붙여넣습니다. ⌘F로 터미널 출력을 검색합니다. Return은 다음 결과, Shift+Return은 이전 결과입니다.|⌘P でスニペットを開き、選択した内容をフォーカス中のターミナルに貼り付けます。⌘F で出力を検索します。Return は次、Shift+Return は前の結果へ移動します。|⌘P 打开代码片段并粘贴到当前终端。⌘F 搜索终端输出。Return 转到下一个结果，Shift+Return 转到上一个结果。
@@ -231,7 +233,8 @@ Client|클라이언트|クライアント|客户端
 Bookmark|북마크|ブックマーク|书签
 SSH target|SSH 대상|SSH 接続先|SSH 目标
 Jump host|점프 호스트|踏み台ホスト|跳板主机
-Allow this SSH command once?|이 SSH 명령을 한 번 실행하도록 허용할까요?|この SSH コマンドを一度だけ実行しますか？|是否允许执行一次此 SSH 命令？
+Allow this SSH command?|이 SSH 명령을 실행하도록 허용할까요?|この SSH コマンドの実行を許可しますか？|是否允许执行此 SSH 命令？
+Always Allow This Session|이 세션에서는 항상 허용|このセッションでは常に許可|本次会话始终允许
 Deny|거부|拒否|拒绝
 Run Command|명령 실행|コマンドを実行|运行命令
 Agent client|에이전트 클라이언트|エージェントクライアント|智能体客户端
@@ -372,6 +375,9 @@ Save|저장|保存|保存
 Apply|적용|適用|应用
 Remove|삭제|削除|移除
 Cancel|취소|キャンセル|取消
+Quit with open sessions?|연결된 세션이 있습니다. 종료할까요?|接続中のセッションがあります。終了しますか？|有已连接的会话，要退出吗？
+Quitting closes every open session and agent tab.|종료하면 열려 있는 모든 세션과 에이전트 탭이 닫힙니다.|終了すると、開いているすべてのセッションとエージェントタブが閉じます。|退出会关闭所有已打开的会话和智能体标签页。
+Quit|종료|終了|退出
 Send|전송|送信|发送
 Done|완료|完了|完成
 App|앱|アプリ|应用
@@ -382,6 +388,11 @@ New Host|새 호스트|新規ホスト|新建主机
 New Window|새 창|新規ウインドウ|新建窗口
 Local Shell|로컬 셸|ローカルシェル|本地 Shell
 Close Tab|탭 닫기|タブを閉じる|关闭标签页
+Close Tabs to the Right|오른쪽 탭 닫기|右側のタブを閉じる|关闭右侧标签页
+Close Tabs to the Left|왼쪽 탭 닫기|左側のタブを閉じる|关闭左侧标签页
+Close Other Tabs|다른 탭 모두 닫기|他のタブをすべて閉じる|关闭其他标签页
+Close All Tabs|모든 탭 닫기|すべてのタブを閉じる|关闭所有标签页
+Move to New Window|새 창으로 이동|新規ウインドウへ移動|移到新窗口
 Snippets|스니펫|スニペット|代码片段
 Find|찾기|検索|查找
 Split Right|오른쪽으로 분할|右に分割|向右拆分
@@ -467,6 +478,11 @@ New Connection…|새 연결…|新規接続…|新建连接…
 Find a host|호스트 검색|ホストを検索|查找主机
 Find a split host|분할 연결 호스트 검색|分割先のホストを検索|查找拆分主机
 Workspace name|워크스페이스 이름|ワークスペース名|工作区名称
+New workspace folder|새 워크스페이스 폴더|新規ワークスペースフォルダ|新建工作区文件夹
+Rename folder|폴더 이름 변경|フォルダ名を変更|重命名文件夹
+Rename Folder…|폴더 이름 변경…|フォルダ名を変更…|重命名文件夹…
+Remove Folder|폴더 삭제|フォルダを削除|删除文件夹
+Move to Top Level|최상위로 이동|最上位に移動|移到顶层
 Tabs to include|저장할 탭|保存するタブ|要保存的标签页
 Save Layout|레이아웃 저장|レイアウトを保存|保存布局
 Open Tabs|탭 열기|タブを開く|打开标签页
@@ -540,6 +556,25 @@ Favorite folders|즐겨찾는 폴더|お気に入りのフォルダ|收藏的文
 Transfers|전송|転送|传输
 Edit Path|경로 편집|パスを編集|编辑路径
 Rename Favorite|즐겨찾기 이름 변경|お気に入り名を変更|重命名收藏
+Change Color…|색상 변경…|色を変更…|更改颜色…
+Favorite Color|즐겨찾기 색상|お気に入りの色|收藏颜色
+Charcoal|차콜|チャコール|炭黑
+Graphite|흑연|グラファイト|石墨
+Gray|회색|グレー|灰色
+Silver|은색|シルバー|银色
+Pearl|진주|パール|珍珠
+Red|빨강|レッド|红色
+Orange|주황|オレンジ|橙色
+Yellow|노랑|イエロー|黄色
+Green|초록|グリーン|绿色
+Blue|파랑|ブルー|蓝色
+Purple|보라|パープル|紫色
+Pink|분홍|ピンク|粉色
+Cyan|청록|シアン|青色
+Indigo|남색|インディゴ|靛蓝色
+Teal|틸|ティール|蓝绿色
+Lime|라임|ライム|青柠色
+Brown|갈색|茶色|棕色
 Move Up|위로 이동|上へ移動|上移
 Move Down|아래로 이동|下へ移動|下移
 Remove from Favorites|즐겨찾기에서 제거|お気に入りから削除|从收藏夹移除
@@ -628,6 +663,10 @@ Update saved workspace with the current tabs?|저장된 워크스페이스를 �
 Update|업데이트|更新|更新
 Open Workspace|워크스페이스 열기|ワークスペースを開く|打开工作区
 Update with Open Tabs…|현재 열린 탭으로 업데이트…|開いているタブで更新…|用打开的标签页更新…
+Turn On Auto-Update|자동 업데이트 켜기|自動更新をオンにする|开启自动更新
+Turn Off Auto-Update|자동 업데이트 끄기|自動更新をオフにする|关闭自动更新
+Auto-update on|자동 업데이트 켜짐|自動更新オン|自动更新已开启
+Another window is already auto-updating this workspace.|다른 창이 이 워크스페이스를 이미 자동 업데이트하고 있습니다.|別のウィンドウがこのワークスペースをすでに自動更新しています。|另一个窗口已在自动更新此工作区。
 Rename Workspace…|워크스페이스 이름 변경…|ワークスペース名を変更…|重命名工作区…
 Delete Workspace|워크스페이스 삭제|ワークスペースを削除|删除工作区
 Local|로컬|ローカル|本地
@@ -658,7 +697,6 @@ New local folder|로컬 폴더 추가|ローカルフォルダを追加|新建�
 New remote folder|원격 폴더 추가|リモートフォルダを追加|新建远程文件夹
 Hide hidden files|숨김 파일 숨기기|隠しファイルを隠す|隐藏隐藏文件
 Duplicate Tab|탭 복제|タブを複製|复制标签页
-Entire group|그룹 전체|グループ全体|整个分组
 Background|배경|背景|背景
 Terminal opacity|터미널 불투명도|ターミナルの不透明度|终端不透明度
 Lower values reveal your desktop wallpaper through the terminal.|값을 낮추면 터미널 뒤로 데스크톱 배경화면이 비칩니다.|値を下げるとターミナル越しにデスクトップの壁紙が見えます。|值越低，桌面壁纸越能透过终端显示。
@@ -693,18 +731,14 @@ Host key trusted automatically|호스트 키 자동 신뢰됨|ホストキーを
 Don’t ask again for this server, even if its key changes|이 서버는 키가 바뀌어도 다시 묻지 않기|このサーバーは鍵が変わっても再確認しない|此服务器即使密钥更改也不再询问
 Verified saved host key|저장된 호스트 키를 확인했습니다|保存済みのホスト鍵を確認しました|已验证保存的主机密钥
 Accepted a changed host key: Don’t ask again is on for this server|바뀐 호스트 키를 승인했습니다: 이 서버는 다시 묻지 않기로 설정되어 있습니다|変更されたホスト鍵を承認しました: このサーバーは再確認しない設定です|已接受更改的主机密钥: 此服务器已设为不再询问
-All Groups|모든 그룹|すべてのグループ|所有分组
-Ungrouped|그룹 없음|グループなし|未分组
-Show tab group|탭 그룹 표시|タブグループを表示|显示标签组
-Rename Group…|그룹 이름 변경…|グループ名を変更…|重命名分组…
-Ungroup Tabs|탭 그룹 해제|タブグループを解除|取消标签分组
-Rename Group|그룹 이름 변경|グループ名を変更|重命名分组
+Linked to a saved workspace|저장된 워크스페이스와 연결됨|保存済みワークスペースと連携中|已关联已保存的工作区
 Rename…|이름 변경…|名前を変更…|重命名…
 Open|열기|開く|打开
 Edit…|편집…|編集…|编辑…
 Download|다운로드|ダウンロード|下载
 Copy|복사|コピー|复制
 Copy Path|경로 복사|パスをコピー|复制路径
+Copy Bookmark Name|북마크 이름 복사|ブックマーク名をコピー|复制书签名称
 Reveal in Finder|Finder에서 보기|Finderで表示|在 Finder 中显示
 Move to Trash|휴지통으로 이동|ゴミ箱に入れる|移到废纸篓
 Get Info|정보 가져오기|情報を見る|显示简介
@@ -802,6 +836,19 @@ Path bar|경로 줄|パスバー|路径栏
 Left of the name|이름 왼쪽|名前の左側|名称左侧
 Right of the name|이름 오른쪽|名前の右側|名称右侧
 Unchecked buttons move to the More menu (…). Changes apply to every pane of this kind.|체크를 끈 버튼은 더 보기 메뉴(…)로 옮겨집니다. 같은 종류의 모든 창에 적용됩니다.|チェックを外したボタンはその他のメニュー（…）に移ります。同じ種類のすべてのパネルに適用されます。|取消勾选的按钮会移到“更多”菜单（…）中。更改会应用到所有同类窗格。
+Show workspace|워크스페이스 표시|ワークスペースを表示|显示工作区
+All Workspaces|모든 워크스페이스|すべてのワークスペース|所有工作区
+No Workspace|워크스페이스 없음|ワークスペースなし|无工作区
+Update Saved Workspace…|저장된 워크스페이스 업데이트…|保存済みワークスペースを更新…|更新已保存的工作区…
+Save Workspace…|워크스페이스 저장…|ワークスペースを保存…|保存工作区…
+Save Workspace|워크스페이스 저장|ワークスペースを保存|保存工作区
+Rename Workspace|워크스페이스 이름 변경|ワークスペース名を変更|重命名工作区
+Workspace Color…|워크스페이스 색상…|ワークスペースの色…|工作区颜色…
+Reset Workspace Color|워크스페이스 색상 초기화|ワークスペースの色をリセット|重置工作区颜色
+Remove Tabs from Workspace|워크스페이스에서 탭 빼기|ワークスペースからタブを外す|从工作区移除标签页
+Set Workspace…|워크스페이스 지정…|ワークスペースを設定…|设置工作区…
+Tab workspace (blank to remove from workspace)|탭의 워크스페이스(비우면 워크스페이스에서 뺌)|タブのワークスペース（空欄でワークスペースから外す）|标签页所属工作区（留空则从工作区移除）
+Entire workspace|워크스페이스 전체|ワークスペース全体|整个工作区
 `.trim().split('\n').map(line => {
   const [key, ko, ja, zh] = line.split('|');
   return [key, { ko, ja, 'zh-Hans': zh }];
