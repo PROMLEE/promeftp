@@ -1323,7 +1323,9 @@ function pickColor(current, onPick) {
 // Favorite colors: the neutral family first (the default look), then the tab colors. The neutral values differ by theme in style.css.
 const favoriteColorNames = ['charcoal', 'graphite', 'gray', 'silver', 'pearl'];
 const defaultFavoriteColor = 'gray';
+const isCustomFavoriteColor = key => /^#[\da-f]{6}$/i.test(key);
 function favoriteColorValue(key) {
+  if (isCustomFavoriteColor(key)) return key;
   if (Object.hasOwn(tabColors, key)) return tabColors[key];
   return `var(--favorite-${favoriteColorNames.includes(key) ? key : defaultFavoriteColor})`;
 }
@@ -1350,6 +1352,19 @@ function pickFavoriteColor(current) {
     swatch.addEventListener('click', () => { picked = key; dialog.close(); });
     grid.append(swatch);
   }
+  // Last swatch: any color. The native color input sits over the swatch; its change event picks the hex value.
+  const custom = document.createElement('label');
+  custom.className = 'favorite-swatch favorite-swatch-custom';
+  custom.title = t('Custom Color');
+  custom.setAttribute('aria-label', t('Custom Color'));
+  custom.setAttribute('aria-pressed', String(isCustomFavoriteColor(selected)));
+  if (isCustomFavoriteColor(selected)) custom.style.setProperty('--swatch', selected);
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.value = isCustomFavoriteColor(selected) ? selected : '#808080';
+  input.addEventListener('change', () => { picked = input.value.toLowerCase(); dialog.close(); });
+  custom.append(input);
+  grid.append(custom);
   const actions = document.createElement('div');
   actions.className = 'color-picker-actions';
   actions.append(button(t('Cancel'), () => dialog.close()));
@@ -3405,7 +3420,8 @@ function setupFiles(session) {
     }
     side.treeBranches = branches;
     list.append(branch({ path: '/', name: '/' }, new Set()));
-    side.tree.replaceChildren(list);
+    // The header holds the locate button and must survive each redraw of the rows.
+    side.tree.replaceChildren(...(side.treeHeader ? [side.treeHeader] : []), list);
     side.tree.scrollTop = scroll;
     // The folders above the current one may still be loading. Their rows move the current row, so reveal it
     // only once they have all arrived.
@@ -3873,12 +3889,18 @@ function setupFiles(session) {
       side.treeReveal = 'focus';
       syncTree(side);
     });
+    // The locate button lives inside the folder tree panel, above the rows, so it stays with the tree it works on.
+    const treeHeader = document.createElement('div');
+    treeHeader.className = 'file-tree-header';
+    treeHeader.append(locate);
+    side.treeHeader = treeHeader;
+    side.tree.prepend(treeHeader);
     const refresh = iconButton('refresh', 'Refresh', () => {
       side.folders.clear();
       navigate(side, currentDirectory(side));
     });
-    side.tools.append(tree, locate, refresh);
-    side.toolbarControls.set('tree', tree).set('locate', locate).set('refresh', refresh);
+    side.tools.append(tree, refresh);
+    side.toolbarControls.set('tree', tree).set('refresh', refresh);
     const canDrop = () => {
       const source = layout.drag;
       if (!source || source.side === side || layout.transferring) return false;
@@ -5757,9 +5779,10 @@ activate();
 function mouseHistoryButtonsOn() {
   try { return localStorage.getItem('file-mouse-history') !== 'off'; } catch { return true; }
 }
-// A tab moved from another window arrives here as a one-tab workspace.
+// A tab moved from another window arrives here as a one-tab workspace. It keeps its own name, group and color, like
+// Duplicate Tab does: the payload has no workspace name, so opening it as a saved workspace would fail.
 api.onRestoreTabs(saved => {
-  try { restoreWorkspace(saved); } catch (error) { showError(error); }
+  try { restoreWorkspace(saved, { keepGroups: true }); } catch (error) { showError(error); }
 });
 api.onCommand(command => {
   const session = sessions.get(active);

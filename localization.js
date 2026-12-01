@@ -564,6 +564,7 @@ Edit Path|경로 편집|パスを編集|编辑路径
 Rename Favorite|즐겨찾기 이름 변경|お気に入り名を変更|重命名收藏
 Change Color…|색상 변경…|色を変更…|更改颜色…
 Favorite Color|즐겨찾기 색상|お気に入りの色|收藏颜色
+Custom Color|사용자 지정 색상|カスタムカラー|自定义颜色
 Charcoal|차콜|チャコール|炭黑
 Graphite|흑연|グラファイト|石墨
 Gray|회색|グレー|灰色
