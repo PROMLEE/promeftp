@@ -2620,6 +2620,55 @@ function rememberFileTreeRatio(pane) {
   try { localStorage.setItem(fileTreeRatioKey, String(fileTreeRatio)); } catch {}
 }
 
+// The width of the size, modified and type columns. Dragging a column's left edge in the file list header sets it.
+// It is one setting for every file list, saved on this device, and set on the root element so each pane follows it.
+// The name column takes whatever width is left.
+const fileColumnWidthStorageKey = 'sftp-column-widths';
+const fileColumnVariables = { size: '--file-size-width', modifiedAt: '--file-modified-width', type: '--file-type-width' };
+let fileColumnWidths = (() => {
+  try { return normalizeColumnWidths(JSON.parse(localStorage.getItem(fileColumnWidthStorageKey))); } catch { return normalizeColumnWidths(null); }
+})();
+function setFileColumnWidth(key, value) {
+  fileColumnWidths[key] = clampColumnWidth(key, value);
+  document.documentElement.style.setProperty(fileColumnVariables[key], fileColumnWidths[key] + 'px');
+}
+function saveFileColumnWidths() {
+  try { localStorage.setItem(fileColumnWidthStorageKey, JSON.stringify(fileColumnWidths)); } catch {}
+}
+for (const key of Object.keys(fileColumnVariables)) setFileColumnWidth(key, fileColumnWidths[key]);
+// A grip on the left edge of a size, modified or type header. Dragging it left widens that column, and dragging it
+// right narrows it. Double-clicking restores the default. The click that ends a drag is stopped, so it does not sort.
+function columnResizeGrip(key) {
+  const grip = document.createElement('span');
+  grip.className = 'file-col-grip';
+  grip.setAttribute('aria-hidden', 'true');
+  let startX = 0;
+  let startWidth = 0;
+  grip.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    startX = event.clientX;
+    startWidth = fileColumnWidths[key];
+    grip.setPointerCapture(event.pointerId);
+    grip.classList.add('dragging');
+  });
+  grip.addEventListener('pointermove', event => {
+    if (!grip.hasPointerCapture(event.pointerId)) return;
+    setFileColumnWidth(key, startWidth + (startX - event.clientX));
+  });
+  const endDrag = event => {
+    if (!grip.hasPointerCapture(event.pointerId)) return;
+    grip.releasePointerCapture(event.pointerId);
+    grip.classList.remove('dragging');
+    saveFileColumnWidths();
+  };
+  grip.addEventListener('pointerup', endDrag);
+  grip.addEventListener('pointercancel', endDrag);
+  grip.addEventListener('dblclick', () => { setFileColumnWidth(key, fileColumnWidthDefaults[key]); saveFileColumnWidths(); });
+  grip.addEventListener('click', event => event.stopPropagation());
+  return grip;
+}
+
 // The file pane toolbars: which buttons show and in what order. One layout per pane kind (local, remote),
 // shared by every pane. It lives in localStorage, so other windows pick a change up from the storage event.
 const toolbarStorageKey = 'sftp-toolbar';
@@ -2857,6 +2906,10 @@ function setupFiles(session) {
     const sortType = button(t('Type'), () => setSort(entry, 'type'));
     sortType.dataset.column = 'type';
     sortBar.addEventListener('contextmenu', event => { event.preventDefault(); chooseFileColumns(entry); });
+    // The grips sit inside the header buttons, so each one is the left edge of its column.
+    sortSize.append(columnResizeGrip('size'));
+    sortModified.append(columnResizeGrip('modifiedAt'));
+    sortType.append(columnResizeGrip('type'));
     sortBar.append(sortName, sortSize, sortModified, sortType);
     const tools = document.createElement('div');
     tools.className = 'file-tools';

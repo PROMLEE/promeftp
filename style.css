@@ -406,9 +406,14 @@ body.terminal-transparent .auth-requests { background: var(--paper); }
 .file-address { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-5) var(--space-3); border-bottom: 1px solid var(--line); }
 .file-sort { display: flex; align-items: center; gap: 1px; padding: 1px var(--space-4); padding-inline-end: 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-2xs); overflow-y: hidden; scrollbar-gutter: stable; scrollbar-width: thin; }
 .file-sort button[data-column=name] { flex: 1; min-width: 0; text-align: left; }
-.file-sort button[data-column=size] { flex: none; width: 66px; text-align: right; padding-inline: 4px; }
-.file-sort button[data-column=modifiedAt] { flex: none; width: 118px; text-align: right; }
-.file-sort button[data-column=type] { flex: none; width: 52px; text-align: right; padding-inline: 4px; }
+.file-sort button[data-column=size] { flex: none; width: var(--file-size-width, 66px); text-align: right; padding-inline: 4px; }
+.file-sort button[data-column=modifiedAt] { flex: none; width: var(--file-modified-width, 118px); text-align: right; }
+.file-sort button[data-column=type] { flex: none; width: var(--file-type-width, 52px); text-align: right; padding-inline: 4px; }
+.file-sort button[data-column=size], .file-sort button[data-column=modifiedAt], .file-sort button[data-column=type] { position: relative; }
+/* The grip is 8px wide, centred on the column's left edge, and shows a line when hovered or dragged. */
+.file-col-grip { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; touch-action: none; z-index: 1; }
+.file-col-grip::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: 1px; background: transparent; }
+.file-col-grip:hover::before, .file-col-grip.dragging::before { background: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .file-sort button { padding: var(--space-2) var(--space-3); font-size: inherit; color: inherit; }
 .file-sort button[aria-sort="ascending"], .file-sort button[aria-sort="descending"] { color: var(--ink); }
 .file-sort button[aria-sort="ascending"]::after { content: ' ↑'; font-size: var(--fs-xs); font-weight: 700; }
@@ -425,9 +430,9 @@ body.terminal-transparent .auth-requests { background: var(--paper); }
 .file-row:hover, .file-row:focus-within { background: var(--field); }
 .file-row.selected { background: var(--selection); }
 .file-name { flex: 1; min-width: 0; padding: var(--space-2); text-align: start; }
-.file-modified { flex: none; width: 118px; overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 0 var(--space-3); color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
-.file-size { flex: none; width: 66px; overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 0 var(--space-2); color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
-.file-type { flex: none; width: 52px; overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 0 var(--space-2); color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
+.file-modified { flex: none; width: var(--file-modified-width, 118px); overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 0 var(--space-3); color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
+.file-size { flex: none; width: var(--file-size-width, 66px); overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 0 var(--space-2); color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
+.file-type { flex: none; width: var(--file-type-width, 52px); overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 0 var(--space-2); color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
 .file-panel[data-show-size=false] :is(.file-size, .file-sort [data-column=size]),
 .file-panel[data-show-modified-at=false] :is(.file-modified, .file-sort [data-column=modifiedAt]),
 .file-panel[data-show-type=false] :is(.file-type, .file-sort [data-column=type]) { display: none; }

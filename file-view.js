@@ -118,6 +118,26 @@ function clampTreeRatio(value) {
   return Math.round(clamped * 1000) / 1000;
 }
 
+// The width in pixels of the size, modified and type columns in the file list. The user drags a column's left
+// edge in the header. The name column takes the rest of the width. Each width stays inside its range.
+const fileColumnWidthDefaults = { size: 66, modifiedAt: 118, type: 52 };
+const fileColumnWidthRanges = { size: [44, 140], modifiedAt: [84, 220], type: [36, 110] };
+function clampColumnWidth(key, value) {
+  const range = fileColumnWidthRanges[key];
+  if (!range) return undefined;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fileColumnWidthDefaults[key];
+  return Math.round(Math.min(range[1], Math.max(range[0], number)));
+}
+// Reads a saved { size, modifiedAt, type } object. A missing or damaged entry falls back to its default.
+function normalizeColumnWidths(saved) {
+  const widths = {};
+  for (const key of Object.keys(fileColumnWidthDefaults)) {
+    widths[key] = saved && typeof saved === 'object' && saved[key] !== undefined ? clampColumnWidth(key, saved[key]) : fileColumnWidthDefaults[key];
+  }
+  return widths;
+}
+
 // The path bar's breadcrumbs. crumbs runs from the root: [['/', '/'], ['home', '/home'], ...].
 // The root and the first folder always stay. The folders between them and the last `trailing` folders go
 // behind an ellipsis, so the folders the user is working in stay in view. shown lists the crumbs in order,
@@ -133,5 +153,6 @@ if (typeof module !== 'undefined') {
   module.exports = {
     fileToolbarItems, defaultHiddenToolbarItems, normalizeToolbarLayout, moveToolbarItem, setToolbarItemHidden, fileFilterMatcher,
     clampTreeRatio, fileTreeRatioDefault, breadcrumbSplit,
+    fileColumnWidthDefaults, fileColumnWidthRanges, clampColumnWidth, normalizeColumnWidths,
   };
 }
