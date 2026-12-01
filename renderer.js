@@ -1377,9 +1377,11 @@ function pickFavoriteColor(current) {
   });
 }
 
+// An entry may name a catalog shortcut id as its fifth item. The main process shows that shortcut's current key
+// (including a key the user recorded in Settings) beside the label.
 async function chooseMenu(entries) {
   const key = await api['context-menu'](entries.map((entry, id) => entry && {
-    id, label: entry[0], enabled: entry[2], checked: entry[3],
+    id, label: entry[0], enabled: entry[2], checked: entry[3], ...(entry[4] && { shortcutId: entry[4] }),
   }));
   if (key !== null) await entries[key]?.[1]();
 }
@@ -2421,11 +2423,11 @@ function setupTerminal(session, label) {
         ['Select All', () => terminal.selectAll()],
         [selectedText.trim() ? t('Create Trigger from Selection…') : t('Terminal Triggers…'), () => showTriggers(session, selectedText)],
         null,
-        ['Find…', showSearch],
-        ['Clear Buffer', () => { search.clearDecorations(); terminal.clear(); terminal.focus(); }],
+        ['Find…', showSearch, true, undefined, 'find'],
+        ['Clear Buffer', () => { search.clearDecorations(); terminal.clear(); terminal.focus(); }, true, undefined, 'clear'],
         ['Clear Scrollback', () => { search.clearDecorations(); terminal.write('\x1b[3J'); terminal.focus(); }],
         null,
-        ...(session.agent ? [] : [['Split Right', () => splitSession(session, 'row')], ['Split Down', () => splitSession(session, 'column')]]),
+        ...(session.agent ? [] : [['Split Right', () => splitSession(session, 'row'), true, undefined, 'split'], ['Split Down', () => splitSession(session, 'column'), true, undefined, 'split-down']]),
         ['Close Pane', () => closePane(session)],
       ]).catch(error => status(session, error.message, true));
     });

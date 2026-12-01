@@ -1177,6 +1177,8 @@ handle('context-menu', entries => new Promise(resolve => {
     label: item.label,
     enabled: item.enabled !== false,
     ...(typeof item.checked === 'boolean' && { type: 'checkbox', checked: item.checked }),
+    // Only catalog ids are shown, so the renderer cannot put an arbitrary accelerator in the menu. An empty key shows nothing.
+    ...(shortcutById.has(item.shortcutId) && effectiveShortcut(item.shortcutId) && { accelerator: effectiveShortcut(item.shortcutId) }),
     click: () => resolve(item.id),
   });
   Menu.buildFromTemplate(items).popup({ window: dialogParent(), callback: () => setImmediate(() => resolve(null)) });
