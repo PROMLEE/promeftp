@@ -22,6 +22,8 @@ function stubBridge() {
     return (...args) => {
       if (name === 'local-list') return Promise.resolve({ directory: '/local', entries: [{ name: 'local.txt', size: 1, modifiedAt: 0 }] });
       if (name === 'sftp' && args[1] === 'list') return Promise.resolve({ directory: '/remote', entries: [{ name: 'remote.txt', size: 1, modifiedAt: 0 }] });
+      // A test sets window.__connectError to make every connection fail with that message.
+      if (name === 'connect' && window.__connectError !== undefined) return Promise.reject(new Error(window.__connectError));
       return Promise.resolve(name in defaults ? defaults[name] : null);
     };
   } });
@@ -110,4 +112,27 @@ test('reconnecting an SFTP pane beside a terminal rebuilds its own local panel',
   assert.deepEqual(result.afterClick, { active: true, tabHidden: false, focus: true });
   assert.equal(result.stillSplit, true);
   assert.equal(result.ownLocalPanels, 1);
+}));
+
+// A failed connection shows the error it returned, not the "Connecting…" line it started with.
+test('a failed connection shows its error instead of staying on Connecting', t => withPage(t, async page => {
+  const shown = await page.evaluate(async () => {
+    window.__connectError = 'Permission denied (publickey).';
+    const id = start({ label: 'bad', host: 'bad' }, 'ssh', {});
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const element = sessions.get(id).status;
+    return { text: element.textContent, failed: element.classList.contains('error') };
+  });
+  assert.deepEqual(shown, { text: 'Permission denied (publickey).', failed: true });
+}));
+
+test('a connection failure without a message shows the generic line', t => withPage(t, async page => {
+  const shown = await page.evaluate(async () => {
+    window.__connectError = '';
+    const id = start({ label: 'bad', host: 'bad' }, 'ssh', {});
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const element = sessions.get(id).status;
+    return { text: element.textContent, failed: element.classList.contains('error') };
+  });
+  assert.deepEqual(shown, { text: 'Connection failed', failed: true });
 }));

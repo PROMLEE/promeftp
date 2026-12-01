@@ -1953,8 +1953,8 @@ function start(input, mode, options = {}) {
     options.password || '', options.rememberPassword === true).then(() => {
     if (!sessions.has(id)) return api.disconnect(id);
   }).catch(error => {
-    showPasswordResult(id, 'Password was not saved. Connection did not complete.');
-    status(session, error.message, true);
+    // Show the connection error itself; fall back to a generic line when it carries no message.
+    status(session, error?.message || 'Connection failed', true);
   });
   return id;
 }
