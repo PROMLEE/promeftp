@@ -161,6 +161,7 @@ This bookmark can't be used by agents. Check its SSH settings.|이 북마크는 
 The bookmark changed after this page loaded. Choose it again and save.|이 페이지를 연 뒤 북마크가 바뀌었습니다. 북마크를 다시 고른 뒤 저장하세요.|このページを開いた後にブックマークが変わりました。もう一度選んで保存してください。|打开此页面后书签已更改。请重新选择后保存。
 Choose at least one permission: SFTP browsing, approved SSH commands, or a task.|권한을 하나 이상 고르세요: SFTP 탐색, 승인 후 SSH 명령, 또는 작업.|少なくとも 1 つの権限を選んでください：SFTP 参照、承認済み SSH コマンド、またはタスク。|请至少选择一项权限：SFTP 浏览、需审批的 SSH 命令或任务。
 Snippets (alternate key)|스니펫 (대체 키)|スニペット (代替キー)|代码片段（备用键）
+Clear Buffer (alternate key)|버퍼 지우기 (대체 키)|バッファを消去 (代替キー)|清除缓冲区（备用键）
 About PromeFTP|PromeFTP 정보|PromeFTP について|关于 PromeFTP
 Guide|가이드|ガイド|指南
 Quick Guide|빠른 가이드|クイックガイド|快速指南

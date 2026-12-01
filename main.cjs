@@ -1177,6 +1177,8 @@ handle('context-menu', entries => new Promise(resolve => {
     label: item.label,
     enabled: item.enabled !== false,
     ...(typeof item.checked === 'boolean' && { type: 'checkbox', checked: item.checked }),
+    // Only catalog ids are shown, so the renderer cannot put an arbitrary accelerator in the menu. An empty key shows nothing.
+    ...(shortcutById.has(item.shortcutId) && effectiveShortcut(item.shortcutId) && { accelerator: effectiveShortcut(item.shortcutId) }),
     click: () => resolve(item.id),
   });
   Menu.buildFromTemplate(items).popup({ window: dialogParent(), callback: () => setImmediate(() => resolve(null)) });
@@ -2046,6 +2048,8 @@ const shortcutCatalog = [
   { id: 'split', label: 'Split Right', accel: 'CmdOrCtrl+D', scope: 'terminal', menu: 'Terminal' },
   { id: 'split-down', label: 'Split Down', accel: 'CmdOrCtrl+Shift+D', scope: 'terminal', menu: 'Terminal' },
   { id: 'clear', label: 'Clear Buffer', accel: 'CmdOrCtrl+K', scope: 'terminal', menu: 'Terminal' },
+  // A second key for Clear Buffer. It has no default, so it does nothing until the user records one in Settings.
+  { id: 'clear-alt', label: 'Clear Buffer (alternate key)', accel: '', scope: 'terminal' },
   { id: 'zoom-in', label: 'Increase Font Size', accel: 'CmdOrCtrl+=', scope: 'terminal', menu: 'Terminal' },
   { id: 'zoom-out', label: 'Decrease Font Size', accel: 'CmdOrCtrl+-', scope: 'terminal', menu: 'Terminal' },
   { id: 'zoom-reset', label: 'Reset Font Size', accel: 'CmdOrCtrl+0', scope: 'terminal', menu: 'Terminal' },
