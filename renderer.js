@@ -3352,7 +3352,8 @@ function setupFiles(session) {
     }
     side.treeBranches = branches;
     list.append(branch({ path: '/', name: '/' }, new Set()));
-    side.tree.replaceChildren(list);
+    // The header holds the locate button and must survive each redraw of the rows.
+    side.tree.replaceChildren(...(side.treeHeader ? [side.treeHeader] : []), list);
     side.tree.scrollTop = scroll;
     // The folders above the current one may still be loading. Their rows move the current row, so reveal it
     // only once they have all arrived.
@@ -3820,12 +3821,18 @@ function setupFiles(session) {
       side.treeReveal = 'focus';
       syncTree(side);
     });
+    // The locate button lives inside the folder tree panel, above the rows, so it stays with the tree it works on.
+    const treeHeader = document.createElement('div');
+    treeHeader.className = 'file-tree-header';
+    treeHeader.append(locate);
+    side.treeHeader = treeHeader;
+    side.tree.prepend(treeHeader);
     const refresh = iconButton('refresh', 'Refresh', () => {
       side.folders.clear();
       navigate(side, currentDirectory(side));
     });
-    side.tools.append(tree, locate, refresh);
-    side.toolbarControls.set('tree', tree).set('locate', locate).set('refresh', refresh);
+    side.tools.append(tree, refresh);
+    side.toolbarControls.set('tree', tree).set('refresh', refresh);
     const canDrop = () => {
       const source = layout.drag;
       if (!source || source.side === side || layout.transferring) return false;
