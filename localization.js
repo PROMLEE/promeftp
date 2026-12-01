@@ -718,6 +718,7 @@ Forget saved|저장된 비밀번호 삭제|保存済みパスワードを削除|
 Leave blank to use saved password|비워 두면 저장된 비밀번호를 사용합니다|空欄の場合は保存済みパスワードを使用します|留空则使用已保存的密码
 Saved password removed|저장된 비밀번호를 삭제했습니다|保存済みパスワードを削除しました|已删除保存的密码
 Connecting…|연결 중…|接続中…|正在连接…
+Connection failed|연결에 실패했습니다|接続に失敗しました|连接失败
 Starting…|시작 중…|起動中…|正在启动…
 Replied automatically|자동으로 응답함|自動で応答しました|已自动回答
 Canceled|취소됨|キャンセル済み|已取消
