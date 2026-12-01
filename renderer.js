@@ -5798,7 +5798,7 @@ api.onCommand(command => {
   if (session?.mode === 'sftp' && command === 'find') { session.showFileFilter?.(); return; }
   if (!session || session.mode === 'sftp') return;
   if (command === 'find') session.showSearch();
-  if (command === 'clear') session.terminal.clear();
+  if (command === 'clear' || command === 'clear-alt') session.terminal.clear();
   if (command === 'split' || command === 'split-down') splitSession(session, command === 'split' ? 'row' : 'column');
   if (command.startsWith('zoom-')) {
     const size = session.terminal.options.fontSize;
