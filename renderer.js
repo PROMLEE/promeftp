@@ -4673,8 +4673,7 @@ function renderTransferQueue(jobs) {
   if (focusKey) [...list.querySelectorAll('[data-transfer-focus]')].find(node => node.dataset.transferFocus === focusKey)?.focus({ preventScroll: true });
   transferDrawer.scrollTop = scrollTop;
   transferDrawer.hidden = !transferOpen;
-  const height = transferDrawer.hidden ? 0 : Math.min(transferDrawer.scrollHeight || 220, Math.round(workspace.clientHeight * 0.38));
-  workspace.style.setProperty('--transfer-drawer-height', `${height}px`);
+  applyTransferDrawerHeight();
   if (Array.isArray(jobs)) finishTransferRun();
 }
 function setTransferView(view) {
@@ -4788,6 +4787,61 @@ byId('transfer-history-search').addEventListener('input', () => refreshTransferH
 // The queue must be rendered first: the banner counts from the rendered list.
 api['transfer-list']().then(jobs => { renderTransferQueue(jobs); showTransferBanner(jobs); }).catch(() => {});
 byId('transfer-toggle').addEventListener('click', hideTransferDrawer);
+// The transfer panel's height. By default it fits its rows, up to 38% of the workspace. Dragging its top edge, or
+// using the arrow keys, sets a height that is saved on this device. A chosen height stays between the minimum and
+// 80% of the workspace, and the panel scrolls inside it.
+const transferDrawerHeightKey = 'transfer-drawer-height';
+const transferDrawerMinHeight = 120;
+const transferDrawerResize = byId('transfer-drawer-resize');
+let transferDrawerCustomHeight = (() => {
+  try { return Number(localStorage.getItem(transferDrawerHeightKey)) || 0; } catch { return 0; }
+})();
+function transferDrawerMaxHeight() {
+  return Math.max(transferDrawerMinHeight, Math.round(workspace.clientHeight * 0.8));
+}
+function clampTransferDrawerHeight(value) {
+  return Math.max(transferDrawerMinHeight, Math.min(transferDrawerMaxHeight(), Math.round(value)));
+}
+// Applies the current height to the panel, its divider, and the workspace (which lifts the file panes above it).
+function applyTransferDrawerHeight() {
+  const shown = !transferDrawer.hidden;
+  let height = 0;
+  if (shown && transferDrawerCustomHeight) {
+    height = clampTransferDrawerHeight(transferDrawerCustomHeight);
+    transferDrawer.style.height = `${height}px`;
+    transferDrawer.style.maxHeight = `${transferDrawerMaxHeight()}px`;
+  } else {
+    transferDrawer.style.height = '';
+    transferDrawer.style.maxHeight = '';
+    if (shown) height = Math.min(transferDrawer.scrollHeight || 220, Math.round(workspace.clientHeight * 0.38));
+  }
+  workspace.style.setProperty('--transfer-drawer-height', `${height}px`);
+  transferDrawerResize.hidden = !shown;
+  transferDrawerResize.setAttribute('aria-valuemin', String(transferDrawerMinHeight));
+  transferDrawerResize.setAttribute('aria-valuemax', String(transferDrawerMaxHeight()));
+  transferDrawerResize.setAttribute('aria-valuenow', String(height));
+}
+function rememberTransferDrawerHeight() {
+  try { localStorage.setItem(transferDrawerHeightKey, String(transferDrawerCustomHeight)); } catch {}
+}
+transferDrawerResize.addEventListener('pointerdown', event => {
+  if (event.button === 0) transferDrawerResize.setPointerCapture(event.pointerId);
+});
+transferDrawerResize.addEventListener('pointermove', event => {
+  if (!transferDrawerResize.hasPointerCapture(event.pointerId)) return;
+  transferDrawerCustomHeight = clampTransferDrawerHeight(workspace.getBoundingClientRect().bottom - event.clientY);
+  applyTransferDrawerHeight();
+});
+transferDrawerResize.addEventListener('lostpointercapture', rememberTransferDrawerHeight);
+transferDrawerResize.addEventListener('keydown', event => {
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  transferDrawerCustomHeight = clampTransferDrawerHeight(transferDrawer.getBoundingClientRect().height + (event.key === 'ArrowUp' ? 24 : -24));
+  applyTransferDrawerHeight();
+  rememberTransferDrawerHeight();
+});
+// The limits depend on the window size, so the panel is fitted again when the window changes.
+window.addEventListener('resize', () => { if (!transferDrawer.hidden) applyTransferDrawerHeight(); });
 const workspaceDialog = byId('workspaces-dialog');
 const workspaceForm = byId('workspace-form');
 const workspaceMessage = byId('workspace-message');
