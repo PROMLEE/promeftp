@@ -34,19 +34,23 @@ test('a button the saved layout never listed takes its default place and default
   assert.ok(!layout.hidden.includes('split-right'), 'a listed button keeps the saved visibility');
 });
 
-test('the locate button sits after the tree toggle in both panes and is shown by default', () => {
+test('the locate button is not in the toolbar in either pane; it lives inside the folder tree panel', () => {
   for (const kind of ['remote', 'local']) {
     const ids = fileToolbarItems[kind].map(item => item.id);
-    assert.equal(ids[ids.indexOf('tree') + 1], 'locate');
-    assert.ok(!defaultHiddenToolbarItems[kind].includes('locate'));
+    assert.ok(!ids.includes('locate'), `${kind} toolbar has no locate button`);
+    assert.ok(ids.includes('tree'), `${kind} toolbar keeps the tree toggle`);
   }
+  // A layout saved before the move still loads: the stale locate id is dropped.
+  const saved = normalizeToolbarLayout('remote', { order: ['tree', 'locate', 'refresh'], hidden: ['locate'] });
+  assert.ok(!saved.order.includes('locate'));
+  assert.ok(!saved.hidden.includes('locate'));
 });
 
 test('moving a button swaps it with its neighbour in the same group only', () => {
   const order = normalizeToolbarLayout('remote').order;
   const up = moveToolbarItem('remote', order, 'refresh', -1);
-  assert.equal(up.indexOf('refresh'), order.indexOf('locate'));
-  assert.equal(up.indexOf('locate'), order.indexOf('refresh'));
+  assert.equal(up.indexOf('refresh'), order.indexOf('tree'));
+  assert.equal(up.indexOf('tree'), order.indexOf('refresh'));
   // compare is the last leading button; filter, the next button in the list, belongs to another group.
   assert.deepEqual(moveToolbarItem('remote', order, 'compare', 1), order);
   assert.deepEqual(moveToolbarItem('remote', order, 'back', -1), order);
