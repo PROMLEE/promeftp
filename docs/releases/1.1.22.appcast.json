@@ -1,0 +1,31 @@
+{
+  "heading": "Tab names kept on move, favorite colors, and clearer connection errors",
+  "summary": "Moved tabs keep their name and group, favorite folders can use any color, SFTP columns can be resized by dragging, and a failed connection shows its error instead of staying on Connecting.",
+  "changes": [
+    [
+      "Tabs",
+      "A tab moved to a new window keeps its name and tab group."
+    ],
+    [
+      "Folder tree",
+      "The locate button that shows the current folder moved into the folder tree panel."
+    ],
+    [
+      "Favorite colors",
+      "Favorite folders can use any custom color, and the color dialog's empty space is fixed."
+    ],
+    [
+      "SFTP columns",
+      "Drag the edge of a file list column header to resize it."
+    ],
+    [
+      "Local shortcuts",
+      "Local header shortcuts are centered, and similar icons are easier to tell apart."
+    ],
+    [
+      "Connecting",
+      "A connection error is shown instead of staying on Connecting."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
