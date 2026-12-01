@@ -2,6 +2,13 @@ const path = require('node:path').posix;
 const { createHash, randomUUID } = require('node:crypto');
 // Colors a favorite can take. The neutral family comes first and is the default look; '' means no color was chosen.
 const favoriteColors = ['charcoal', 'graphite', 'gray', 'silver', 'pearl', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'cyan', 'indigo', 'teal', 'lime', 'brown'];
+// Any other color is a custom #rrggbb hex value, stored in lowercase.
+const hexColor = /^#[\da-f]{6}$/i;
+function normalizeColor(value) {
+  if (typeof value !== 'string') return null;
+  if (value === '' || favoriteColors.includes(value)) return value;
+  return hexColor.test(value) ? value.toLowerCase() : null;
+}
 function scopeFor(input = {}) {
   return createHash('sha256').update(JSON.stringify([input.configPath || '', input.host || '', input.hostname || '', input.port ?? null, input.username || ''])).digest('hex');
 }
@@ -13,7 +20,7 @@ function makeFavorite(scope, input, order) {
   const target = normalizePath(input.path);
   const fallback = target.split('/').filter(Boolean).at(-1) || '/';
   const displayName = typeof input.displayName === 'string' ? input.displayName.trim().slice(0, 80) : '';
-  const color = favoriteColors.includes(input.color) ? input.color : '';
+  const color = normalizeColor(input.color) || '';
   return { id: typeof input.id === 'string' && input.id.length <= 80 ? input.id : randomUUID(), scope, path: target, displayName: displayName || fallback, color, order, createdAt: Number.isFinite(input.createdAt) ? input.createdAt : Date.now(), updatedAt: Date.now() };
 }
 function list(state, scope) {
@@ -43,8 +50,9 @@ function mutate(state, scope, change) {
       next[index] = { ...next[index], displayName: change.displayName.trim().slice(0, 80) || path.basename(next[index].path) || '/', updatedAt: Date.now() }; break;
     case 'color': {
       if (index < 0) throw Error('Favorite no longer exists.');
-      if (typeof change.color !== 'string' || (change.color && !favoriteColors.includes(change.color))) throw Error('Unsupported favorite color.');
-      next[index] = { ...next[index], color: change.color, updatedAt: Date.now() }; break;
+      const color = normalizeColor(change.color);
+      if (color === null) throw Error('Unsupported favorite color.');
+      next[index] = { ...next[index], color, updatedAt: Date.now() }; break;
     }
     case 'edit-path': {
       if (index < 0) throw Error('Favorite no longer exists.');
@@ -71,4 +79,4 @@ function migrate(state, scope, paths) {
   replace(state, scope, unique.map(path => ({ path })));
   return true;
 }
-module.exports = { scopeFor, normalizePath, list, replace, mutate, migrate, favoriteColors };
+module.exports = { scopeFor, normalizePath, list, replace, mutate, migrate, favoriteColors, normalizeColor };
