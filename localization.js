@@ -821,6 +821,7 @@ Remove snippet|스니펫 삭제|スニペットを削除|移除代码片段
 Resize local file pane|로컬 파일 패널 크기 조절|ローカルファイルパネルの幅を変更|调整本地文件面板大小
 Resize folder tree|폴더 트리 크기 조절|フォルダツリーの幅を変更|调整文件夹树大小
 Resize panes|패널 크기 조절|パネルのサイズを変更|调整面板大小
+Resize transfer panel|전송 패널 높이 조절|転送パネルの高さを変更|调整传输面板高度
 SSH config directive|SSH 설정 지시문|SSH 設定ディレクティブ|SSH 配置指令
 Save changes to the selected bookmark|선택한 북마크의 변경 사항 저장|選択したブックマークへの変更を保存|保存对所选书签的更改
 Save reusable answers on this Mac. Leave off for one-time codes.|이 Mac에 재사용할 응답을 저장합니다. 일회용 코드는 끄세요.|この Mac に再利用できる応答を保存します。一回限りのコードの場合はオフにしてください。|在此 Mac 上保存可重复使用的回答。一次性验证码请关闭。
