@@ -3974,13 +3974,15 @@ function setupFiles(session) {
     const row = document.createElement('div');
     row.className = 'local-shortcut-row';
     let places = [];
-    const menu = iconButton('folder', 'Folder shortcuts', () => {
+    const menu = iconButton('places', 'Folder shortcuts', () => {
       chooseMenu(places.map(place => [t(localPlaces[place.key][0]), () => navigate(side, place.directory)]))
         .catch(error => status(session, error.message, true));
     });
     menu.classList.add('local-shortcut-menu');
     group.append(row, menu);
-    side.element.querySelector('.file-heading').insertBefore(group, side.tools);
+    const heading = side.element.querySelector('.file-heading');
+    heading.classList.add('has-local-shortcuts');
+    heading.insertBefore(group, side.tools);
     localPlacesCache.then(found => {
       places = found;
       if (!found.length) { group.remove(); return; }
