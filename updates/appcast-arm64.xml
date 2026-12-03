@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.22</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.22</link>
-      <pubDate>Tue, 01 Dec 2026 04:06:34 +0000</pubDate>
-      <sparkle:version>1.1.22</sparkle:version>
-      <sparkle:shortVersionString>1.1.22</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.23</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.23</link>
+      <pubDate>Thu, 03 Dec 2026 10:54:34 +0000</pubDate>
+      <sparkle:version>1.1.23</sparkle:version>
+      <sparkle:shortVersionString>1.1.23</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Tab names kept on move, favorite colors, and clearer connection errors&lt;/h2&gt;
-&lt;p&gt;Moved tabs keep their name and group, favorite folders can use any color, SFTP columns can be resized by dragging, and a failed connection shows its error instead of staying on Connecting.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Tabs&lt;/strong&gt;&lt;br&gt;A tab moved to a new window keeps its name and tab group.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Folder tree&lt;/strong&gt;&lt;br&gt;The locate button that shows the current folder moved into the folder tree panel.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Favorite colors&lt;/strong&gt;&lt;br&gt;Favorite folders can use any custom color, and the color dialog&amp;#x27;s empty space is fixed.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;SFTP columns&lt;/strong&gt;&lt;br&gt;Drag the edge of a file list column header to resize it.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Local shortcuts&lt;/strong&gt;&lt;br&gt;Local header shortcuts are centered, and similar icons are easier to tell apart.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Connecting&lt;/strong&gt;&lt;br&gt;A connection error is shown instead of staying on Connecting.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Clear Buffer key, panel resizing, and workspace close options&lt;/h2&gt;
+&lt;p&gt;Clear Buffer can use a second key, the transfer panel height can be dragged, folder expand buttons appear only for folders with subfolders, the SFTP name filter survives folder changes, and closing a workspace tab asks first.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Shortcuts&lt;/strong&gt;&lt;br&gt;Clear Buffer can use a second recordable key.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Transfer panel&lt;/strong&gt;&lt;br&gt;Drag the edge of the transfer panel to change its height.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Folder tree&lt;/strong&gt;&lt;br&gt;The expand button appears only when a folder has subfolders.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;SFTP filter&lt;/strong&gt;&lt;br&gt;The name filter keeps its text when you open another folder.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Workspaces&lt;/strong&gt;&lt;br&gt;Closing a workspace tab asks first. The workspace menu can close or move the whole workspace.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.22"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.23"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.22/PromeFTP-1.1.22-macos-arm64.zip" length="141135599" type="application/octet-stream" sparkle:edSignature="yRZHdLmnc/uxSD1qcf4k8U0aIMi1Xeg11wsteK+fB1ZqP0uJO/ME0Dr82s9gRwZV3QqMmZ8qdN2fw+KcuYeFAg=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.23/PromeFTP-1.1.23-macos-arm64.zip" length="141138391" type="application/octet-stream" sparkle:edSignature="POA13ADMHR1GBSeCWpdWvwL/+ftoAbscJD52tDsExhw6PetOU1OU1oYSseZHNvbc7T5xC8ic3cbnPo/XLkN1Aw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 11H1SmY/Zxm7vufMP70h/dFAMpWIdABtDLEtvqDu5aFygg/CYmOuXkf/+PMqaGTuLTRoezTaFohebFskfBZzAg==
-length: 3120
+edSignature: R0aZgROqyla0gJ/Q7+o7Em+Dm1cRjwzPejS3xtl5OWiWmIIZwWs+GZPGctJrdyhgCCynjQQD4JRrt6EUaZ4bCw==
+length: 2960
 -->
