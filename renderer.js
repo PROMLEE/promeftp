@@ -3273,12 +3273,6 @@ function setupFiles(session) {
   }
   function showPath(side, directory) {
     if (!favoritesCache.has(side)) refreshFavorites(side).catch(() => {});
-    // A filter belongs to one folder: opening another folder empties it. The bar stays open for the next one.
-    if (side.filterDirectory !== directory) {
-      side.filterDirectory = directory;
-      side.filterField.value = '';
-      side.filterText = '';
-    }
     if (side.pendingPathIndex !== undefined && side.pathHistory[side.pendingPathIndex] === directory) {
       side.pathHistoryIndex = side.pendingPathIndex;
       side.pendingPathIndex = undefined;
