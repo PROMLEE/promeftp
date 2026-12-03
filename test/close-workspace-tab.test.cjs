@@ -1,0 +1,123 @@
+// Closing a tab of a workspace (tab group) asks first, and the workspace menu can close or move the whole workspace.
+// The renderer runs in a headless Chromium (Playwright) against a stubbed window.promeftp bridge.
+// When Playwright or its browser is not installed, these tests are skipped with that reason.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch {}
+
+// A bridge where every call resolves. Calls are recorded in window.__calls for the test.
+function stubBridge() {
+  const defaults = { profiles: [], 'bookmark-folders': [], 'connection-history': [], snippets: [], workspaces: [], 'workspace-folders': [],
+    'transfer-list': [], 'config-aliases': [], 'config-files': [], 'terminal-triggers': [], 'keyboard-shortcuts': {}, appearance: {},
+    'preferences-data': {}, 'application-info': {}, 'global-auth-rules': [], 'sftp-favorites': [], 'agent-info': {}, 'update-status': {} };
+  window.__calls = [];
+  window.promeftp = new Proxy({}, { get(_, name) {
+    if (name === 'onRestoreTabs') return () => {};
+    if (name.startsWith('on')) return () => {};
+    return (...args) => {
+      window.__calls.push({ name, args });
+      if (name === 'open-tabs-window') return Promise.resolve(true);
+      return Promise.resolve(name in defaults ? defaults[name] : null);
+    };
+  } });
+}
+
+// Page-side helpers. They run inside the page, so they are defined there from their source text.
+// Opens a two-tab workspace named "Work", the same way a saved workspace opens.
+function openWork() {
+  restoreWorkspace({ name: 'Work', tabs: [{ mode: 'local', input: { label: 'Local Shell' } }, { mode: 'local', input: { label: 'Local Shell' } }],
+    panes: [{ name: 'One', group: '', tree: 0, focus: 0 }, { name: 'Two', group: '', tree: 1, focus: 1 }], active: 0 });
+}
+// Closes tab 1 through requestCloseTab, clicks the dialog button with this label, and waits for the close to finish.
+// Resolves to whether the dialog is still on the page.
+async function closeSecondTabAndChoose(label) {
+  const pending = requestCloseTab(tabRecords[1]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const dialog = document.querySelector('.close-workspace-dialog');
+  const button = [...dialog.querySelectorAll('button')].find(item => item.textContent === label);
+  button.click();
+  await pending;
+  return Boolean(document.querySelector('.close-workspace-dialog'));
+}
+const helpers = `window.openWork = ${openWork.toString()}; window.closeSecondTabAndChoose = ${closeSecondTabAndChoose.toString()};`;
+
+async function withPage(t, run) {
+  if (!chromium) return t.skip('Playwright is not installed');
+  let browser;
+  try { browser = await chromium.launch(); } catch (error) { return t.skip('Chromium is not available: ' + error.message.split('\n')[0]); }
+  try {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(stubBridge);
+    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.waitForFunction(() => typeof restoreWorkspace === 'function' && typeof requestCloseTab === 'function');
+    await page.evaluate(helpers);
+    await run(page);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+}
+
+test('closing one tab of a workspace with other tabs asks, and "Close This Tab" closes only that tab', t => withPage(t, async page => {
+  const result = await page.evaluate(async label => {
+    openWork();
+    const dialogLeft = await closeSecondTabAndChoose(label);
+    return { after: tabRecords.length, remaining: tabRecords[0]?.name, dialogLeft };
+  }, 'Close This Tab');
+  assert.deepEqual(result, { after: 1, remaining: 'One', dialogLeft: false });
+}));
+
+test('"Close Entire Workspace" closes every tab in the workspace', t => withPage(t, async page => {
+  const count = await page.evaluate(async label => {
+    openWork();
+    await closeSecondTabAndChoose(label);
+    return tabRecords.length;
+  }, 'Close Entire Workspace');
+  assert.equal(count, 0);
+}));
+
+test('cancelling the workspace close keeps every tab', t => withPage(t, async page => {
+  const count = await page.evaluate(async label => {
+    openWork();
+    await closeSecondTabAndChoose(label);
+    return tabRecords.length;
+  }, 'Cancel');
+  assert.equal(count, 2);
+}));
+
+test('the last tab of a workspace closes without asking', t => withPage(t, async page => {
+  const result = await page.evaluate(() => {
+    restoreWorkspace({ name: 'Solo', tabs: [{ mode: 'local', input: { label: 'Local Shell' } }], panes: [{ name: 'Only', group: '', tree: 0, focus: 0 }], active: 0 });
+    requestCloseTab(tabRecords[0]);
+    return { count: tabRecords.length, dialog: Boolean(document.querySelector('.close-workspace-dialog')) };
+  });
+  assert.deepEqual(result, { count: 0, dialog: false });
+}));
+
+test('closing a workspace that auto-updates releases the binding before its tabs close', t => withPage(t, async page => {
+  const result = await page.evaluate(() => {
+    openWork();
+    // Stand in for a bound auto-update: this window owns workspace "ws-1" and the group is linked to it.
+    const name = tabRecords[0].group;
+    groupWorkspaceIds.set(name, 'ws-1');
+    autoUpdateTarget = { id: 'ws-1', excluded: new Set() };
+    closeWorkspace(name);
+    return { count: tabRecords.length, target: autoUpdateTarget };
+  });
+  assert.deepEqual(result, { count: 0, target: null });
+}));
+
+test('moving a workspace opens all its tabs in a new window and closes them here', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    openWork();
+    const name = tabRecords[0].group;
+    await moveWorkspaceToNewWindow(name);
+    const call = window.__calls.find(item => item.name === 'open-tabs-window');
+    return { count: tabRecords.length, tabs: call?.args[0].length, panes: call?.args[1].panes.length };
+  });
+  assert.deepEqual(result, { count: 0, tabs: 2, panes: 2 });
+}));
