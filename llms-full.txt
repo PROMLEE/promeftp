@@ -43,7 +43,7 @@ Upgrading from the beta? Use **PromeFTP → Check for Updates…** after closing
 | [Privacy and security](SECURITY.md) | See what is stored locally, when the app contacts a service, and how to report a problem. |
 | [Release notes](docs/releases/1.1.23.md) | Review the 1.1.23 changes and update instructions. |
 | [Release runbook](docs/RELEASE.md) | Build, sign, publish, and verify a macOS release. |
-| [Documentation index](llm.txt) | Find canonical plain-text and Markdown sources for assistants. |
+| [Documentation index](llms.txt) | Find canonical plain-text and Markdown sources for assistants. |
 
 ## Keyboard shortcuts
 
