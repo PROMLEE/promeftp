@@ -43,7 +43,7 @@ git -C "$PUBLIC" ls-remote --tags origin "refs/tags/$TAG"
 1. `SRC`에서 `npm version "$VERSION" --no-git-tag-version`으로 `package.json`과 `package-lock.json`을 함께 갱신한다. 이미 두 파일의 버전이 맞으면 생략한다.
 2. `docs/releases/$VERSION.md`에 영어 릴리스 노트를 작성한다. 사용자에게 보이는 변경, 사용 위치, 필요한 업데이트 조치를 적는다.
 3. 같은 폴더에 `$VERSION.appcast.json`을 작성한다. `heading`, `summary`, `changes`(제목과 설명의 쌍 배열), `notice`를 채운다. 서명 스크립트가 이 파일을 Sparkle 업데이트 창의 HTML로 변환한다. `1.0.4.appcast.json`을 형식 예시로 사용한다.
-4. 앱 소스와 문서를 공개 체크아웃에 함께 반영한다. `node_modules/`, `work/`, `outputs/`, `dist/`, Python 캐시, `.env`, 앱 서명·Sparkle 개인 키와 산출물은 제외한다. 루트 `.gitignore`와 비밀정보 검색 결과를 확인한 뒤 커밋한다. README, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `llm.txt`, `llms.txt`, `llms-full.txt`도 최신 상태로 유지하고 GitHub 릴리스 설명에 MIT 조건과 소스 링크를 넣는다.
+4. 앱 소스와 문서를 공개 체크아웃에 함께 반영한다. `node_modules/`, `work/`, `outputs/`, `dist/`, Python 캐시, `.env`, 앱 서명·Sparkle 개인 키와 산출물은 제외한다. 루트 `.gitignore`와 비밀정보 검색 결과를 확인한 뒤 커밋한다. README, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `llms.txt`, `llms-full.txt`도 최신 상태로 유지하고 GitHub 릴리스 설명에 MIT 조건과 소스 링크를 넣는다.
 
 ## 3. Sparkle 준비와 앱 빌드
 

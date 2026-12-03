@@ -130,7 +130,7 @@ npm test                  # node --test test/*.test.cjs
 | 새 로컬 모듈 추가 | `build-macos.sh`의 복사 목록. 빠지면 빌드된 앱이 실행 중 실패한다 |
 | 문자열 추가 | `localization.js`에 ko, ja, zh 값을 모두 넣는다 (`i18n-keys` 테스트) |
 | 공개 문서 링크 | 상대 경로 대상 파일이 있어야 한다 (`doc-links` 테스트) |
-| 사용자에게 보이는 변경 | `docs/releases/<버전>.md`, `README.md`와 `README.ko.md`, `docs/FEATURES.md`, `llm.txt`, `llms.txt`, `llms-full.txt`를 확인한다 |
+| 사용자에게 보이는 변경 | `docs/releases/<버전>.md`, `README.md`와 `README.ko.md`, `docs/FEATURES.md`, `llms.txt`, `llms-full.txt`를 확인한다 |
 
 ## 7. 릴리스
 
@@ -198,9 +198,9 @@ npm test                  # node --test test/*.test.cjs
 - 서버가 강제하는 에이전트 정책: managed 배포, 검증된 jump host, 승인된 파일 변경.
 - 스테이지드 SFTP 워크플로: 메인 프로세스가 소유한 경로 즐겨찾기, 전송 큐와 재시도, 폴더 비교, 검증된 재개와 SSH 통합. 전송 큐, 재시도, 폴더 비교, 경로 즐겨찾기는 이미 들어 있다. 나머지 범위는 이 문서 작성 때 확인하지 않았다.
 
-### 1.1.8 인계서 (`docs/design/HANDOFF-1.1.8.md`)의 항목 상태
+### 1.1.8 인계서 항목 상태
 
-이 문서를 쓰면서 코드로 확인한 결과다. 확인하지 않은 항목은 "미확인"이다.
+이 문서를 쓰면서 코드로 확인한 결과다. 확인하지 않은 항목은 "미확인"이다. 원본 인계서는 삭제했다. 내용은 git 기록에서 볼 수 있다.
 
 | ID | 항목 | 확인 결과 |
 | --- | --- | --- |
@@ -226,5 +226,5 @@ npm test                  # node --test test/*.test.cjs
 
 - [사용자 가이드](USAGE.md), [설치](INSTALL.md), [문제 해결](TROUBLESHOOTING.md), [업데이트](UPDATES.md)
 - [보안과 개인정보](../SECURITY.md), [기여 안내](../CONTRIBUTING.md), [로드맵](../TODO.md)
-- [에이전트 자율성 설계](design/AGENT-AUTONOMY.md), [1.1.7 인계서](design/HANDOFF-1.1.7.md), [1.1.8 인계서](design/HANDOFF-1.1.8.md)
+- [에이전트 자율성 설계](design/AGENT-AUTONOMY.md)
 - [GitHub 릴리스](https://github.com/PROMLEE/promeftp/releases), [이슈](https://github.com/PROMLEE/promeftp/issues)
