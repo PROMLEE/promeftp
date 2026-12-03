@@ -1,0 +1,27 @@
+{
+  "heading": "Clear Buffer key, panel resizing, and workspace close options",
+  "summary": "Clear Buffer can use a second key, the transfer panel height can be dragged, folder expand buttons appear only for folders with subfolders, the SFTP name filter survives folder changes, and closing a workspace tab asks first.",
+  "changes": [
+    [
+      "Shortcuts",
+      "Clear Buffer can use a second recordable key."
+    ],
+    [
+      "Transfer panel",
+      "Drag the edge of the transfer panel to change its height."
+    ],
+    [
+      "Folder tree",
+      "The expand button appears only when a folder has subfolders."
+    ],
+    [
+      "SFTP filter",
+      "The name filter keeps its text when you open another folder."
+    ],
+    [
+      "Workspaces",
+      "Closing a workspace tab asks first. The workspace menu can close or move the whole workspace."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
