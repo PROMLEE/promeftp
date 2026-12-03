@@ -3365,16 +3365,31 @@ function setupFiles(session) {
       row.className = 'file-tree-row';
       // The translated sentence holds {name}, so each language sets the word order.
       const label = (expanded ? t('Collapse {name}') : t('Expand {name}')).replace('{name}', () => name);
-      const toggle = iconButton('chevron', label, () => {
-        if (!side.expanded.delete(path)) side.expanded.add(path);
-        renderTree(side, branches);
-      });
-      toggle.setAttribute('aria-expanded', String(expanded));
+      const cached = side.folders.get(path);
+      const lineage = branches.get(path);
+      const folders = [...(cached?.children ?? [])];
+      if (lineage && !folders.some(folder => folder.path === lineage.path)) folders.push(lineage);
+      folders.sort((a, b) => fileNameOrder.compare(a.name, b.name));
+      // The expand button shows only when a subfolder is known to exist. Until the listing arrives, or when it has none,
+      // a spacer keeps the names aligned with the rows that do have a button.
+      const hasChildren = folders.some(child => !ancestors.has(child.path));
+      let control;
+      if (hasChildren) {
+        control = iconButton('chevron', label, () => {
+          if (!side.expanded.delete(path)) side.expanded.add(path);
+          renderTree(side, branches);
+        });
+        control.setAttribute('aria-expanded', String(expanded));
+      } else {
+        control = document.createElement('span');
+        control.className = 'file-tree-spacer';
+        control.setAttribute('aria-hidden', 'true');
+      }
       const open = button(name, () => navigate(side, path));
       setFileButtonIcon(open, 'folder');
       open.title = path;
       if (path === currentDirectory(side)) open.setAttribute('aria-current', 'location');
-      row.append(toggle, open);
+      row.append(control, open);
       row.dataset.path = path;
       markFavorite(side, row);
       row.addEventListener('contextmenu', event => {
@@ -3385,16 +3400,7 @@ function setupFiles(session) {
         ]).catch(error => status(session, error.message, true));
       });
       item.append(row);
-      if (!expanded) return item;
-      const children = document.createElement('ul');
-      const cached = side.folders.get(path);
-      const lineage = branches.get(path);
-      const folders = [...(cached?.children ?? [])];
-      if (lineage && !folders.some(folder => folder.path === lineage.path)) folders.push(lineage);
-      folders.sort((a, b) => fileNameOrder.compare(a.name, b.name));
-      for (const child of folders) {
-        if (!ancestors.has(child.path)) children.append(branch(child, new Set([...ancestors, path])));
-      }
+      // Every folder is listed once, expanded or not, so its expand button can appear as soon as a subfolder is found.
       if (!cached) {
         const request = {};
         side.folders.set(path, request);
@@ -3411,6 +3417,11 @@ function setupFiles(session) {
           request.failed = true;
           renderTree(side, side.treeBranches);
         });
+      }
+      if (!expanded) return item;
+      const children = document.createElement('ul');
+      for (const child of folders) {
+        if (!ancestors.has(child.path)) children.append(branch(child, new Set([...ancestors, path])));
       }
       if (cached?.failed) {
         const error = document.createElement('li');
