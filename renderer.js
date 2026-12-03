@@ -535,6 +535,9 @@ function renderTabs() {
           })],
           [t('Reset Workspace Color'), () => { for (const tab of entries) tab.groupColor = ''; renderTabs(); }],
           [t('Remove Tabs from Workspace'), () => { for (const tab of entries) tab.group = ''; groupWorkspaceIds.delete(name); if (selectedTabGroup === name) selectedTabGroup = '_'; renderTabs(); activate(active, false); }],
+          null,
+          [t('Move Workspace to New Window'), () => moveWorkspaceToNewWindow(name).catch(showError), entries.some(tab => !tab.agent)],
+          [t('Close Workspace'), () => closeWorkspace(name)],
         ]);
       });
       group.append(title);
@@ -1628,11 +1631,11 @@ function makeTab(input, mode, options) {
       () => { record.color = color; updateCaption(); }, true, record.color === color,
     ]),
     null,
-    ['Close Tab', () => closeTab(record)],
+    ['Close Tab', () => requestCloseTab(record).catch(showError)],
     ...tabStripMenu(record),
   ]).catch(showError);
   element.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
-  const closeButton = iconButton('close', 'Close tab', () => closeTab(record));
+  const closeButton = iconButton('close', 'Close tab', () => requestCloseTab(record).catch(showError));
   closeButton.classList.add('tab-close');
   element.append(select, closeButton);
   element.addEventListener('dragstart', event => dragStart(event, { tab: record }));
@@ -1701,6 +1704,67 @@ function closeTab(record) {
 function closeTabs(records) {
   for (const record of records) closeTab(record);
 }
+// The open tabs of a workspace (a tab group), in tab order.
+function workspaceTabs(name) {
+  return tabRecords.filter(tab => tab.group === name);
+}
+// A window that auto-updates a workspace lets go of it before that workspace's tabs leave the window. Otherwise the
+// next auto-save would drop them from the saved workspace.
+function releaseAutoUpdateFor(name) {
+  if (autoUpdateTarget && groupWorkspaceIds.get(name) === autoUpdateTarget.id) unbindAutoUpdate();
+}
+// Closes every tab of a workspace.
+function closeWorkspace(name) {
+  releaseAutoUpdateFor(name);
+  closeTabs(workspaceTabs(name));
+}
+// Closing a tab from its close control or menu. A tab in a workspace with other open tabs asks first: this tab only,
+// the whole workspace, or cancel. A tab that is alone in its workspace closes without asking.
+async function requestCloseTab(record) {
+  const name = record.group;
+  if (!name || workspaceTabs(name).length < 2) { closeTab(record); return; }
+  const choice = await askCloseWorkspaceTab(name);
+  if (choice === 'tab') closeTab(record);
+  else if (choice === 'workspace') closeWorkspace(name);
+}
+// Resolves to 'tab', 'workspace', or null when cancelled.
+function askCloseWorkspaceTab(name) {
+  return new Promise(resolve => {
+    let choice = null;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'close-workspace-dialog';
+    dialog.dataset.blocking = '';
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const title = document.createElement('h3');
+    title.textContent = t('Close Tab in Workspace?');
+    const body = document.createElement('p');
+    body.className = 'close-workspace-body';
+    body.textContent = name + ' · ' + t('Closing the entire workspace closes all of its tabs.');
+    const nodes = [title, body];
+    // Auto-update follows the open tabs, so closing only this tab also removes it from the saved workspace.
+    const linkedId = groupWorkspaceIds.get(name);
+    if (linkedId && autoUpdateTarget?.id === linkedId) {
+      const note = document.createElement('p');
+      note.className = 'close-workspace-body';
+      note.textContent = t('Auto-update is on, so the saved workspace also loses this tab.');
+      nodes.push(note);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'close-workspace-actions';
+    const choose = value => () => { choice = value; dialog.close(); };
+    const cancel = button(t('Cancel'), choose(null));
+    const thisTab = button(t('Close This Tab'), choose('tab'));
+    const entire = button(t('Close Entire Workspace'), choose('workspace'));
+    entire.classList.add('danger');
+    actions.append(cancel, thisTab, entire);
+    form.append(...nodes, actions);
+    dialog.append(form);
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(choice); }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
 // The tabs shown in the strip, in the order they appear there (a group filter hides the rest).
 function visibleTabStrip() {
   return [...tabGroups.querySelectorAll('.tab')].map(element => tabRecords.find(tab => tab.element === element)).filter(Boolean);
@@ -1747,6 +1811,16 @@ async function moveTabToNewWindow(record) {
   if (!saved) return;
   await api['open-tabs-window'](saved.tabs, saved);
   if (tabRecords.includes(record)) closeTab(record);
+}
+// Moves a workspace's non-agent tabs to a new window together, keeping their panes and workspace name. Agent tabs stay here.
+// The auto-update is released first, so the tabs leaving this window do not get saved away from the workspace.
+async function moveWorkspaceToNewWindow(name) {
+  const members = workspaceTabs(name).filter(tab => !tab.agent);
+  if (!members.length) return;
+  const { entries, layout } = captureWorkspace(new Set(members.map(tab => tab.element)));
+  releaseAutoUpdateFor(name);
+  await api['open-tabs-window'](entries, layout);
+  closeTabs(members.filter(tab => tabRecords.includes(tab)));
 }
 
 // Keep in sync with MAX_LOCAL_PANES in state-rules.cjs
@@ -5850,7 +5924,7 @@ api.onCommand(command => {
   if (command === 'triggers') { showTriggers(session); return; }
   if (command === 'open-config') { byId('rail-config').click(); return; }
   if (command === 'preferences') { openPreferences(); return; }
-  if (command === 'close-tab') { if (session) closeTab(session.tabRecord); return; }
+  if (command === 'close-tab') { if (session) requestCloseTab(session.tabRecord).catch(showError); return; }
   if (session?.mode === 'sftp' && command === 'find') { session.showFileFilter?.(); return; }
   if (!session || session.mode === 'sftp') return;
   if (command === 'find') session.showSearch();

@@ -400,6 +400,13 @@ Close Tabs to the Left|왼쪽 탭 닫기|左側のタブを閉じる|关闭左�
 Close Other Tabs|다른 탭 모두 닫기|他のタブをすべて閉じる|关闭其他标签页
 Close All Tabs|모든 탭 닫기|すべてのタブを閉じる|关闭所有标签页
 Move to New Window|새 창으로 이동|新規ウインドウへ移動|移到新窗口
+Close Tab in Workspace?|워크스페이스의 탭을 닫을까요?|ワークスペースのタブを閉じますか？|关闭工作区中的标签页？
+Closing the entire workspace closes all of its tabs.|워크스페이스 전체를 닫으면 그 안의 모든 탭이 닫힙니다.|ワークスペース全体を閉じると、その中のすべてのタブが閉じられます。|关闭整个工作区会关闭其中的所有标签页。
+Auto-update is on, so the saved workspace also loses this tab.|자동 업데이트가 켜져 있어 저장된 워크스페이스에서도 이 탭이 빠집니다.|自動更新がオンのため、保存済みのワークスペースからもこのタブが削除されます。|已开启自动更新，因此已保存的工作区也会失去此标签页。
+Close This Tab|이 탭만 닫기|このタブだけを閉じる|仅关闭此标签页
+Close Entire Workspace|워크스페이스 전체 닫기|ワークスペース全体を閉じる|关闭整个工作区
+Close Workspace|워크스페이스 닫기|ワークスペースを閉じる|关闭工作区
+Move Workspace to New Window|워크스페이스 새 창으로 이동|ワークスペースを新規ウインドウへ移動|将工作区移到新窗口
 Snippets|스니펫|スニペット|代码片段
 Find|찾기|検索|查找
 Split Right|오른쪽으로 분할|右に分割|向右拆分
