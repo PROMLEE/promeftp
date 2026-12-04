@@ -176,7 +176,7 @@ npm test                  # node --test test/*.test.cjs
 - **원격 백업** (`remote-backup.cjs`): 먼저 원격 `cp -p`를 실행한다. 서버가 쉘을 막거나 `cp`가 없거나 두 번째 세션을 거부하면(`NO_SESSION`, MaxSessions 도달이 흔한 원인) 그 연결에서는 SFTP 스트림 복사로 바꾼다 (PR #39).
 - **에이전트 명령 승인** (`main.cjs` 2216행 부근): 대화상자 버튼은 Deny, Run Command, Always Allow This Session이다. "이 세션 동안 허용"은 앱을 다시 열면 사라진다 (PR #29).
 - **에이전트 탭 포커스**: 에이전트 세션이 시작하면 탭이 열리면서 선택되고 포커스를 받는다. 예전의 숨은 탭 점(dot)은 없다 (PR #28).
-- **호스트 키 신뢰** (`host-key-trust.cjs`): 신뢰 순서는 앱에서 신뢰한 키 → 에이전트 grant의 자동 신뢰 → `~/.ssh/known_hosts`와 `/etc/ssh/ssh_known_hosts`(읽기 전용)다. 자동 신뢰는 Off, New keys only, New and changed keys 중 하나이고 기본값은 Off다. 자세한 내용은 [AGENTS](AGENTS.md)에 있다 (PR #22 병합).
+- **호스트 키 신뢰** (`host-key-trust.cjs`): 신뢰 순서는 앱에서 신뢰한 키 → 에이전트 grant의 자동 신뢰 → `~/.ssh/known_hosts`와 `/etc/ssh/ssh_known_hosts`(읽기 전용)다. 자동 신뢰는 Off, New keys only, New and changed keys 중 하나이고 기본값은 Off다. 에이전트 연결은 자체 빈 known_hosts를 맨 앞에 두고 사용자의 ssh가 읽는 파일들(ssh -G의 UserKnownHostsFile, 읽기 전용)을 뒤에 붙여 OpenSSH가 직접 판정하게 하며, `@revoked` 키는 항상 거부하고 `@cert-authority` 줄은 무시하며 "다시 묻지 않음" 설정은 에이전트에도 적용한다. 자세한 내용은 [AGENTS](AGENTS.md)에 있다 (PR #22 병합).
 - **SFTP 정렬 저장**: `localStorage`의 `sftp-sort` (PR #31).
 - **북마크 순서**: 창마다 따로 두던 순서를 앱 상태로 옮기는 일회성 이관 로직이 있다 (`renderer.js` 436행 부근).
 - **Clear Buffer 두 번째 키** (PR #48), **전송 패널 높이 드래그** (PR #49), **SFTP 트리 펼침 버튼** (PR #51), **⌘F 필터 유지** (PR #52): 모두 1.1.23에 포함됐다.

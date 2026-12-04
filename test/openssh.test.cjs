@@ -1,7 +1,14 @@
 // Characterization tests for the pure parsers in openssh.cjs. Functions that start ssh, ssh-keygen or a PTY are not called here.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseHostKeyPrompt, authEndpoint, parseKeygenFingerprints, parseKeygenEntries, knownHostFingerprints, agentRestrictedOptions } = require('../openssh.cjs');
+const { parseHostKeyPrompt, authEndpoint, parseKeygenFingerprints, parseKeygenEntries, knownHostFingerprints, agentRestrictedOptions,
+  knownHostFilesFrom, knownHostKeyEntries } = require('../openssh.cjs');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const pathModule = require('node:path');
+const execFileAsync = promisify(execFile);
 
 const question = "Are you sure you want to continue connecting (yes/no/[fingerprint])?";
 
@@ -97,6 +104,67 @@ test('agentRestrictedOptions adds the config file first and escapes quotes in th
 
 test('agentRestrictedOptions refuses to run without the agent known_hosts file', () => {
   assert.throws(() => agentRestrictedOptions({ configPath: '' }), /own known_hosts file/);
+});
+
+test('agentRestrictedOptions puts the connection file first, then the user files, each quoted, and sets FingerprintHash sha256', () => {
+  const args = agentRestrictedOptions({ configPath: '', knownHosts: '/tmp/agent/known_hosts',
+    userKnownHostsFiles: ['/Users/a/.ssh/known_hosts', '/Users/a/My Keys/kh', '/tmp/agent/known_hosts'],
+    globalKnownHostsFiles: ['/etc/ssh/ssh_known_hosts'] });
+  assert.ok(args.includes('UserKnownHostsFile="/tmp/agent/known_hosts" "/Users/a/.ssh/known_hosts" "/Users/a/My Keys/kh"'));
+  assert.equal(args.filter(arg => arg.startsWith('UserKnownHostsFile=')).length, 1);
+  assert.ok(args.includes('GlobalKnownHostsFile="/etc/ssh/ssh_known_hosts"'));
+  assert.ok(args.includes('FingerprintHash=sha256'));
+});
+
+test('knownHostFilesFrom reads the user and system files from ssh -G and keeps a path with a space whole', () => {
+  const files = knownHostFilesFrom('hostname example.invalid\nuserknownhostsfile /Users/a/.ssh/known_hosts /Users/a/My Keys/kh /Users/a/.ssh/kh2\n' +
+    'globalknownhostsfile /etc/ssh/ssh_known_hosts /etc/ssh/ssh_known_hosts2\n');
+  assert.deepEqual(files, { userKnownHostsFiles: ['/Users/a/.ssh/known_hosts', '/Users/a/My Keys/kh', '/Users/a/.ssh/kh2'],
+    globalKnownHostsFiles: ['/etc/ssh/ssh_known_hosts', '/etc/ssh/ssh_known_hosts2'] });
+});
+
+test('knownHostFilesFrom expands ~ and falls back to ~/.ssh/known_hosts and known_hosts2 when ssh -G gives no line', () => {
+  const home = os.homedir();
+  assert.deepEqual(knownHostFilesFrom('userknownhostsfile ~/.ssh/kh\n').userKnownHostsFiles, [pathModule.join(home, '.ssh/kh')]);
+  assert.deepEqual(knownHostFilesFrom('').userKnownHostsFiles,
+    [pathModule.join(home, '.ssh/known_hosts'), pathModule.join(home, '.ssh/known_hosts2')]);
+  assert.deepEqual(knownHostFilesFrom('').globalKnownHostsFiles, ['/etc/ssh/ssh_known_hosts', '/etc/ssh/ssh_known_hosts2']);
+});
+
+test('parseKeygenEntries drops a CA line, flags a REVOKED line, and keeps a key that is both revoked and listed once', () => {
+  const output = '# Host a.invalid found: line 1 \na.invalid ED25519 SHA256:good\n' +
+    '# Host a.invalid found: line 2 REVOKED\na.invalid ECDSA SHA256:bad\n' +
+    '# Host a.invalid found: line 3 CA\na.invalid RSA SHA256:authority\n' +
+    '# Host a.invalid found: line 4 \na.invalid ECDSA SHA256:bad\n';
+  assert.deepEqual(parseKeygenEntries(output), [
+    { fingerprint: 'SHA256:good', type: 'ED25519' },
+    { fingerprint: 'SHA256:bad', type: 'ECDSA', revoked: true },
+  ]);
+  assert.deepEqual(parseKeygenEntries('# Host a.invalid found: line 3 CA\na.invalid RSA SHA256:authority\n'), []);
+});
+
+test('a real known_hosts file: a revoked key is flagged, a CA key is dropped, and only trusted keys are fingerprints', async () => {
+  const dir = await fsp.mkdtemp(pathModule.join(os.tmpdir(), 'promeftp-kh-markers-'));
+  try {
+    const publicKey = async name => {
+      await execFileAsync('/usr/bin/ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', pathModule.join(dir, name)]);
+      return (await fsp.readFile(pathModule.join(dir, name + '.pub'), 'utf8')).trim().split(' ').slice(0, 2).join(' ');
+    };
+    const good = await publicKey('good');
+    const revoked = await publicKey('revoked');
+    const authority = await publicKey('authority');
+    const file = pathModule.join(dir, 'known_hosts');
+    await fsp.writeFile(file, `example.invalid ${good}\n@revoked example.invalid ${revoked}\n@cert-authority *.invalid ${authority}\n`);
+    const entries = await knownHostKeyEntries(file, 'example.invalid');
+    assert.equal(entries.length, 2);
+    assert.equal(entries.filter(entry => entry.revoked).length, 1);
+    const trusted = entries.find(entry => !entry.revoked);
+    assert.equal(trusted.type, 'ED25519');
+    assert.deepEqual(await knownHostFingerprints(file, 'example.invalid'), [trusted.fingerprint]);
+    assert.deepEqual(await knownHostKeyEntries(file, 'www.invalid'), []);
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('parseHostKeyPrompt gives the key type in upper case, or an empty string when the question names none', () => {

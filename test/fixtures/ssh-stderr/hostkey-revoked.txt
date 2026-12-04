@@ -1,0 +1,7 @@
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@       WARNING: REVOKED HOST KEY DETECTED!               @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+The ED25519 host key for [127.0.0.1]:2222 is marked as revoked.
+This could mean that a stolen key is being used to impersonate this host.
+Offending ED25519 key in /Users/example/.ssh/known_hosts:1
+Host key verification failed.

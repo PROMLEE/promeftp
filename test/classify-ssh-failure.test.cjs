@@ -20,6 +20,8 @@ const scenarios = [
   { name: '인증 실패 (OpenSSH sshd)', file: 'auth-failed-openssh', code: 'AUTH_FAILED', stage: 'auth' },
   { name: '인증 실패 · 시도 횟수 초과 (OpenSSH sshd)', file: 'too-many-auth', code: 'AUTH_FAILED', stage: 'auth' },
   { name: '호스트 키 불일치', file: 'hostkey-changed', code: 'HOST_KEY_CHANGED', stage: 'hostkey' },
+  // OpenSSH refuses a key that a known_hosts file marks @revoked itself. It is reported as a changed key.
+  { name: '호스트 키 폐기 (@revoked)', file: 'hostkey-revoked', code: 'HOST_KEY_CHANGED', stage: 'hostkey' },
   { name: '미신뢰 호스트 키', file: 'hostkey-unknown', code: 'HOST_KEY_UNKNOWN', stage: 'hostkey' },
   { name: '연결 거부', file: 'refused', code: 'CONNECTION_REFUSED', stage: 'connect' },
   { name: 'DNS 실패', file: 'dns', code: 'DNS_FAILED', stage: 'connect' },

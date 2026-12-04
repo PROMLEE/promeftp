@@ -14,7 +14,7 @@ const { authScope, savedAuthDecision } = require('./saved-auth.cjs');
 // Maps OpenSSH's own failure lines to a stable code. A server banner is printed by the same OpenSSH process, so only
 // lines in OpenSSH's own message forms count.
 const failureRules = [
-  ['HOST_KEY_CHANGED', /REMOTE HOST IDENTIFICATION HAS CHANGED/, 'hostkey', 'The server host key changed. Confirm the change before you trust it again.'],
+  ['HOST_KEY_CHANGED', /REMOTE HOST IDENTIFICATION HAS CHANGED|REVOKED HOST KEY/, 'hostkey', 'The server host key changed. Confirm the change before you trust it again.'],
   ['HOST_KEY_UNKNOWN', /Host key verification failed|No .* host key is known/, 'hostkey', 'Connect once in PromeFTP and trust the host key.'],
   ['DNS_FAILED', /Could not resolve hostname/, 'connect', 'Check the host name.'],
   ['HOST_UNREACHABLE', /No route to host|Network is unreachable/, 'connect', 'Check the network or VPN.'],
@@ -79,7 +79,10 @@ const sameTarget = (a, b) => targetLines(a) === targetLines(b);
 // A key of another type than the question's is not treated as the same key, so it is classed as changed, never as new.
 // A user or system file that could not be read is not "no entry": the key is judged as changed, with no previous key,
 // so it is never trusted automatically in 'new' mode.
+// A key that a known_hosts file marks @revoked is kind 'revoked' before any other source is checked: it is never trusted,
+// never auto-trusted, and never offered for confirmation. A revoked entry still counts as an entry for the host.
 function classifyHostKey({ fingerprint, keyType = '', app = [], agent = [], user = [], unreadable = false }) {
+  if (user.some(entry => entry.revoked && entry.fingerprint === fingerprint)) return { kind: 'revoked', source: 'user_known_hosts' };
   const sameType = keyType ? user.filter(entry => entry.type === keyType) : user;
   if (app.includes(fingerprint)) return { kind: 'trusted', source: 'app' };
   if (agent.includes(fingerprint)) return { kind: 'trusted', source: 'agent' };
@@ -87,12 +90,14 @@ function classifyHostKey({ fingerprint, keyType = '', app = [], agent = [], user
   if (app.length) return { kind: 'changed', previous: app[0], source: 'app' };
   if (agent.length) return { kind: 'changed', previous: agent[0], source: 'agent' };
   if (!user.length && !unreadable) return { kind: 'new' };
-  const previous = (sameType[0] ?? user[0])?.fingerprint;
+  const usable = entry => !entry.revoked;
+  const previous = (sameType.find(usable) ?? user.find(usable))?.fingerprint;
   return { kind: 'changed', ...(previous && { previous }), source: 'user_known_hosts' };
 }
 // The automatic trust each grant mode allows. 'off' never trusts without asking. 'new' accepts only a key never seen.
-// 'changed' also accepts a key that differs from the trusted one or is of a new type.
+// 'changed' also accepts a key that differs from the trusted one or is of a new type. A revoked key is never allowed.
 function autoTrustAllowed(mode, kind) {
+  if (kind === 'revoked') return false;
   return mode === 'changed' ? kind !== 'trusted' : mode === 'new' ? kind === 'new' : false;
 }
 
@@ -128,9 +133,10 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
         .map(({ id, name }) => ({ id, name })),
     };
   }
-  // The trust sources for a host, in the order classifyHostKey uses them. Each source is read only. A file that cannot be
-  // read is recorded in unreadable, so a failed read is never mistaken for a file with no entry.
-  async function trustedFor(host, scope) {
+  // The trust sources for a host, in the order classifyHostKey uses them. Each source is read only. The user files are the
+  // ones OpenSSH reads for this connection (ssh -G), with the app's own list first. A file that cannot be read is recorded
+  // in unreadable, so a failed read is never mistaken for a file with no entry.
+  async function trustedFor(host, scope, config = {}) {
     const app = [`host:${host}`, scope].filter(Boolean).map(key => state().trustedHostKeys?.[key]).filter(Boolean);
     const agent = [state().agent?.trustedHostKeys?.[`host:${host}`]].filter(Boolean);
     const unreadable = [];
@@ -138,23 +144,28 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
       try { return await ssh.knownHostKeyEntries(file, host); }
       catch { unreadable.push(file); return []; }
     };
-    const user = [...await readEntries(userKnownHosts), ...await readEntries(systemKnownHosts)];
+    const userFiles = [...new Set([userKnownHosts, ...(config.userKnownHostsFiles ?? [])])];
+    const systemFiles = [...new Set([systemKnownHosts, ...(config.globalKnownHostsFiles ?? [])])];
+    const user = [];
+    for (const file of [...userFiles, ...systemFiles]) user.push(...await readEntries(file));
     return { app, agent, user, unreadable: unreadable.length > 0 };
   }
   // A key that is trusted is accepted. A key the grant's mode allows is trusted automatically and recorded. Any other key
-  // goes to the user's confirmation in the app.
-  async function hostKeyDecision(prompt, { scope, profile: bookmark, endpoint, signal, mode = 'off' }) {
+  // goes to the user's confirmation in the app. A revoked key is refused without asking, as OpenSSH refuses it for the user.
+  async function hostKeyDecision(prompt, { scope, profile: bookmark, endpoint, signal, mode = 'off', config }) {
     const info = ssh.parseHostKeyPrompt(prompt);
     if (!info?.fingerprint) return { code: 'HOST_KEY_UNKNOWN' };
-    const verdict = classifyHostKey({ fingerprint: info.fingerprint, keyType: info.keyType, ...(await trustedFor(info.host, scope)) });
+    const verdict = classifyHostKey({ fingerprint: info.fingerprint, keyType: info.keyType, ...(await trustedFor(info.host, scope, config)) });
     if (verdict.kind === 'trusted') return { answer: info.accept, host: info.host, fingerprint: info.fingerprint };
     const { previous, source, kind } = verdict;
     const detail = { host: info.host, fingerprint: info.fingerprint,
-      ...(kind === 'changed' && { ...(previous && { trusted: previous }), source }) };
-    // "Don't ask again for this server" in the app's host key dialog also applies to agent connections, but only when
-    // the grant allows automatic trust at all. A grant with hostKeyTrust 'off' never trusts a changed key without asking,
-    // so the flag does not override it. It is recorded and reported as its own mode.
-    const dontAsk = mode !== 'off' && state().hostKeyAutoAccept?.[`host:${info.host}`] === true;
+      ...(kind === 'changed' && { ...(previous && { trusted: previous }), source }),
+      ...(kind === 'revoked' && { source, revoked: true }) };
+    if (kind === 'revoked') return { code: 'HOST_KEY_CHANGED', detail };
+    // "Don't ask again for this server" in the app's host key dialog also applies to agent connections, whatever the
+    // grant's hostKeyTrust is. The user made that choice for this server, and the agent gets the same answer. It is
+    // recorded and reported as its own mode, 'dont-ask'.
+    const dontAsk = state().hostKeyAutoAccept?.[`host:${info.host}`] === true;
     if (dontAsk || autoTrustAllowed(mode, kind)) {
       if (signal?.aborted) return { code: 'HOST_KEY_UNCONFIRMED', detail };
       const autoMode = dontAsk ? 'dont-ask' : mode;
@@ -199,8 +210,10 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
   async function resolve(input, legacy = false) {
     const p = normalized(input);
     if (!eligible(p)) throw problem('PROFILE_NOT_ELIGIBLE');
-    const config = { ...p, configPath: legacy ? '/dev/null' : p.configPath || '' };
-    const output = await ssh.effectiveOutput(config);
+    // The known_hosts files come from the same ssh -G output as the endpoint, so the agent reads what its own ssh reads.
+    const base = { ...p, configPath: legacy ? '/dev/null' : p.configPath || '' };
+    const output = await ssh.effectiveOutput(base);
+    const config = { ...base, ...ssh.knownHostFilesFrom(output) };
     return { config, endpoint: ssh.authEndpoint(output), route: digest(output) };
   }
 
@@ -242,7 +255,7 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
         check();
         if (value.hostKey) {
           const decision = await hostKeyDecision(value.prompt, { scope, profile: p, endpoint: target.endpoint, signal,
-            mode: grant.hostKeyTrust });
+            mode: grant.hostKeyTrust, config: target.config });
           if (decision.code) {
             notify('error', withNext({ code: decision.code, stage: 'hostkey',
               hint: failureRules.find(rule => rule[0] === decision.code)?.[3] || 'The user did not confirm the host key.',

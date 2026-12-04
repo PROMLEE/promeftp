@@ -30,19 +30,26 @@ function knownHostEntries(line) {
 // ssh-keygen understands hashed entries (HashKnownHosts yes) and [host]:port forms, so it is the matcher.
 const sshKeygen = '/usr/bin/ssh-keygen';
 const execute = promisify(execFile);
-// ssh-keygen -l -F prints "# Host ... found" comments and one line per matching key. Two layouts occur:
+// ssh-keygen -l -F prints "# Host ... found: line N" comments and one line per matching key. Two layouts occur:
 // "host TYPE SHA256:..." (-F) and "256 SHA256:... host (TYPE)" (-f). Both give the fingerprint and the upper-case type.
+// A comment ends with REVOKED for an @revoked line or CA for an @cert-authority line. A CA key is not a host key, so it
+// is dropped. A REVOKED key is returned with revoked: true, and it must never be trusted.
 function parseKeygenEntries(stdout) {
   const found = [];
+  let marker = '';
   for (const line of String(stdout).split('\n')) {
-    if (line.startsWith('#')) continue;
+    if (line.startsWith('#')) { marker = /\bline \d+ (REVOKED|CA)\s*$/.exec(line)?.[1] ?? ''; continue; }
     const fingerprint = /SHA256:[A-Za-z0-9+/]+={0,2}/.exec(line)?.[0];
-    if (!fingerprint) continue;
+    const current = marker;
+    marker = '';
+    if (!fingerprint || current === 'CA') continue;
     const parenthesized = /\(([A-Za-z0-9-]+)\)\s*$/.exec(line)?.[1];
     const beforeFingerprint = line.slice(0, line.indexOf(fingerprint)).trim().split(/\s+/).at(-1);
     const bare = /^[A-Za-z][A-Za-z0-9-]*$/.test(beforeFingerprint) ? beforeFingerprint : '';
     const type = (parenthesized || bare).toUpperCase();
-    if (!found.some(entry => entry.fingerprint === fingerprint)) found.push({ fingerprint, type });
+    const existing = found.find(entry => entry.fingerprint === fingerprint);
+    if (existing) { if (current === 'REVOKED') existing.revoked = true; }
+    else found.push({ fingerprint, type, ...(current === 'REVOKED' && { revoked: true }) });
   }
   return found;
 }
@@ -64,17 +71,50 @@ async function knownHostKeyEntries(file, host) {
     throw error;
   }
 }
+// The fingerprints a file trusts for a host. Revoked keys are left out, so they never count as trusted.
 async function knownHostFingerprints(file, host) {
-  return (await knownHostKeyEntries(file, host)).map(entry => entry.fingerprint);
+  return (await knownHostKeyEntries(file, host)).filter(entry => !entry.revoked).map(entry => entry.fingerprint);
 }
-// The options that keep an agent connection to its own settings. The known_hosts file is the connection's own file.
-// The system-wide file is disabled and ~/.ssh/known_hosts is never named, so no stored key can stop the agent before
-// PromeFTP decides about the key.
+// The known_hosts files OpenSSH reads for a connection, from ssh -G output (its effective settings, in order).
+// Each keyword line lists its files separated by spaces. Without such a line the OpenSSH defaults are used.
+const defaultUserKnownHostsFiles = ['~/.ssh/known_hosts', '~/.ssh/known_hosts2'];
+const defaultGlobalKnownHostsFiles = ['/etc/ssh/ssh_known_hosts', '/etc/ssh/ssh_known_hosts2'];
+// ssh -G joins a keyword's files with bare spaces. Each file it names starts with "/" or "~", so a token with neither
+// continues the file before it, which keeps a path with a space whole.
+function splitKnownHostsValue(text) {
+  const files = [];
+  for (const token of String(text).trim().split(/\s+/).filter(Boolean)) {
+    if (!files.length || token.startsWith('/') || token.startsWith('~')) files.push(token);
+    else files[files.length - 1] += ' ' + token;
+  }
+  return files;
+}
+function knownHostFilesFrom(stdout) {
+  const lines = String(stdout).split('\n');
+  const values = keyword => {
+    const line = lines.find(text => text.startsWith(keyword + ' '));
+    return line ? splitKnownHostsValue(line.slice(keyword.length + 1)) : [];
+  };
+  const expand = file => file === '~' ? os.homedir() : file.startsWith('~/') ? path.join(os.homedir(), file.slice(2)) : file;
+  const user = values('userknownhostsfile');
+  const system = values('globalknownhostsfile');
+  return {
+    userKnownHostsFiles: [...new Set((user.length ? user : defaultUserKnownHostsFiles).map(expand))],
+    globalKnownHostsFiles: [...new Set((system.length ? system : defaultGlobalKnownHostsFiles).map(expand))],
+  };
+}
+// The options that keep an agent connection to its own settings. The first known_hosts file is the connection's own
+// empty file, the only one OpenSSH writes to. The user's files follow it read-only, so OpenSSH trusts and refuses keys
+// the same way it does for the user. The system-wide files come from ssh -G, or are disabled when none are given.
+// Prompt answers are still PromeFTP's, and FingerprintHash keeps prompt fingerprints in the SHA256 form PromeFTP reads.
 function agentRestrictedOptions(config) {
   if (!config.knownHosts) throw Error('Agent connections need their own known_hosts file.');
+  const userFiles = [...new Set([config.knownHosts, ...(config.userKnownHostsFiles ?? [])])];
+  const systemValue = config.globalKnownHostsFiles?.length ? config.globalKnownHostsFiles.map(sshQuote).join(' ') : '/dev/null';
   return [...(config.configPath ? ['-F', config.configPath] : []), '-o', 'ForwardAgent=no', '-o', 'ForwardX11=no',
     '-o', 'IdentitiesOnly=yes', '-o', 'IdentityAgent=none', '-o', 'VerifyHostKeyDNS=no', '-o', 'UpdateHostKeys=no',
-    '-o', 'UserKnownHostsFile=' + sshQuote(config.knownHosts), '-o', 'GlobalKnownHostsFile=/dev/null'];
+    '-o', 'FingerprintHash=sha256',
+    '-o', 'UserKnownHostsFile=' + userFiles.map(sshQuote).join(' '), '-o', 'GlobalKnownHostsFile=' + systemValue];
 }
 
 function configArgs(config, includeConfigPath = true) {
@@ -362,4 +402,5 @@ function startLocal(size, notify) {
 }
 
 module.exports = { aliases, aliasDetails, parseAliasDetails, effective, effectiveOutput, authEndpoint, inspectIdentityFile, start, startLocal,
-  parseHostKeyPrompt, parseKeygenEntries, parseKeygenFingerprints, knownHostKeyEntries, knownHostFingerprints, agentRestrictedOptions };
+  parseHostKeyPrompt, parseKeygenEntries, parseKeygenFingerprints, knownHostKeyEntries, knownHostFingerprints, knownHostFilesFrom,
+  agentRestrictedOptions };
