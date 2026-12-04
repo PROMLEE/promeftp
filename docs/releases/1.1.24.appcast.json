@@ -1,0 +1,23 @@
+{
+  "heading": "Agent host key checks and revoked keys",
+  "summary": "Agent connections check host keys against the same known_hosts files as OpenSSH, always refuse revoked keys, and honor \"Don't ask again\" for agent connections.",
+  "changes": [
+    [
+      "Host keys",
+      "Agent connections check host keys against the same known_hosts files as your own ssh (read-only)."
+    ],
+    [
+      "Key types",
+      "A server that ssh connects to without asking no longer fails with a changed host key error when known_hosts stores another key type for it."
+    ],
+    [
+      "Revoked keys",
+      "A key marked @revoked in known_hosts is always refused for agents."
+    ],
+    [
+      "Host key dialog",
+      "\"Don't ask again\" for a server now applies to agent connections too."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
