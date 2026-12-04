@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.23</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.23</link>
-      <pubDate>Thu, 03 Dec 2026 10:54:34 +0000</pubDate>
-      <sparkle:version>1.1.23</sparkle:version>
-      <sparkle:shortVersionString>1.1.23</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.24</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.24</link>
+      <pubDate>Fri, 04 Dec 2026 01:53:28 +0000</pubDate>
+      <sparkle:version>1.1.24</sparkle:version>
+      <sparkle:shortVersionString>1.1.24</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Clear Buffer key, panel resizing, and workspace close options&lt;/h2&gt;
-&lt;p&gt;Clear Buffer can use a second key, the transfer panel height can be dragged, folder expand buttons appear only for folders with subfolders, the SFTP name filter survives folder changes, and closing a workspace tab asks first.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Shortcuts&lt;/strong&gt;&lt;br&gt;Clear Buffer can use a second recordable key.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Transfer panel&lt;/strong&gt;&lt;br&gt;Drag the edge of the transfer panel to change its height.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Folder tree&lt;/strong&gt;&lt;br&gt;The expand button appears only when a folder has subfolders.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;SFTP filter&lt;/strong&gt;&lt;br&gt;The name filter keeps its text when you open another folder.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Workspaces&lt;/strong&gt;&lt;br&gt;Closing a workspace tab asks first. The workspace menu can close or move the whole workspace.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Agent host key checks and revoked keys&lt;/h2&gt;
+&lt;p&gt;Agent connections check host keys against the same known_hosts files as OpenSSH, always refuse revoked keys, and honor &amp;quot;Don&amp;#x27;t ask again&amp;quot; for agent connections.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Host keys&lt;/strong&gt;&lt;br&gt;Agent connections check host keys against the same known_hosts files as your own ssh (read-only).&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Key types&lt;/strong&gt;&lt;br&gt;A server that ssh connects to without asking no longer fails with a changed host key error when known_hosts stores another key type for it.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Revoked keys&lt;/strong&gt;&lt;br&gt;A key marked @revoked in known_hosts is always refused for agents.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Host key dialog&lt;/strong&gt;&lt;br&gt;&amp;quot;Don&amp;#x27;t ask again&amp;quot; for a server now applies to agent connections too.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.23"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.24"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.23/PromeFTP-1.1.23-macos-arm64.zip" length="141138391" type="application/octet-stream" sparkle:edSignature="POA13ADMHR1GBSeCWpdWvwL/+ftoAbscJD52tDsExhw6PetOU1OU1oYSseZHNvbc7T5xC8ic3cbnPo/XLkN1Aw=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.24/PromeFTP-1.1.24-macos-arm64.zip" length="141139546" type="application/octet-stream" sparkle:edSignature="NhBGNU9HpLEsVdVXLFQRSz4TarB+LUzjq+odWKDj8511+E0wAXz7unmrMc8Y/iErEjhXY/v4+7skROopR2+gBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: R0aZgROqyla0gJ/Q7+o7Em+Dm1cRjwzPejS3xtl5OWiWmIIZwWs+GZPGctJrdyhgCCynjQQD4JRrt6EUaZ4bCw==
-length: 2960
+edSignature: rzc0QKdllG2TE1nZ41BxL6dUfvTyeNuIPd1lGAAnyxpksaFuC2BSQg6Wqri8bGFy/rNzCrg6IaXSnBCco5WJCQ==
+length: 2910
 -->
