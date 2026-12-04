@@ -436,15 +436,78 @@ test('"Don\'t ask again" in the app covers an agent connection whose key changed
     ['changed', 'dont-ask', K_OLD, 'app']);
 });
 
-test('"Don\'t ask again" does not override an agent grant with hostKeyTrust off: a changed key still needs confirmation', async () => {
+test('"Don\'t ask again" also applies when the agent grant has hostKeyTrust off, and is recorded as dont-ask', async () => {
   const s = await open({ grant: { hostKeyTrust: 'off' }, state: { trustedHostKeys: { 'host:example.invalid': K_OLD },
     hostKeyAutoAccept: { 'host:example.invalid': true } }, confirmHostKey: () => false });
+  await s.hostKey(K_NEW);
+  assert.deepEqual(s.calls.answers, [{ id: 'h1', value: K_NEW }]);
+  assert.equal(s.calls.confirms.length, 0);
+  assert.deepEqual(s.calls.trusted, [['example.invalid', K_NEW]]);
+  const [event] = eventsNamed(s, 'hostkey.autotrusted');
+  assert.deepEqual([event.value.kind, event.value.mode, event.value.previous], ['changed', 'dont-ask', K_OLD]);
+});
+
+test('"Don\'t ask again" with hostKeyTrust off still asks for a changed key of another server', async () => {
+  const s = await open({ grant: { hostKeyTrust: 'off' }, state: { trustedHostKeys: { 'host:example.invalid': K_OLD },
+    hostKeyAutoAccept: { 'host:other.invalid': true } }, confirmHostKey: () => false });
   await s.hostKey(K_NEW);
   assert.equal(s.calls.confirms.length, 1);
   assert.equal(s.calls.trusted.length, 0);
   assert.deepEqual(s.calls.answers, [{ id: 'h1', value: 'no' }]);
   assert.equal(errorOf(s).code, 'HOST_KEY_UNCONFIRMED');
   assert.equal(eventsNamed(s, 'hostkey.autotrusted').length, 0);
+});
+
+test('a revoked key in the user known_hosts is refused as HOST_KEY_CHANGED: not trusted, not offered, not auto-trusted', async () => {
+  const s = await open({ grant: { hostKeyTrust: 'changed' }, state: { trustedHostKeys: { 'host:example.invalid': K_NEW } },
+    userKnown: [{ ...ed(K_NEW), revoked: true }], confirmHostKey: () => true });
+  await s.hostKey(K_NEW);
+  assert.deepEqual(s.calls.answers, [{ id: 'h1', value: 'no' }]);
+  assert.equal(s.calls.confirms.length, 0);
+  assert.equal(s.calls.trusted.length, 0);
+  assert.equal(errorOf(s).code, 'HOST_KEY_CHANGED');
+  assert.equal(eventsNamed(s, 'hostkey.autotrusted').length, 0);
+  assert.equal(eventsNamed(s, 'hostkey.pinned').length, 0);
+});
+
+test('a revoked key is refused even when "Don\'t ask again" is set for the server', async () => {
+  const s = await open({ grant: { hostKeyTrust: 'changed' }, state: { hostKeyAutoAccept: { 'host:example.invalid': true } },
+    userKnown: [{ ...ed(K_OLD), revoked: true }], confirmHostKey: () => true });
+  await s.hostKey(K_OLD);
+  assert.deepEqual(s.calls.answers, [{ id: 'h1', value: 'no' }]);
+  assert.equal(s.calls.trusted.length, 0);
+  assert.equal(errorOf(s).code, 'HOST_KEY_CHANGED');
+});
+
+test('a revoked key is never trusted for the agent, even when the app or the agent stored it', async () => {
+  const s = await open({ grant: { hostKeyTrust: 'off' }, state: { trustedHostKeys: { 'host:example.invalid': K_OLD },
+    agent: { trustedHostKeys: { 'host:example.invalid': K_OLD } } }, userKnown: [{ ...ed(K_OLD), revoked: true }] });
+  await s.hostKey(K_OLD);
+  assert.deepEqual(s.calls.answers, [{ id: 'h1', value: 'no' }]);
+  assert.equal(errorOf(s).code, 'HOST_KEY_CHANGED');
+});
+
+test('autoTrustAllowed never allows a revoked key, in any mode', () => {
+  for (const mode of ['off', 'new', 'changed']) assert.equal(autoTrustAllowed(mode, 'revoked'), false);
+  assert.equal(autoTrustAllowed('changed', 'changed'), true);
+  assert.equal(autoTrustAllowed('new', 'new'), true);
+});
+
+test('classifyHostKey: a revoked entry for another key is still an entry, so the key is changed, with no revoked previous key', () => {
+  assert.deepEqual(classifyHostKey({ fingerprint: K_NEW, keyType: 'ED25519', user: [{ ...ed(K_OLD), revoked: true }] }),
+    { kind: 'changed', source: 'user_known_hosts' });
+  assert.deepEqual(classifyHostKey({ fingerprint: K_OLD, keyType: 'ED25519', user: [{ ...ed(K_OLD), revoked: true }] }),
+    { kind: 'revoked', source: 'user_known_hosts' });
+});
+
+test('the agent reads the user known_hosts files that ssh -G names for the connection, in addition to ~/.ssh/known_hosts', async () => {
+  const extra = '/Users/example/My Keys/known_hosts';
+  const output = `hostname example.invalid\nuserknownhostsfile ${USER} ${extra}\nglobalknownhostsfile ${SYSTEM}\n`;
+  const s = await open({ endpoints: { app: output, legacy: output } });
+  assert.deepEqual(s.calls.starts[0].config.userKnownHostsFiles, [USER, extra]);
+  assert.deepEqual(s.calls.starts[0].config.globalKnownHostsFiles, [SYSTEM]);
+  await s.hostKey(K_NEW);
+  assert.ok(s.calls.lookups.some(([file, host]) => file === extra && host === 'example.invalid'));
 });
 
 test('"Don\'t ask again" for one server does not accept a changed key of another server', async () => {
