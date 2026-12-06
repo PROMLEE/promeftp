@@ -716,6 +716,12 @@ New local folder|로컬 폴더 추가|ローカルフォルダを追加|新建�
 New remote folder|원격 폴더 추가|リモートフォルダを追加|新建远程文件夹
 Hide hidden files|숨김 파일 숨기기|隠しファイルを隠す|隐藏隐藏文件
 Duplicate Tab|탭 복제|タブを複製|复制标签页
+Rename Tab…|탭 이름 변경…|タブ名を変更…|重命名标签页…
+Tab Color|탭 색상|タブの色|标签页颜色
+Workspace Color|워크스페이스 색상|ワークスペースの色|工作区颜色
+Custom|사용자 지정|カスタム|自定义
+Choose Color…|색상 선택…|色を選択…|选择颜色…
+Choose Color|색상 선택|色を選択|选择颜色
 Background|배경|背景|背景
 Terminal opacity|터미널 불투명도|ターミナルの不透明度|终端不透明度
 Lower values reveal your desktop wallpaper through the terminal.|값을 낮추면 터미널 뒤로 데스크톱 배경화면이 비칩니다.|値を下げるとターミナル越しにデスクトップの壁紙が見えます。|值越低，桌面壁纸越能透过终端显示。

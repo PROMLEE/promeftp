@@ -40,6 +40,6 @@ test('the terminal context menu shows the current key of Clear Buffer, Find and 
   assert.match(menu, /\['Clear Buffer', [^\n]*, true, undefined, 'clear'\]/);
   assert.match(menu, /'Split Right', [^\n]*'split'\]/);
   assert.match(menu, /'Split Down', [^\n]*'split-down'\]/);
-  assert.match(renderer, /\.\.\.\(entry\[4\] && \{ shortcutId: entry\[4\] \}\)/);
-  assert.match(main, /shortcutById\.has\(item\.shortcutId\) && effectiveShortcut\(item\.shortcutId\)/);
+  assert.match(renderer, /\.\.\.\(shortcutId && \{ shortcutId \}\)/);
+  assert.match(main, /shortcutById\.has\(id\) \? effectiveShortcut\(id\) : undefined/);
 });

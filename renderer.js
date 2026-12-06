@@ -1307,7 +1307,7 @@ function pickColor(current, onPick) {
   const form = document.createElement('form');
   form.method = 'dialog';
   const title = document.createElement('h3');
-  title.textContent = 'Choose Color';
+  title.textContent = t('Choose Color');
   const input = document.createElement('input');
   input.type = 'color';
   input.value = validColor(current) || '#559cf2';
@@ -1321,6 +1321,23 @@ function pickColor(current, onPick) {
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   document.body.append(dialog);
   dialog.showModal();
+}
+
+// The color submenu of a tab or a workspace: Default, the 12 presets, then Custom when the current color is a hex that is not a
+// preset, then the color dialog. apply receives '' for Default, a preset name or a '#rrggbb' value.
+const tabColorNames = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink',
+  cyan: 'Cyan', indigo: 'Indigo', teal: 'Teal', lime: 'Lime', brown: 'Brown' };
+function colorSubmenu(current, apply) {
+  const hex = typeof current === 'string' && /^#[\da-f]{6}$/i.test(current) ? current.toLowerCase() : '';
+  const presetOfHex = Object.keys(tabColors).find(key => tabColors[key] === hex);
+  const custom = hex && !presetOfHex ? hex : '';
+  return [
+    [t('Default'), () => apply(''), true, !current],
+    ...Object.keys(tabColors).map(key => [t(tabColorNames[key]), () => apply(key), true, current === key || presetOfHex === key, '', tabColors[key]]),
+    null,
+    ...(custom ? [[t('Custom'), () => apply(custom), true, true, '', custom]] : []),
+    [t('Choose Color…'), () => pickColor(current, apply)],
+  ];
 }
 
 // Favorite colors: the neutral family first (the default look), then the tab colors. The neutral values differ by theme in style.css.
@@ -1380,13 +1397,24 @@ function pickFavoriteColor(current) {
   });
 }
 
-// An entry may name a catalog shortcut id as its fifth item. The main process shows that shortcut's current key
-// (including a key the user recorded in Settings) beside the label.
+// An entry is [label, action, enabled, checked, shortcutId, swatch]. The fifth item names a catalog shortcut id: the main
+// process shows that shortcut's current key (including a key the user recorded in Settings) beside the label. The sixth is
+// a '#rrggbb' color drawn as a dot. An action that is a list of entries makes a submenu (one level deep).
+// Ids are assigned depth-first, so a flat list uses its own indexes.
 async function chooseMenu(entries) {
-  const key = await api['context-menu'](entries.map((entry, id) => entry && {
-    id, label: entry[0], enabled: entry[2], checked: entry[3], ...(entry[4] && { shortcutId: entry[4] }),
-  }));
-  if (key !== null) await entries[key]?.[1]();
+  const actions = [];
+  const send = list => list.map(entry => {
+    const id = actions.length;
+    actions.push(null);
+    if (!entry) return null;
+    const [label, action, enabled, checked, shortcutId, swatch] = entry;
+    const item = { id, label, enabled, checked, ...(shortcutId && { shortcutId }), ...(swatch && { swatch }) };
+    if (Array.isArray(action)) item.submenu = send(action);
+    else actions[id] = action;
+    return item;
+  });
+  const key = await api['context-menu'](send(entries));
+  if (key !== null) await actions[key]?.();
 }
 
 const tooltip = document.createElement('div');
@@ -1607,11 +1635,18 @@ function makeTab(input, mode, options) {
   }
   updateCaption();
   const menu = () => chooseMenu([
-    ['Rename Tab…', async () => {
+    [t('Rename Tab…'), async () => {
       const name = await askName(record.name || record.label, 'Tab name (blank to reset)', true);
       if (name !== undefined) { record.name = name.trim().slice(0, 80); updateCaption(); select.blur(); }
     }],
     ...(record.agent ? [] : [[t('Duplicate Tab'), () => duplicateTab().catch(showError)]]),
+    [t('Tab Color'), colorSubmenu(record.color, color => { record.color = color; updateCaption(); })],
+    null,
+    [t('Close Tab'), () => requestCloseTab(record).catch(showError)],
+    ...tabStripMenu(record),
+    null,
+    [t('Move to New Window'), () => moveTabToNewWindow(record).catch(showError), !record.agent],
+    null,
     [t('Set Workspace…'), async () => {
       const group = await askName(record.group, t('Tab workspace (blank to remove from workspace)'), true);
       if (group !== undefined) {
@@ -1620,19 +1655,10 @@ function makeTab(input, mode, options) {
         renderTabs();
       }
     }],
-    ...(record.group ? [[t('Workspace Color…'), () => pickColor(record.groupColor, color => {
+    ...(record.group ? [[t('Workspace Color'), colorSubmenu(record.groupColor, color => {
       for (const tab of tabRecords) if (tab.group === record.group) tab.groupColor = color;
       renderTabs();
     })]] : []),
-    null,
-    ['More Colors…', () => pickColor(record.color, color => { record.color = color; updateCaption(); })],
-    ...['', ...Object.keys(tabColors)].map(color => [
-      color ? color[0].toUpperCase() + color.slice(1) : 'Default Color',
-      () => { record.color = color; updateCaption(); }, true, record.color === color,
-    ]),
-    null,
-    ['Close Tab', () => requestCloseTab(record).catch(showError)],
-    ...tabStripMenu(record),
   ]).catch(showError);
   element.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
   const closeButton = iconButton('close', 'Close tab', () => requestCloseTab(record).catch(showError));
@@ -1790,18 +1816,15 @@ function tabWorkspace(record) {
   return { tabs: entries, panes: [{ name: record.name, group: record.group, groupColor: record.groupColor, color: record.color,
     tree, focus, localRatio: record.fileLayout?.localRatio, localSplit: record.fileLayout?.localSplitState?.() }], active: focus };
 }
-// The bulk close and move entries of a tab's right-click menu. Agent tabs cannot be moved: they are not saved.
+// The bulk close entries of a tab's right-click menu.
 function tabStripMenu(record) {
   const strip = visibleTabStrip();
   const index = strip.indexOf(record);
   return [
-    null,
+    [t('Close Other Tabs'), () => closeTabs(strip.filter(tab => tab !== record)), strip.length > 1],
     [t('Close Tabs to the Right'), () => closeTabs(strip.slice(index + 1)), index >= 0 && index < strip.length - 1],
     [t('Close Tabs to the Left'), () => closeTabs(strip.slice(0, Math.max(index, 0))), index > 0],
-    [t('Close Other Tabs'), () => closeTabs(strip.filter(tab => tab !== record)), strip.length > 1],
     [t('Close All Tabs'), () => closeTabs(strip), strip.length > 0],
-    null,
-    [t('Move to New Window'), () => moveTabToNewWindow(record).catch(showError), !record.agent],
   ];
 }
 // Opens the tab in a new window, which reconnects it from the saved settings, then closes it here.

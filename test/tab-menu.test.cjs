@@ -1,0 +1,169 @@
+// The tab right-click menu: order of its top-level entries, the Tab Color and Workspace Color submenus, and what a pick does.
+// The renderer runs in a headless Chromium (Playwright) against a stubbed window.promeftp bridge that records context-menu.
+// When Playwright or its browser is not installed, these tests are skipped with that reason.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch {}
+
+// Every call resolves. context-menu records its entries and answers with the id on window.__pick, a label path such as
+// ['Tab Color', 'Red'] (null means the menu is dismissed).
+function stubBridge() {
+  const defaults = { profiles: [], 'bookmark-folders': [], 'connection-history': [], snippets: [], workspaces: [], 'workspace-folders': [],
+    'transfer-list': [], 'config-aliases': [], 'config-files': [], 'terminal-triggers': [], 'keyboard-shortcuts': {}, appearance: {},
+    'preferences-data': {}, 'application-info': {}, 'global-auth-rules': [], 'sftp-favorites': [], 'agent-info': {}, 'update-status': {} };
+  window.__calls = [];
+  window.__menus = [];
+  window.__pick = null;
+  window.__restore = () => {};
+  const idOf = (entries, path) => {
+    const item = entries.find(entry => entry && entry.label === path[0]);
+    if (!item) return null;
+    if (path.length === 1) return item.id;
+    return item.submenu ? idOf(item.submenu, path.slice(1)) : null;
+  };
+  window.promeftp = new Proxy({}, { get(_, name) {
+    if (name === 'onRestoreTabs') return callback => { window.__restore = callback; };
+    if (name.startsWith('on')) return () => {};
+    return (...args) => {
+      window.__calls.push({ name, args });
+      if (name === 'context-menu') {
+        window.__menus.push(args[0]);
+        const path = window.__pick;
+        window.__pick = null;
+        return Promise.resolve(path ? idOf(args[0], path) : null);
+      }
+      if (name === 'open-tabs-window') return Promise.resolve(true);
+      return Promise.resolve(name in defaults ? defaults[name] : null);
+    };
+  } });
+}
+
+async function withPage(t, run) {
+  if (!chromium) return t.skip('Playwright is not installed');
+  let browser;
+  try { browser = await chromium.launch(); } catch (error) { return t.skip('Chromium is not available: ' + error.message.split('\n')[0]); }
+  try {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(stubBridge);
+    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.waitForFunction(() => typeof restoreWorkspace === 'function');
+    await run(page);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+}
+
+// Opens one local tab per pane. Restoring a workspace groups its tabs under the workspace name, so each tab's group and
+// color are set to the pane's own values afterwards.
+const openTabs = (page, panes) => page.evaluate(panes => {
+  restoreWorkspace({ name: 'Work', tabs: panes.map(() => ({ mode: 'local', input: { label: 'Local Shell' } })),
+    panes: panes.map((pane, index) => ({ name: pane.name || '', group: '', groupColor: '', color: pane.color || '',
+      tree: index, focus: index })), active: 0 });
+  panes.forEach((pane, index) => {
+    tabRecords[index].group = pane.group || '';
+    tabRecords[index].groupColor = pane.groupColor || '';
+  });
+  renderTabs();
+}, panes);
+
+// The top-level labels of the menu that the last right-click sent: null for a separator.
+const topLabels = page => page.evaluate(() => window.__menus.at(-1).map(entry => entry ? entry.label : null));
+const rightClick = page => page.evaluate(() => {
+  tabRecords[0].element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+});
+const submenuLabels = (page, label) => page.evaluate(label => {
+  const parent = window.__menus.at(-1).find(entry => entry && entry.label === label);
+  return parent?.submenu?.map(entry => entry ? { label: entry.label, checked: entry.checked === true, swatch: !!entry.swatch } : null) ?? null;
+}, label);
+
+test('a normal tab shows its actions in the new order', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha' }]);
+  await rightClick(page);
+  assert.deepEqual(await topLabels(page), [
+    'Rename Tab…', 'Duplicate Tab', 'Tab Color', null,
+    'Close Tab', 'Close Other Tabs', 'Close Tabs to the Right', 'Close Tabs to the Left', 'Close All Tabs', null,
+    'Move to New Window', null,
+    'Set Workspace…',
+  ]);
+}));
+
+test('a tab in a workspace adds Workspace Color after Set Workspace', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha', group: 'Team' }, { name: 'Beta', group: 'Team' }]);
+  await rightClick(page);
+  assert.deepEqual(await topLabels(page), [
+    'Rename Tab…', 'Duplicate Tab', 'Tab Color', null,
+    'Close Tab', 'Close Other Tabs', 'Close Tabs to the Right', 'Close Tabs to the Left', 'Close All Tabs', null,
+    'Move to New Window', null,
+    'Set Workspace…', 'Workspace Color',
+  ]);
+}));
+
+test('an agent tab has no Duplicate Tab and a disabled Move to New Window', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha' }]);
+  await page.evaluate(() => { tabRecords[0].agent = true; });
+  await rightClick(page);
+  const labels = await topLabels(page);
+  assert.deepEqual(labels, [
+    'Rename Tab…', 'Tab Color', null,
+    'Close Tab', 'Close Other Tabs', 'Close Tabs to the Right', 'Close Tabs to the Left', 'Close All Tabs', null,
+    'Move to New Window', null,
+    'Set Workspace…',
+  ]);
+  const enabled = await page.evaluate(() => window.__menus.at(-1).find(entry => entry && entry.label === 'Move to New Window').enabled);
+  assert.equal(enabled, false);
+}));
+
+test('Tab Color lists Default, the 12 presets with swatches, a separator and Choose Color…', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha' }]);
+  await rightClick(page);
+  assert.deepEqual(await submenuLabels(page, 'Tab Color'), [
+    { label: 'Default', checked: true, swatch: false },
+    ...['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Cyan', 'Indigo', 'Teal', 'Lime', 'Brown']
+      .map(label => ({ label, checked: false, swatch: true })),
+    null,
+    { label: 'Choose Color…', checked: false, swatch: false },
+  ]);
+}));
+
+test('picking Red from Tab Color sets the tab color', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha' }]);
+  await page.evaluate(() => { window.__pick = ['Tab Color', 'Red']; });
+  await rightClick(page);
+  const result = await page.evaluate(() => ({ color: tabRecords[0].color, tint: getComputedStyle(tabRecords[0].element).getPropertyValue('--tab-color').trim() }));
+  assert.equal(result.color, 'red');
+  assert.equal(result.tint.toLowerCase(), '#ef626b');
+}));
+
+test('picking a preset from Workspace Color colors every tab of that workspace', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha', group: 'Team' }, { name: 'Beta', group: 'Team' }, { name: 'Other' }]);
+  await page.evaluate(() => { window.__pick = ['Workspace Color', 'Blue']; });
+  await rightClick(page);
+  const colors = await page.evaluate(() => tabRecords.map(tab => ({ group: tab.group, groupColor: tab.groupColor, color: tab.color })));
+  assert.deepEqual(colors.map(tab => tab.groupColor), ['blue', 'blue', '']);
+  assert.equal(colors[2].group, '');
+}));
+
+test('a custom hex shows a checked Custom item in both submenus', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha', group: 'Team', color: '#123456', groupColor: '#123456' }]);
+  await rightClick(page);
+  const tabColor = await submenuLabels(page, 'Tab Color');
+  const custom = tabColor.find(entry => entry && entry.label === 'Custom');
+  assert.deepEqual(custom, { label: 'Custom', checked: true, swatch: true });
+  assert.deepEqual(tabColor.filter(entry => entry && entry.checked).map(entry => entry.label), ['Custom']);
+  assert.deepEqual(tabColor.slice(-3), [null, { label: 'Custom', checked: true, swatch: true }, { label: 'Choose Color…', checked: false, swatch: false }]);
+  const workspaceColor = await submenuLabels(page, 'Workspace Color');
+  assert.ok(workspaceColor.some(entry => entry && entry.label === 'Custom' && entry.checked));
+}));
+
+test('no custom item when the color is a preset', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha', color: 'green' }]);
+  await rightClick(page);
+  const tabColor = await submenuLabels(page, 'Tab Color');
+  assert.equal(tabColor.some(entry => entry && entry.label === 'Custom'), false);
+  assert.deepEqual(tabColor.filter(entry => entry && entry.checked).map(entry => entry.label), ['Green']);
+}));
