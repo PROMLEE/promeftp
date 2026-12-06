@@ -529,7 +529,7 @@ function renderTabs() {
             renderTabs();
             activate(active, false);
           }],
-          [t('Workspace Color…'), () => pickColor(groupColor, color => {
+          [t('Workspace Color'), colorSubmenu(groupColor, color => {
             for (const tab of entries) tab.groupColor = color;
             renderTabs();
           })],
@@ -1636,7 +1636,7 @@ function makeTab(input, mode, options) {
   updateCaption();
   const menu = () => chooseMenu([
     [t('Rename Tab…'), async () => {
-      const name = await askName(record.name || record.label, 'Tab name (blank to reset)', true);
+      const name = await askName(record.name || record.label, t('Tab name (blank to reset)'), true);
       if (name !== undefined) { record.name = name.trim().slice(0, 80); updateCaption(); select.blur(); }
     }],
     ...(record.agent ? [] : [[t('Duplicate Tab'), () => duplicateTab().catch(showError)]]),
@@ -5239,7 +5239,7 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
       if (chosen && await updateWorkspace(saved, chosen, { confirmed: true }) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
     }, tabRecords.some(tab => !tab.agent)],
     [saved.autoUpdate ? t('Turn Off Auto-Update') : t('Turn On Auto-Update'), () => setWorkspaceAutoUpdate(saved, !saved.autoUpdate)],
-    [t('Workspace Color…'), () => pickColor(saved.color || '', color => setWorkspaceColor(saved, color))],
+    [t('Workspace Color'), colorSubmenu(saved.color || '', color => setWorkspaceColor(saved, color))],
     [t('Reset Workspace Color'), () => setWorkspaceColor(saved, ''), Boolean(saved.color)],
     [t('Rename Workspace…'), async () => {
       const name = await askName(saved.name, 'Rename workspace');

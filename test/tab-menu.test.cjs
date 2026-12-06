@@ -37,6 +37,7 @@ function stubBridge() {
         return Promise.resolve(path ? idOf(args[0], path) : null);
       }
       if (name === 'open-tabs-window') return Promise.resolve(true);
+      if (name === 'workspaces') return Promise.resolve(window.__workspaceList || []);
       return Promise.resolve(name in defaults ? defaults[name] : null);
     };
   } });
@@ -166,4 +167,38 @@ test('no custom item when the color is a preset', t => withPage(t, async page =>
   const tabColor = await submenuLabels(page, 'Tab Color');
   assert.equal(tabColor.some(entry => entry && entry.label === 'Custom'), false);
   assert.deepEqual(tabColor.filter(entry => entry && entry.checked).map(entry => entry.label), ['Green']);
+}));
+
+const workspaceColorLabels = [
+  'Default', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Cyan', 'Indigo', 'Teal', 'Lime', 'Brown',
+];
+
+test('the tab strip group header shows a Workspace Color submenu and picking a preset colors the group', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha', group: 'Team' }, { name: 'Beta', group: 'Team' }]);
+  await page.evaluate(() => { window.__pick = ['Workspace Color', 'Purple']; });
+  await page.evaluate(() => {
+    document.querySelector('.tab-group-label').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  });
+  const labels = await submenuLabels(page, 'Workspace Color');
+  assert.deepEqual(labels.map(entry => entry && entry.label), [...workspaceColorLabels, null, 'Choose Color…']);
+  assert.ok(labels.slice(1, 13).every(entry => entry.swatch));
+  const colors = await page.evaluate(() => tabRecords.map(tab => tab.groupColor));
+  assert.deepEqual(colors, ['purple', 'purple']);
+}));
+
+test('the saved workspace menu shows a Workspace Color submenu and picking a preset saves it', t => withPage(t, async page => {
+  await page.evaluate(() => {
+    window.__workspaceList = [{ id: 'ws1', name: 'Saved', tabs: [{ mode: 'local', input: { label: 'Local Shell' } }],
+      panes: [{ name: 'Saved', group: '', tree: 0, focus: 0 }], active: 0, color: '' }];
+  });
+  await page.evaluate(() => renderWorkspaces(byId('sidebar-workspace-list')));
+  await page.evaluate(() => { window.__pick = ['Workspace Color', 'Teal']; });
+  await page.evaluate(() => {
+    document.querySelector('#sidebar-workspace-list .workspace-sidebar-row')
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  });
+  const labels = await submenuLabels(page, 'Workspace Color');
+  assert.deepEqual(labels.map(entry => entry && entry.label), [...workspaceColorLabels, null, 'Choose Color…']);
+  const saved = await page.evaluate(() => window.__calls.filter(call => call.name === 'set-workspace-color').map(call => call.args));
+  assert.deepEqual(saved, [['ws1', 'teal']]);
 }));
