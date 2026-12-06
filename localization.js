@@ -871,7 +871,6 @@ Save Workspace…|워크스페이스 저장…|ワークスペースを保存…
 Save Workspace|워크스페이스 저장|ワークスペースを保存|保存工作区
 Rename Workspace|워크스페이스 이름 변경|ワークスペース名を変更|重命名工作区
 Tab name (blank to reset)|탭 이름 (비우면 기본값으로)|タブ名（空欄でリセット）|标签页名称（留空则重置）
-Reset Workspace Color|워크스페이스 색상 초기화|ワークスペースの色をリセット|重置工作区颜色
 Remove Tabs from Workspace|워크스페이스에서 탭 빼기|ワークスペースからタブを外す|从工作区移除标签页
 Set Workspace…|워크스페이스 지정…|ワークスペースを設定…|设置工作区…
 Tab workspace (blank to remove from workspace)|탭의 워크스페이스(비우면 워크스페이스에서 뺌)|タブのワークスペース（空欄でワークスペースから外す）|标签页所属工作区（留空则从工作区移除）

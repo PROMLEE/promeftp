@@ -533,7 +533,6 @@ function renderTabs() {
             for (const tab of entries) tab.groupColor = color;
             renderTabs();
           })],
-          [t('Reset Workspace Color'), () => { for (const tab of entries) tab.groupColor = ''; renderTabs(); }],
           [t('Remove Tabs from Workspace'), () => { for (const tab of entries) tab.group = ''; groupWorkspaceIds.delete(name); if (selectedTabGroup === name) selectedTabGroup = '_'; renderTabs(); activate(active, false); }],
           null,
           [t('Move Workspace to New Window'), () => moveWorkspaceToNewWindow(name).catch(showError), entries.some(tab => !tab.agent)],
@@ -5240,7 +5239,6 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
     }, tabRecords.some(tab => !tab.agent)],
     [saved.autoUpdate ? t('Turn Off Auto-Update') : t('Turn On Auto-Update'), () => setWorkspaceAutoUpdate(saved, !saved.autoUpdate)],
     [t('Workspace Color'), colorSubmenu(saved.color || '', color => setWorkspaceColor(saved, color))],
-    [t('Reset Workspace Color'), () => setWorkspaceColor(saved, ''), Boolean(saved.color)],
     [t('Rename Workspace…'), async () => {
       const name = await askName(saved.name, 'Rename workspace');
       if (name === undefined) return;
