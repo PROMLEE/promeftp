@@ -19,7 +19,7 @@ const { manageSkill, agentTargets, detectAgents } = require('./agent-skills.cjs'
 const pathFavorites = require('./path-favorites.cjs');
 const { createTransferService, canResend } = require('./transfer-service.cjs');
 const directoryCompare = require('./directory-compare.cjs');
-const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern } = require('./auth-rules.cjs');
+const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern, checkAuthPattern, patternFromSample } = require('./auth-rules.cjs');
 const stateRules = require('./state-rules.cjs');
 const savedAuth = require('./saved-auth.cjs');
 const authCommand = require('./auth-command.cjs');
@@ -108,7 +108,7 @@ const preferencesMethods = new Set([
   'keyboard-shortcuts', 'update-status', 'open-link', 'open-sponsors', 'open-project-license', 'open-license-notices', 'check-for-updates', 'set-automatic-updates',
   'saved-auth-replies', 'reveal-auth-answer', 'move-auth-reply-to-global', 'saved-auto-setting',
   'set-saved-auto-setting', 'transfer-conflict-policy', 'set-transfer-conflict-policy', 'global-auth-rules', 'save-global-auth-rule', 'remove-global-auth-rule',
-  'update-auth-reply', 'remove-auth-reply', 'otp-list', 'save-otp-command', 'remove-otp-command', 'set-global-otp', 'test-otp-command', 'keychain-preferences', 'set-keychain-preferences',
+  'update-auth-reply', 'remove-auth-reply', 'otp-list', 'save-otp-command', 'remove-otp-command', 'set-global-otp', 'test-otp-command', 'check-auth-question', 'build-auth-pattern', 'keychain-preferences', 'set-keychain-preferences',
   'shortcut-set', 'shortcut-reset', 'shortcut-capture', 'shortcut-diagnostics',
   'agent-info', 'agent-diagnostic', 'agent-enable', 'agent-register', 'agent-revoke', 'agent-save-token', 'agent-clear-token', 'agent-grant', 'agent-grant-bulk', 'agent-answer',
   'agent-history', 'agent-retention', 'agent-export', 'agent-skill',
@@ -919,6 +919,18 @@ handle('use-otp-for-prompt', async (id, promptId, choice) => {
   record.autoAnswered.add(question);
   record.prompts.delete(promptId);
   tell(id, 'auto-answer', { question, source: 'OTP command' });
+});
+
+// The regex helper in Preferences: the live result for a pattern and a sample, and a pattern built from a sample.
+handle('check-auth-question', ({ match, pattern, sample } = {}) => {
+  if (typeof pattern !== 'string' || typeof sample !== 'string' || pattern.length > 1000 || sample.length > 1000) {
+    throw Error('Enter a question and a pattern.');
+  }
+  return checkAuthPattern({ match, pattern, sample });
+});
+handle('build-auth-pattern', sample => {
+  if (typeof sample !== 'string' || sample.length > 1000) throw Error('Enter a question.');
+  return patternFromSample(sample);
 });
 
 handle('global-auth-rules', () => (state.globalAuthRules || []).map(({ id, prompt, match }) => ({

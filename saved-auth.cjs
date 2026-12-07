@@ -27,10 +27,14 @@ function autoSavedReply(state, entry) {
   return state.useSavedRepliesAutomatically !== false && Boolean((entry?.answer || entry?.ciphertext) && entry.scope);
 }
 // Exact prompt first, then the question without its "(user@host) " prefix, then regular expressions.
+// Exact rules are saved trimmed (save-global-auth-rule), so a question that ends with a space, such as "Password: ",
+// matches the rule "Password:" only when both sides are compared without the trailing spaces. That check comes last
+// among the exact ones, so every match the two exact finds already make is unchanged.
 function findGlobalRule(rules, prompt, matches = defaultMatchesGlobalPattern) {
   const question = normalizedAuthQuestion(prompt);
   return rules.find(rule => rule.match !== 'regex' && rule.prompt === prompt)
     || rules.find(rule => rule.match !== 'regex' && rule.prompt === question)
+    || rules.find(rule => rule.match !== 'regex' && (rule.prompt === question.trimEnd() || rule.prompt === prompt.trimEnd()))
     || rules.find(rule => rule.match === 'regex' && matches(rule, question));
 }
 

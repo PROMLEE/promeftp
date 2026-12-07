@@ -154,3 +154,13 @@ test('the reuse guard uses a new entry code only after the period changes', asyn
   const second = await fetchCode({ run: async () => '555555\n', command: entries[1].command, now: fake.now, sleep: fake.sleep });
   assert.deepEqual(second, { ok: true, code: '555555' });
 });
+
+// OTP entries are saved trimmed, so an exact entry must match a question that ends with a space.
+test('an exact OTP entry matches a question with trailing spaces and with the prefix', () => {
+  const { otpMatches } = require('../auth-command.cjs');
+  const entry = { id: 'o', prompt: 'Verification code:', match: 'exact' };
+  assert.equal(otpMatches(entry, 'Verification code: '), true);
+  assert.equal(otpMatches(entry, '(user@host) Verification code: '), true);
+  assert.equal(otpMatches(entry, 'Verification code:'), true);
+  assert.equal(otpMatches(entry, 'Enter verification code: '), false);
+});

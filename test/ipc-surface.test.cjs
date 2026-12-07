@@ -58,8 +58,9 @@ test('preferences allow-list only names handled methods', () => {
 // then 118 with local-shortcuts (the Local line folder shortcuts).
 // then 119 with transfer-resend (send a history row's file again).
 // then 125 with the OTP command channels (otp-list, save-otp-command, remove-otp-command, set-global-otp, test-otp-command, use-otp-for-prompt).
+// then 127 with the regex helper channels (check-auth-question, build-auth-pattern).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (125 handlers)', () => {
-  assert.equal(handledSet.size, 125);
-  assert.equal(exposedSet.size, 125);
+test('the surface sizes match the current app (127 handlers)', () => {
+  assert.equal(handledSet.size, 127);
+  assert.equal(exposedSet.size, 127);
 });

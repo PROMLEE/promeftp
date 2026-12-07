@@ -155,3 +155,20 @@ test('every reason is one of the fixed codes and never contains a reply', () => 
     assert.equal(JSON.stringify(decision).includes('123456'), false);
   }
 });
+
+// Exact rules are saved trimmed, so a question with trailing spaces must still match them (added with the trim fallback).
+test('an exact rule saved trimmed matches a question with trailing spaces, with or without the prefix', () => {
+  const rules = [{ id: 'r1', prompt: 'Verification code:', match: 'exact', answer: 'x' }];
+  assert.equal(saved.findGlobalRule(rules, 'Verification code: ')?.id, 'r1');
+  assert.equal(saved.findGlobalRule(rules, '(user@host) Verification code: ')?.id, 'r1');
+  assert.equal(saved.findGlobalRule(rules, 'Verification code:')?.id, 'r1');
+  assert.equal(saved.findGlobalRule(rules, 'Enter verification code: '), undefined);
+});
+
+test('the trailing-space fallback does not apply to regex rules and still comes after the exact finds', () => {
+  const regexRule = { id: 'rx', prompt: '^Verification code:\\s*$', match: 'regex', answer: 'x' };
+  assert.equal(saved.findGlobalRule([regexRule], 'Verification code: ', matchesGlobalPattern), regexRule, 'the regex still matches through the regex step');
+  const exact = { id: 'e', prompt: 'Verification code: ', match: 'exact', answer: 'x' };
+  const trimmed = { id: 't', prompt: 'Verification code:', match: 'exact', answer: 'x' };
+  assert.equal(saved.findGlobalRule([trimmed, exact], 'Verification code: ')?.id, 'e', 'an untrimmed exact rule still wins');
+});

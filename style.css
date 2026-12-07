@@ -1018,8 +1018,6 @@ select, :is(#preferences-window, .pref-sheet) select {
 /* OTP commands and the rule and answer sheets. */
 .otp-test { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
 .otp-test span { font-variant-numeric: tabular-nums; color: var(--ink); }
-.otp-test-question { display: grid; gap: var(--space-2); }
-.otp-test-question small { color: var(--muted); }
 .otp-command { font-family: ui-monospace, Menlo, monospace; }
 .otp-option { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 .otp-option select { width: 100%; }
@@ -1027,6 +1025,24 @@ select, :is(#preferences-window, .pref-sheet) select {
 .otp-new > label, .auth-editor-form > label:not(.settings-check) { display: grid; gap: var(--space-2); }
 .auth-editor-form > .settings-check { display: flex; align-items: center; }
 .auth-static-field { display: grid; gap: var(--space-2); }
+
+/* The guide link in the OTP Commands note: a text button, like the About links. */
+#preferences-window .settings-note .otp-guide-link { min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--accent); font: inherit; cursor: pointer; }
+#preferences-window .settings-note .otp-guide-link:hover { text-decoration: underline; }
+
+/* The regex helper under the question field of the OTP and All-Host rule editors. */
+.regex-helper { display: grid; gap: var(--space-3); min-width: 0; }
+.regex-sample { display: grid; gap: var(--space-2); min-width: 0; }
+.regex-result { min-height: 1.2em; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.regex-result[data-state="match"] { color: var(--success); }
+.regex-result[data-state="miss"], .regex-result[data-state="invalid"] { color: var(--danger); }
+.regex-helper .regex-make { justify-self: start; }
+.regex-examples { min-width: 0; }
+.regex-examples summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
+.regex-example-list { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+:is(#preferences-window, .pref-sheet) button.regex-example { display: grid; gap: var(--space-1); justify-self: stretch; width: 100%; min-width: 0; height: auto; padding: var(--space-2) var(--space-3); text-align: start; }
+.regex-example span { font-size: var(--fs-sm); color: var(--ink); }
+.regex-example code { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; white-space: normal; }
 .auth-static-field > span { color: var(--muted); font-size: var(--fs-sm); }
 .auth-static-question { margin: 0; padding: var(--space-4) var(--space-5); border-radius: var(--radius-sm); background: var(--field); color: var(--ink); overflow-wrap: anywhere; }
 #preferences-window .auth-row-actions button:not(.icon-button) { justify-self: auto; }
