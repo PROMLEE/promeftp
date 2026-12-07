@@ -403,6 +403,8 @@ function activate(id, focus = true) {
 }
 function edit(entry, intent = 'ssh', draft) {
   splitDraft = draft;
+  renderOtpSelect(entry?.otp || '');
+  refreshOtpState().then(() => renderOtpSelect(entry?.otp || '')).catch(() => {});
   byId('cancel-split-connect').hidden = !draft;
   editor.querySelector('[value=ssh]').hidden = draft?.session.mode === 'sftp';
   editor.querySelector('[value=sftp]').hidden = Boolean(draft && draft.session.mode !== 'sftp');
@@ -909,14 +911,14 @@ byId('add-rule').addEventListener('click', () => {
   const row = document.createElement('div');
   row.className = 'auth-rule';
   const prompt = document.createElement('input');
-  prompt.placeholder = 'Exact prompt';
-  prompt.setAttribute('aria-label', 'Exact prompt');
+  prompt.placeholder = t('Exact prompt');
+  prompt.setAttribute('aria-label', t('Exact prompt'));
   const answer = document.createElement('input');
   answer.type = 'password';
   answer.autocomplete = 'off';
-  answer.placeholder = 'Reply';
-  answer.setAttribute('aria-label', 'Automatic reply');
-  row.append(prompt, passwordField(answer), iconButton('trash', 'Remove rule', () => {
+  answer.placeholder = t('Reply');
+  answer.setAttribute('aria-label', t('Automatic reply'));
+  row.append(prompt, passwordField(answer), iconButton('trash', t('Remove rule'), () => {
     row.remove();
     if (!rules.querySelector('.auth-rule')) rules.replaceChildren();
   }));
@@ -2087,7 +2089,7 @@ api.onSession(({ id, event, value }) => {
       controls.append(save);
     }
     if (value.canRemember && !session.agent) {
-      controls.append(button(t('Use Command…'), () => openCommandDialog(id, session, value, form)));
+      controls.append(button(t('Use OTP…'), () => openOtpDialog(id, session, value, form)));
     }
     const actions = document.createElement('div');
     actions.className = 'auth-actions';
@@ -2340,61 +2342,104 @@ function authActivityButton(session) {
   return control;
 }
 
-// Answers a one-time code question with a saved command. The command is text; its output is shown only here, for comparing
-// with the phone app, and is never sent to the tab or the activity list.
-const commandDialog = byId('command-dialog');
-const commandForm = byId('command-form');
-const commandInput = byId('command-input');
-const commandPreview = byId('command-code-preview');
-const commandMessage = byId('command-message');
-let commandTarget;
-let commandBusy = false;
+// OTP commands for one-time code questions. Bookmarks pick an entry in their Options (otp field). Commands are text; a code
+// shows here only in the dialog, to compare with the phone app.
+let otpState = { entries: [], globalOtpId: '' };
+async function refreshOtpState() {
+  otpState = await api['otp-list']();
+  return otpState;
+}
+function otpChoiceLabel(entry) {
+  return entry.name + (entry.id === otpState.globalOtpId ? ' · ' + t('All hosts') : '');
+}
+// Fills the bookmark editor's OTP select: the global choice, each entry, then Off. A value that no longer exists shows
+// as the global choice, as it does when the bookmark is connected.
+function renderOtpSelect(value = '') {
+  const select = editor.elements.namedItem('otp');
+  const global = otpState.entries.find(entry => entry.id === otpState.globalOtpId);
+  select.replaceChildren(
+    new Option(global ? t('All-host OTP') + ' (' + global.name + ')' : t('All-host OTP (none)'), ''),
+    ...otpState.entries.map(entry => new Option(otpChoiceLabel(entry), entry.id)),
+    new Option(t('Off'), 'off'),
+  );
+  select.value = otpState.entries.some(entry => entry.id === value) || value === 'off' ? value : '';
+}
+function openOtpDialog(id, session, value, form) {
+  const dialog = byId('otp-use-dialog');
+  const choice = byId('otp-use-choice');
+  const entries = otpState.entries;
+  choice.replaceChildren(...entries.map(entry => new Option(entry.name, entry.id)), new Option(t('Create new OTP command…'), 'new'));
+  choice.value = entries.some(entry => entry.id === otpState.globalOtpId) ? otpState.globalOtpId : entries.length ? entries[0].id : 'new';
+  const question = (value.prompt || '').replace(/^\([^\r\n)]{1,512}\) /, '');
+  byId('otp-use-prompt').value = question;
+  byId('otp-use-name').value = '';
+  byId('otp-use-command').value = '';
+  byId('otp-use-match').value = 'exact';
+  byId('otp-use-question').textContent = value.prompt || '';
+  otpUseTarget = { id, session, promptId: value.id, form };
+  updateOtpUseForm();
+  byId('otp-use-code').textContent = '';
+  byId('otp-use-message').textContent = '';
+  if (!dialog.open) dialog.showModal();
+  choice.focus();
+}
+let otpUseTarget;
+let otpUseBusy = false;
+function selectedOtpChoice() {
+  const value = byId('otp-use-choice').value;
+  return value === 'new' ? undefined : otpState.entries.find(entry => entry.id === value);
+}
+function updateOtpUseForm() {
+  const creating = byId('otp-use-choice').value === 'new';
+  byId('otp-use-new').hidden = !creating;
+  byId('otp-use-code').textContent = '';
+}
+byId('otp-use-choice').addEventListener('change', updateOtpUseForm);
+byId('otp-use-test').addEventListener('click', async () => {
+  const chosen = selectedOtpChoice();
+  const command = chosen ? chosen.command : byId('otp-use-command').value;
+  byId('otp-use-code').textContent = '';
+  byId('otp-use-message').textContent = '';
+  try {
+    const { code } = await api['test-otp-command'](command);
+    byId('otp-use-code').textContent = t('Code') + ': ' + spacedCode(code);
+  } catch (error) { byId('otp-use-message').textContent = error.message; }
+});
 function spacedCode(code) {
   const half = Math.ceil(code.length / 2);
   return code.slice(0, half) + ' ' + code.slice(half);
 }
-function openCommandDialog(id, session, value, form) {
-  commandTarget = { id, session, promptId: value.id, form };
-  byId('command-question').textContent = value.prompt || '';
-  commandInput.value = 'otp code pam';
-  commandPreview.textContent = '';
-  commandMessage.textContent = '';
-  if (!commandDialog.open) commandDialog.showModal();
-  commandInput.focus();
-}
-byId('test-command').addEventListener('click', async () => {
-  commandPreview.textContent = '';
-  commandMessage.textContent = '';
-  try {
-    const { code } = await api['test-auth-command'](commandInput.value);
-    commandPreview.textContent = t('Code') + ': ' + spacedCode(code);
-  } catch (error) { commandMessage.textContent = error.message; }
-});
-commandForm.addEventListener('submit', async event => {
+byId('otp-use-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const target = commandTarget;
-  if (!target || commandBusy) return;
-  commandBusy = true;
-  byId('save-command').disabled = true;
-  commandMessage.textContent = '';
+  const target = otpUseTarget;
+  if (!target || otpUseBusy) return;
+  const chosen = selectedOtpChoice();
+  const choice = chosen ? { entryId: chosen.id } : {
+    create: {
+      name: byId('otp-use-name').value, command: byId('otp-use-command').value,
+      prompt: byId('otp-use-prompt').value, match: byId('otp-use-match').value,
+    },
+  };
+  otpUseBusy = true;
+  byId('otp-use-save').disabled = true;
+  byId('otp-use-message').textContent = '';
   try {
-    await api['save-auth-command'](target.id, target.promptId, commandInput.value);
+    await api['use-otp-for-prompt'](target.id, target.promptId, choice);
     target.form.remove();
     target.session.prompts.delete(target.promptId);
-    commandTarget = undefined;
-    commandDialog.close();
-  } catch (error) { commandMessage.textContent = error.message; }
+    otpUseTarget = undefined;
+    byId('otp-use-dialog').close();
+    refreshOtpState().catch(() => {});
+  } catch (error) { byId('otp-use-message').textContent = error.message; }
   finally {
-    commandBusy = false;
-    byId('save-command').disabled = false;
+    otpUseBusy = false;
+    byId('otp-use-save').disabled = false;
   }
 });
-byId('cancel-command').addEventListener('click', () => commandDialog.close());
-byId('close-command').addEventListener('click', () => commandDialog.close());
-commandDialog.addEventListener('close', () => {
-  commandTarget = undefined;
-  commandPreview.textContent = '';
-});
+byId('cancel-otp-use').addEventListener('click', () => byId('otp-use-dialog').close());
+byId('close-otp-use').addEventListener('click', () => byId('otp-use-dialog').close());
+byId('otp-use-dialog').addEventListener('close', () => { otpUseTarget = undefined; });
+refreshOtpState().catch(() => {});
 
 const darkAppearance = matchMedia('(prefers-color-scheme: dark)');
 function terminalTheme(pane) {

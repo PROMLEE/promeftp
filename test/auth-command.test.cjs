@@ -2,7 +2,10 @@
 // text rules, and the runner (run against /bin/sh with harmless commands). No SSH, no Electron.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validCommand, codeFrom, fetchCode, runLoginShell, REUSE_MS, POLL_MS, MAX_WAIT_MS } = require('../auth-command.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { validCommand, validName, validEntry, codeFrom, selectOtpEntry, otpMatches, fetchCode, runLoginShell, REUSE_MS, POLL_MS, MAX_WAIT_MS } = require('../auth-command.cjs');
 
 // A fake clock: sleep() advances it, so the wait logic runs without real time.
 function clock(start = 0) {
@@ -21,15 +24,16 @@ function scripted(outputs) {
   return { run, calls };
 }
 
-test('the first line of output is the code', () => {
+test('the last non-empty line of output is the code; earlier banner lines are ignored', () => {
   assert.equal(codeFrom('123456\n'), '123456');
-  assert.equal(codeFrom('  12345678  \r\nignored'), '12345678');
+  assert.equal(codeFrom('Welcome to zsh, last login 10:00\nWarning: rc file\n\n  287082  \r\n'), '287082');
+  assert.equal(codeFrom('banner 123\n\n654321'), '654321');
   assert.equal(codeFrom('1234'), '1234');
   assert.equal(codeFrom('1234567890'), '1234567890');
 });
 
-test('output that is not a 4 to 10 digit code is not used', () => {
-  for (const bad of ['', '\n123456', '123', '12345678901', 'Code: 123456', '123 456', '12a456', '123456 extra', undefined]) {
+test('output whose last line is not a 4 to 10 digit code is not used', () => {
+  for (const bad of ['', '\n\n', '123456\nnot a code', '123', '12345678901', 'Code: 123456', '123 456', '123456 extra', undefined]) {
     assert.equal(codeFrom(bad), null, `accepted ${JSON.stringify(bad)}`);
   }
 });
@@ -85,6 +89,15 @@ test('command text is one trimmed line of at most 500 characters', () => {
   }
 });
 
+test('the runner starts an interactive login shell (-ilc) with the command as one argument', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promeftp-shell-'));
+  const script = path.join(dir, 'shell');
+  fs.writeFileSync(script, '#!/bin/sh\nprintf "%s|%s|%s\\n" "$1" "$2" "$3"\n', { mode: 0o755 });
+  try {
+    assert.equal(await runLoginShell('otp code pam', { shell: script }), '-ilc|otp code pam|\n');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('the runner returns stdout from a login shell and rejects failures', async () => {
   assert.equal(await runLoginShell("printf '123456\\n'", { shell: '/bin/sh' }), '123456\n');
   await assert.rejects(runLoginShell('exit 3', { shell: '/bin/sh' }), /failed/);
@@ -96,4 +109,48 @@ test('the runner returns stdout from a login shell and rejects failures', async 
 test('the runner closes stdin so a command that reads input does not hang', async () => {
   // `cat` reads stdin until EOF; with stdin closed it prints nothing and exits 0.
   assert.equal(await runLoginShell('cat', { shell: '/bin/sh', timeout: 2000 }), '');
+});
+
+const entries = [
+  { id: 'a', name: 'Office', command: 'otp code pam', prompt: 'Verification code: ', match: 'exact' },
+  { id: 'b', name: 'Lab', command: 'otp code lab', prompt: '^OTP .*:$', match: 'regex' },
+];
+
+test('a bookmark uses its own entry, the global one for empty or missing ids, and none for off', () => {
+  assert.equal(selectOtpEntry({ entries, globalId: 'a', value: 'b' }).id, 'b');
+  assert.equal(selectOtpEntry({ entries, globalId: 'a', value: '' }).id, 'a');
+  assert.equal(selectOtpEntry({ entries, globalId: 'a', value: 'gone' }).id, 'a', 'missing id behaves like empty');
+  assert.equal(selectOtpEntry({ entries, globalId: '', value: '' }), null);
+  assert.equal(selectOtpEntry({ entries, globalId: 'a', value: 'off' }), null);
+  assert.equal(selectOtpEntry({ entries: [], globalId: 'a' }), null);
+});
+
+test('exact entries match the raw or normalized question, regex entries match the normalized question', () => {
+  assert.equal(otpMatches(entries[0], '(user@host) Verification code: '), true);
+  assert.equal(otpMatches(entries[0], 'Verification code: '), true);
+  assert.equal(otpMatches(entries[0], 'Verification code'), false);
+  assert.equal(otpMatches(entries[1], 'OTP token:'), true);
+  assert.equal(otpMatches(entries[1], '(me@host) OTP token:'), true);
+  assert.equal(otpMatches(entries[1], 'Password:'), false);
+});
+
+test('an entry is checked like a rule: name, command, question and pattern validity, unique names', () => {
+  assert.deepEqual(validEntry({ name: ' Office ', command: ' otp code pam ', prompt: ' Verification code: ', match: 'exact' }, { entries, id: 'a' }),
+    { name: 'Office', command: 'otp code pam', prompt: 'Verification code:', match: 'exact' });
+  assert.equal(validEntry({ name: 'Office', command: 'otp x', prompt: 'p' }, { entries, id: 'a' }).name, 'Office');
+  assert.throws(() => validEntry({ name: 'office', command: 'otp x', prompt: 'p' }, { entries }), /already used/);
+  assert.throws(() => validEntry({ name: '', command: 'otp x', prompt: 'p' }, { entries }), /1 to 40/);
+  assert.throws(() => validName('x'.repeat(41)), /1 to 40/);
+  assert.throws(() => validEntry({ name: 'N', command: 'otp x', prompt: '(' , match: 'regex' }, { entries }), /regular expression/);
+  assert.throws(() => validEntry({ name: 'N', command: 'otp x', prompt: 'a\nb' }, { entries }), /question/);
+  assert.throws(() => validEntry({ name: 'N', command: '', prompt: 'p' }, { entries }), /command/);
+});
+
+test('the reuse guard uses a new entry code only after the period changes', async () => {
+  // Covered by the fetchCode tests above; this checks the same behavior for a second entry with its own state.
+  const fake = clock(1000);
+  const first = await fetchCode({ run: async () => '555555\n', command: entries[0].command, lastCode: '555555', lastCodeAt: 0, now: fake.now, sleep: fake.sleep });
+  assert.equal(first.reason, 'unchanged');
+  const second = await fetchCode({ run: async () => '555555\n', command: entries[1].command, now: fake.now, sleep: fake.sleep });
+  assert.deepEqual(second, { ok: true, code: '555555' });
 });

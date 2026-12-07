@@ -1,9 +1,9 @@
-// Answers one-time code prompts with a command the user saved for a bookmark (for example `otp code pam`).
-// The command is not a secret: it is stored as text. The runner and the clock are injected so the decision logic can be
-// tested without a shell. Electron is not needed.
+// OTP commands: a saved shell command prints the current one-time code (for example `otp code pam`). Entries are
+// chosen per bookmark (or the global one). The command is not a secret; it is stored as text. The runner and the clock
+// are injected so the decision logic can be tested without a shell. Electron is not needed.
 const { spawn } = require('node:child_process');
+const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern } = require('./auth-rules.cjs');
 
-const DEFAULT_COMMAND = 'otp code pam';
 const TIMEOUT_MS = 10_000;
 const MAX_OUTPUT_BYTES = 4096;
 // A code that was answered this recently is not answered again; the command is run again until it changes.
@@ -19,15 +19,56 @@ function validCommand(text) {
   return command;
 }
 
-// The first line of the output must be the code. Anything else is not used.
-function codeFrom(output) {
-  const line = String(output ?? '').split(/\r?\n/, 1)[0].trim();
-  return CODE.test(line) ? line : null;
+function validName(text) {
+  const name = typeof text === 'string' ? text.trim() : '';
+  if (!name || name.length > 40 || /[\r\n\0]/.test(name)) throw Error('Enter a name of 1 to 40 characters.');
+  return name;
 }
 
-// Runs the command and returns a code that is not the one just used. Results:
+// Checks one OTP entry the way All-Host rules are checked: the question is an exact text or an RE2 pattern.
+// `entries` are the other entries; `id` is the entry being saved (so it may keep its own name).
+function validEntry(input, { entries = [], id = '' } = {}) {
+  const name = validName(input?.name);
+  const command = validCommand(input?.command);
+  const prompt = typeof input?.prompt === 'string' ? input.prompt.trim() : '';
+  const match = input?.match === 'regex' ? 'regex' : 'exact';
+  if (!prompt || prompt.length > 1000 || /[\r\n\0]/.test(prompt)) throw Error('Enter a question or pattern.');
+  if (match === 'regex') {
+    try { globalPattern(prompt); }
+    catch { throw Error('Invalid or unsupported regular expression.'); }
+  }
+  if (entries.some(entry => entry.id !== id && entry.name.toLowerCase() === name.toLowerCase())) {
+    throw Error('That name is already used by another OTP command.');
+  }
+  return { name, command, prompt, match };
+}
+
+// The last non-empty line of stdout must be the code. Earlier lines (shell banners from rc files) are ignored.
+function codeFrom(output) {
+  const lines = String(output ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const last = lines.at(-1) ?? '';
+  return CODE.test(last) ? last : null;
+}
+
+// The entry a bookmark uses. value: the bookmark's otp field ('' global, an entry id, or 'off').
+// An id that no longer exists behaves like ''.
+function selectOtpEntry({ entries = [], globalId = '', value = '' }) {
+  if (value === 'off') return null;
+  const chosen = value ? entries.find(entry => entry.id === value) : undefined;
+  if (chosen) return chosen;
+  return globalId ? entries.find(entry => entry.id === globalId) || null : null;
+}
+
+// True when the entry applies to this question. Exact text is compared with the raw and the normalized question.
+function otpMatches(entry, prompt, matches = matchesGlobalPattern) {
+  const question = normalizedAuthQuestion(prompt);
+  if (entry.match === 'regex') return matches(entry, question);
+  return entry.prompt === prompt || entry.prompt === question;
+}
+
+// Runs the command with fetchCode's rules. Results:
 //   { ok: true, code }
-//   { ok: false, reason: 'failed' }     the command failed, timed out, or printed no code
+//   { ok: false, reason: 'failed' }     the command failed, timed out, or its last line is not a code
 //   { ok: false, reason: 'unchanged' }  the same code came back until the wait limit
 // `run(command)` resolves to the command's stdout or rejects. `onWait` runs before each new try.
 async function fetchCode({ run, command, lastCode, lastCodeAt, now = Date.now,
@@ -47,13 +88,14 @@ async function fetchCode({ run, command, lastCode, lastCodeAt, now = Date.now,
   }
 }
 
-// Runs the command in the user's login shell, so PATH matches a terminal (Homebrew and similar). Stdin is closed, stderr is
-// dropped, stdout is capped, and the process is killed after the timeout. Resolves stdout only.
+// Runs the command in an interactive login shell (-ilc), so functions, aliases and PATH from .zshrc work as they do in
+// Terminal. Stdin is ignored, stderr is dropped, stdout is capped, and the process is killed after the timeout.
+// Resolves stdout only.
 function runLoginShell(command, { shell = process.env.SHELL || '/bin/zsh', env = process.env, timeout = TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
     let output = '';
     let finished = false;
-    const child = spawn(shell, ['-lc', command], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn(shell, ['-ilc', command], { env, stdio: ['ignore', 'pipe', 'ignore'] });
     const fail = () => {
       if (finished) return;
       finished = true;
@@ -78,4 +120,6 @@ function runLoginShell(command, { shell = process.env.SHELL || '/bin/zsh', env =
   });
 }
 
-module.exports = { DEFAULT_COMMAND, REUSE_MS, POLL_MS, MAX_WAIT_MS, validCommand, codeFrom, fetchCode, runLoginShell };
+module.exports = {
+  REUSE_MS, POLL_MS, MAX_WAIT_MS, validCommand, validName, validEntry, codeFrom, selectOtpEntry, otpMatches, fetchCode, runLoginShell,
+};

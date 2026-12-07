@@ -7,6 +7,7 @@
   --chrome: #f7f6f3ee;
   --sheet: #fbfaf8;
   --field: #eae9e5;
+  --select-chevron: #8a8f96;
   --hover: #deddd8;
   --line: #deddd7;
   --ink: #252626;
@@ -683,19 +684,19 @@ body.preferences-body {
   min-height: 27px; margin: 0; color: var(--ink); font-size: var(--fs-base);
 }
 .settings-check input { margin: 0; }
-#preferences-window select, #preferences-window input:not([type=checkbox]),
-#preferences-window button:not([role=tab], .icon-button) {
+:is(#preferences-window, .pref-sheet) select,
+:is(#preferences-window, .pref-sheet) :is(input:not([type=checkbox]), button:not([role=tab], .icon-button)) {
   width: auto; min-width: 0; padding: var(--space-1) var(--space-4); min-height: 23px;
   border: 1px solid var(--pref-border); border-radius: var(--radius-sm);
   background: var(--pref-control); box-shadow: 0 1px 1px #0001;
 }
-#preferences-window button:not([role=tab], .icon-button) { justify-self: start; }
-#preferences-window button.primary:not([role=tab], .icon-button) { background: var(--accent); color: var(--paper); border-color: transparent; font-weight: 620; box-shadow: none; }
-#preferences-window button.primary:not([role=tab], .icon-button):hover { background: var(--accent); filter: brightness(1.08); }
-#preferences-window button.primary:not([role=tab], .icon-button):active { background: var(--accent); filter: brightness(.94); transform: none; }
-#preferences-window button:not([role=tab], .icon-button):active { transform: none; }
+:is(#preferences-window, .pref-sheet) button:not([role=tab], .icon-button) { justify-self: start; }
+:is(#preferences-window, .pref-sheet) button.primary:not([role=tab], .icon-button) { background: var(--accent); color: var(--paper); border-color: transparent; font-weight: 620; box-shadow: none; }
+:is(#preferences-window, .pref-sheet) button.primary:not([role=tab], .icon-button):hover { background: var(--accent); filter: brightness(1.08); }
+:is(#preferences-window, .pref-sheet) button.primary:not([role=tab], .icon-button):active { background: var(--accent); filter: brightness(.94); transform: none; }
+:is(#preferences-window, .pref-sheet) button:not([role=tab], .icon-button):active { transform: none; }
 #preferences-window .icon-button:hover { background: var(--pref-control); }
-#preferences-window :is(input, select, button):focus-visible { outline: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 65%, transparent); }
+:is(#preferences-window, .pref-sheet) :is(input, select, button):focus-visible { outline: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 65%, transparent); }
 .workspace-group-choice { margin: var(--space-3) 0; padding: var(--space-2) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .workspace-group-choice legend { padding-inline: var(--space-2); color: var(--muted); font-size: var(--fs-xs); }
 .workspace-group-choice > label { display: flex; min-width: 0; }
@@ -999,5 +1000,40 @@ label:hover > .info-tip > .info-tip-button { opacity: .6; }
 .auth-empty { padding: var(--space-4); color: var(--muted); font-size: var(--fs-sm); }
 .auth-undo { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--field); font-size: var(--fs-sm); }
 .auth-undo[hidden] { display: none; }
-.auth-editor-form { display: grid; gap: var(--space-4); min-width: min(440px, 80vw); }
+.auth-editor-form { display: grid; gap: var(--space-4); width: 100%; min-width: 0; box-sizing: border-box; }
 .auth-editor-form > label { display: grid; gap: var(--space-2); }
+
+/* Selects keep their arrow. The chevron is two CSS gradients, not a data: URI, because the pages' CSP has img-src 'self'
+   and would block a data: image. The selector matches the preference and sheet rules so their padding and background do
+   not hide it. */
+select, :is(#preferences-window, .pref-sheet) select {
+  appearance: none; -webkit-appearance: none;
+  background-image:
+    linear-gradient(to bottom left, transparent 42%, var(--select-chevron) 42%, var(--select-chevron) 58%, transparent 58%),
+    linear-gradient(to bottom right, transparent 42%, var(--select-chevron) 42%, var(--select-chevron) 58%, transparent 58%);
+  background-repeat: no-repeat;
+  background-size: 6px 6px, 6px 6px;
+  background-position: calc(100% - 13px) 50%, calc(100% - 7px) 50%;
+  padding-inline-end: 28px;
+}
+
+/* OTP commands and the rule and answer sheets. */
+.otp-test { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.otp-test span { font-variant-numeric: tabular-nums; color: var(--ink); }
+.otp-test-question { display: grid; gap: var(--space-2); }
+.otp-test-question small { color: var(--muted); }
+.otp-command { font-family: ui-monospace, Menlo, monospace; }
+.otp-option { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.otp-option select { width: 100%; }
+.otp-new { display: grid; gap: var(--space-4); }
+.otp-new > label, .auth-editor-form > label:not(.settings-check) { display: grid; gap: var(--space-2); }
+.auth-editor-form > .settings-check { display: flex; align-items: center; }
+.auth-static-field { display: grid; gap: var(--space-2); }
+.auth-static-field > span { color: var(--muted); font-size: var(--fs-sm); }
+.auth-static-question { margin: 0; padding: var(--space-4) var(--space-5); border-radius: var(--radius-sm); background: var(--field); color: var(--ink); overflow-wrap: anywhere; }
+#preferences-window .auth-row-actions button:not(.icon-button) { justify-self: auto; }
+#preferences-window .auth-menu button:not(.icon-button) {
+  width: 100%; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-xs); box-shadow: none; background: transparent; color: var(--ink);
+  justify-self: stretch; text-align: left;
+}
+#preferences-window .auth-menu button:not(.icon-button):hover { background: var(--pref-segment); }
