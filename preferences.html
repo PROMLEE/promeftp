@@ -75,7 +75,7 @@
         </details>
         <div id="global-auth-list"></div>
         <div class="global-auth-heading"><h3 data-tip="Commands that print the current one-time code for a question. A bookmark picks one in its Options, or the one for all hosts is used.">OTP Commands</h3><button type="button" id="add-otp">Add OTP…</button></div>
-        <p class="settings-note">The command runs in your login shell, as Terminal does, and must print the code as its last line. Agents do not run these commands.</p>
+        <p class="settings-note">The command runs in your login shell, as Terminal does, and must print the code as its last line. Agents do not run these commands. <button id="otp-guide-link" class="link-button otp-guide-link" type="button">OTP setup guide</button></p>
         <div id="otp-list"></div>
         <p id="otp-message" role="status"></p>
         <h3 data-tip="Answers saved after a successful sign-in on one connection. They are used only for that host.">Per-Host Answers</h3>
@@ -256,9 +256,9 @@
       <label>Command<input name="command" maxlength="500" required placeholder="e.g. otp code pam" autocomplete="off" spellcheck="false"></label>
       <label>Question matching<select name="match"><option value="exact">Exact match</option><option value="regex">Regular expression</option></select></label>
       <label>Question<input name="prompt" maxlength="1000" required autocomplete="off" spellcheck="false"></label>
+      <div id="otp-regex-slot" class="regex-slot"></div>
       <label class="settings-check"><input name="useForAll" type="checkbox"> Use for all hosts</label>
       <div class="otp-test"><button type="button" id="otp-test">Test</button><span id="otp-test-code" aria-live="polite"></span></div>
-      <label class="otp-test-question">Test question<input id="otp-test-question" autocomplete="off" spellcheck="false"><small id="otp-test-result" aria-live="polite"></small></label>
       <p id="otp-editor-message" class="error" role="status"></p>
       <div class="actions"><button id="otp-editor-cancel" type="button">Cancel</button><button class="primary" type="submit">Save</button></div>
     </form>

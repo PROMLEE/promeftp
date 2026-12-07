@@ -79,7 +79,14 @@ Edit Rule|규칙 편집|ルールを編集|编辑规则
 Edit Saved Answer|저장된 응답 편집|保存済みの応答を編集|编辑已保存的应答
 Matches|일치|一致|匹配
 Does not match|일치하지 않음|一致しません|不匹配
-Not a valid pattern|올바르지 않은 패턴|無効なパターン|无效的模式
+Invalid regular expression|올바르지 않은 정규식|無効な正規表現|无效的正则表达式
+OTP setup guide|OTP 설정 가이드|OTP 設定ガイド|OTP 设置指南
+Paste the question the server shows, e.g. "Verification code: "|서버가 보여 주는 질문을 붙여넣으세요. 예: "Verification code: "|サーバーが表示する質問を貼り付けてください。例: "Verification code: "|粘贴服务器显示的问题，例如 "Verification code: "
+Make Pattern from Sample|샘플로 패턴 만들기|サンプルからパターンを作成|根据示例生成模式
+Common OTP prompts|일반적인 OTP 질문|一般的な OTP の質問|常见 OTP 提示
+Enter OTP or code|OTP 또는 code 입력|OTP または code の入力|输入 OTP 或 code
+Any question with OTP or code|OTP 또는 code가 들어간 질문|OTP または code を含む質問|包含 OTP 或 code 的问题
+Prompt with a counter, such as [3/3]|[3/3] 같은 횟수가 있는 질문|[3/3] のような回数を含む質問|带次数的提示，例如 [3/3]
 Test question|테스트할 질문|テストする質問|测试问题
 More actions|더 보기|その他の操作|更多操作
 No saved answers. After a successful sign-in, choose Save Answer to add one here.|저장된 응답이 없습니다. 로그인에 성공한 뒤 '응답 저장'을 누르면 여기에 추가됩니다.|保存済みの応答はありません。サインイン成功後に「応答を保存」を選ぶとここに追加されます。|暂无已保存的应答。登录成功后，选择“保存应答”即可在此添加。

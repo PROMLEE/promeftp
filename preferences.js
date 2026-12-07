@@ -149,14 +149,101 @@ async function deleteOtp(entry) {
     await refreshOtpCommands();
   });
 }
-function updateOtpTestRow() {
+// The regex helper in both auth editors (OTP commands and All-Host rules). It holds a sample question, a live result from
+// the app's own matcher (check-auth-question), Make Pattern from Sample, and click-to-insert examples. The editor passes
+// accessors for its matching mode and pattern field; setMatch and setPattern change the editor's fields.
+const REGEX_EXAMPLES = [
+  { label: 'Common OTP prompts', pattern: '^(OTP|Verification code|One-time password).*:\\s*$' },
+  { label: 'Enter OTP or code', pattern: '^Enter (OTP|code).*:\\s*$' },
+  { label: 'Any question with OTP or code', pattern: '^.*\\b(OTP|code)\\b.*:\\s*$' },
+  { label: 'Prompt with a counter, such as [3/3]', pattern: '^(Verification|Security) code\\s*\\[\\d+/\\d+\\]:\\s*$' },
+];
+function createRegexHelper({ getMatch, getPattern, setPattern, setMatch }) {
+  const element = document.createElement('div');
+  element.className = 'regex-helper';
+  const sample = document.createElement('input');
+  sample.maxLength = 1000;
+  sample.autocomplete = 'off';
+  sample.spellcheck = false;
+  sample.placeholder = t('Paste the question the server shows, e.g. "Verification code: "');
+  sample.setAttribute('aria-label', t('Test question'));
+  const sampleRow = document.createElement('label');
+  sampleRow.className = 'regex-sample';
+  sampleRow.textContent = t('Test question');
+  sampleRow.append(sample);
+  const result = document.createElement('small');
+  result.className = 'regex-result';
+  result.setAttribute('aria-live', 'polite');
+  const make = button(t('Make Pattern from Sample'), async () => {
+    try {
+      const pattern = await api['build-auth-pattern'](sample.value);
+      if (!pattern) return;
+      setMatch('regex');
+      setPattern(pattern);
+      await update();
+    } catch (error) { result.textContent = error.message; }
+  });
+  make.className = 'regex-make';
+  const examples = document.createElement('details');
+  examples.className = 'regex-examples';
+  const summary = document.createElement('summary');
+  summary.textContent = t('Regex examples');
+  const list = document.createElement('div');
+  list.className = 'regex-example-list';
+  for (const example of REGEX_EXAMPLES) {
+    const insert = button('', () => {
+      setMatch('regex');
+      setPattern(example.pattern);
+      update();
+    });
+    insert.className = 'regex-example';
+    const label = document.createElement('span');
+    label.textContent = t(example.label);
+    const code = document.createElement('code');
+    code.textContent = example.pattern;
+    insert.append(label, code);
+    list.append(insert);
+  }
+  examples.append(summary, list);
+  element.append(sampleRow, result, make, examples);
+  // Each call gets a number; only the newest answer is shown, so a slow reply cannot overwrite a newer one.
+  let latest = 0;
+  async function update() {
+    const current = ++latest;
+    make.disabled = !sample.value.trim();
+    if (!sample.value || !getPattern().trim()) { result.textContent = ''; result.dataset.state = ''; return; }
+    let outcome;
+    try { outcome = await api['check-auth-question']({ match: getMatch(), pattern: getPattern(), sample: sample.value }); }
+    catch (error) { outcome = { valid: false, reason: error.message }; }
+    if (current !== latest) return;
+    if (!outcome.valid) {
+      result.dataset.state = 'invalid';
+      result.textContent = t('Invalid regular expression') + ': ' + outcome.reason;
+    } else {
+      result.dataset.state = outcome.matches ? 'match' : 'miss';
+      result.textContent = outcome.matches ? '✓ ' + t('Matches') : '✗ ' + t('Does not match');
+    }
+  }
+  sample.addEventListener('input', update);
+  update();
+  return { element, update, clear: () => { sample.value = ''; update(); } };
+}
+
+// The OTP setup guide: the one place the guide's address lives.
+const OTP_GUIDE_URL = 'https://www.promleeblog.com/blog/post/514-oathtool-totp-macos';
+byId('otp-guide-link').addEventListener('click', () => api['open-link'](OTP_GUIDE_URL).catch(showError));
+
+// The regex helper in the OTP editor, built for each open so its labels use the current language.
+let otpRegex = null;
+function mountOtpRegexHelper() {
   const form = byId('otp-editor-form');
-  const regex = form.elements.namedItem('match').value === 'regex';
-  byId('otp-test-question').closest('label').hidden = !regex;
-  byId('otp-test-result').textContent = '';
-  if (!regex || !byId('otp-test-question').value) return;
-  const outcome = authPatternMatches(form.elements.namedItem('prompt').value, byId('otp-test-question').value);
-  byId('otp-test-result').textContent = outcome === null ? t('Not a valid pattern') : t(outcome ? 'Matches' : 'Does not match');
+  otpRegex = createRegexHelper({
+    getMatch: () => form.elements.namedItem('match').value,
+    getPattern: () => form.elements.namedItem('prompt').value,
+    setPattern: value => { form.elements.namedItem('prompt').value = value; },
+    setMatch: value => { form.elements.namedItem('match').value = value; },
+  });
+  byId('otp-regex-slot').replaceChildren(otpRegex.element);
 }
 function openOtpEditor(entry) {
   closeAuthMenus();
@@ -169,19 +256,18 @@ function openOtpEditor(entry) {
   form.elements.namedItem('prompt').value = entry?.prompt || '';
   form.elements.namedItem('useForAll').checked = Boolean(entry && entry.id === otpSnapshot.globalOtpId);
   form.dataset.id = entry?.id || '';
-  byId('otp-test-question').value = '';
+  mountOtpRegexHelper();
   byId('otp-test-code').textContent = '';
   byId('otp-editor-message').textContent = '';
-  updateOtpTestRow();
+  otpRegex.update();
   dialog.showModal();
   form.elements.namedItem('name').focus();
 }
 byId('add-otp').addEventListener('click', () => openOtpEditor(null));
 byId('otp-editor-cancel').addEventListener('click', () => byId('otp-editor-dialog').close());
 byId('otp-editor-dialog').addEventListener('close', () => { byId('otp-test-code').textContent = ''; });
-byId('otp-editor-form').elements.namedItem('match').addEventListener('change', updateOtpTestRow);
-byId('otp-editor-form').elements.namedItem('prompt').addEventListener('input', updateOtpTestRow);
-byId('otp-test-question').addEventListener('input', updateOtpTestRow);
+byId('otp-editor-form').elements.namedItem('match').addEventListener('change', () => otpRegex?.update());
+byId('otp-editor-form').elements.namedItem('prompt').addEventListener('input', () => otpRegex?.update());
 byId('otp-test').addEventListener('click', async () => {
   const form = byId('otp-editor-form');
   byId('otp-test-code').textContent = '';
@@ -257,13 +343,6 @@ function showAuthUndo(text, undo) {
   box.hidden = false;
   authUndoTimer = setTimeout(() => { box.hidden = true; }, 5000);
 }
-// True when the test question matches the pattern, false when it does not, and null when the pattern is not valid.
-function authPatternMatches(pattern, sample) {
-  try {
-    const ignoreCase = pattern.startsWith('(?i)');
-    return new RegExp(ignoreCase ? pattern.slice(4) : pattern, ignoreCase ? 'i' : '').test(sample);
-  } catch { return null; }
-}
 function openAuthEditor(kind, entry) {
   closeAuthMenus();
   const dialog = byId('auth-editor-dialog');
@@ -292,20 +371,18 @@ function openAuthEditor(kind, entry) {
   answer.required = isNew;
   answer.placeholder = isNew ? t('Answer') : t('New answer (optional)');
   answer.setAttribute('aria-label', t('Global PAM answer'));
-  const sample = document.createElement('input');
-  sample.placeholder = t('Test question');
-  sample.setAttribute('aria-label', t('Test question'));
-  const result = document.createElement('small');
-  result.setAttribute('aria-live', 'polite');
+  const helper = createRegexHelper({
+    getMatch: () => match.value,
+    getPattern: () => question.value,
+    setPattern: value => { question.value = value; },
+    setMatch: value => { match.value = value; updateTest(); },
+  });
   const updateTest = () => {
     question.placeholder = match.value === 'regex' ? t('Question pattern, e.g. ^OTP code.*:$') : t('Exact PAM question');
-    if (match.value !== 'regex' || !sample.value) { result.textContent = ''; return; }
-    const outcome = authPatternMatches(question.value, sample.value);
-    result.textContent = outcome === null ? t('Not a valid pattern') : t(outcome ? 'Matches' : 'Does not match');
+    helper.update();
   };
   match.addEventListener('change', updateTest);
   question.addEventListener('input', updateTest);
-  sample.addEventListener('input', updateTest);
   const cancel = button(t('Cancel'), () => dialog.close());
   const save = document.createElement('button');
   save.type = 'submit';
@@ -321,6 +398,7 @@ function openAuthEditor(kind, entry) {
       row.append(control);
       form.append(row);
     }
+    form.append(helper.element);
   } else {
     // A saved answer is tied to its question; the question is shown, not edited.
     const row = document.createElement('div');
@@ -334,19 +412,12 @@ function openAuthEditor(kind, entry) {
     form.append(row);
   }
   form.append(passwordField(answer));
-  if (kind === 'global') {
-    const test = document.createElement('label');
-    test.textContent = t('Test question');
-    test.append(sample, result);
-    form.append(test);
-  }
   form.append(message, actions);
   form.onsubmit = async event => {
     event.preventDefault();
     save.disabled = true;
     try {
       if (kind === 'global') {
-        if (match.value === 'regex' && authPatternMatches(question.value, '') === null) throw Error(t('Not a valid pattern'));
         await api['save-global-auth-rule'](question.value, answer.value, entry?.id, match.value);
       } else if (answer.value) {
         await api['update-auth-reply'](entry.id, answer.value);

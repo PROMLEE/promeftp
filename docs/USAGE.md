@@ -77,7 +77,7 @@ Global rules use exact questions or RE2 regular expressions. For example, `^Pass
 
 ## OTP commands
 
-For a one-time code question, you can save commands that print the current code, such as `otp code pam` from a local OTP tool. Add them in **Preferences → Authentication → OTP Commands**. Each has a name, the command, and the question it answers, matched exactly or with a regular expression. **Test** runs the command once and shows the code so you can compare it with your phone app.
+For a one-time code question, you can save commands that print the current code, such as `otp code pam` from a local OTP tool. Add them in **Preferences → Authentication → OTP Commands**. Each has a name, the command, and the question it answers, matched exactly or with a regular expression. **Test** runs the command once and shows the code so you can compare it with your phone app. To write the question pattern, paste the question the server shows into **Test question** and choose **Make Pattern from Sample**; the live result shows whether it matches. For a step-by-step setup, see the [OTP setup guide](https://www.promleeblog.com/blog/post/514-oathtool-totp-macos).
 
 Choose a command for a bookmark in its **Options → OTP**: the all-host command (the one marked **All hosts**), a specific command, or **Off**. When a bookmark connects and its question matches, PromeFTP runs the chosen command and answers. If no bookmark choice applies, the all-host command is used. Saved answers are tried first, then OTP commands, then **All-Host Rules**, then the prompt.
 
