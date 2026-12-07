@@ -1,0 +1,23 @@
+{
+  "heading": "Grouped tab menu, OTP commands and color picker",
+  "summary": "The tab menu is grouped and translated, tab, workspace and path colors share one swatch window, and one-time codes can come from a command you already use.",
+  "changes": [
+    [
+      "Tab menu",
+      "Tab actions come first, then close actions, Move to New Window, and workspace actions. Labels are translated."
+    ],
+    [
+      "Colors",
+      "Tab, workspace and path favorite colors are chosen in the same swatch window. Tab and workspace colors have a Default swatch that removes the color."
+    ],
+    [
+      "OTP commands",
+      "Answer one-time code prompts with a command such as otp code pam. Add commands in Settings → Authentication and choose one per bookmark under Options → OTP. PromeFTP stores no OTP secret."
+    ],
+    [
+      "Authentication settings",
+      "Edit windows stay inside the window, the row menu is no longer cut off, saving refreshes the list, and select boxes show their arrow."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
