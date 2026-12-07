@@ -8,6 +8,8 @@ function showError(error) {
   message.textContent = error.message;
   message.hidden = false;
 }
+// The default for the list renderers: a load is current unless refreshPamPreferences has started a newer one.
+const isAuthenticationVisible = () => true;
 // Saved answers and global rules are rows. Editing happens in a sheet, and a deleted global rule can be restored for five seconds.
 let authUndoTimer = 0;
 const authDescribe = entry => entry.prompt || '';
@@ -52,7 +54,59 @@ function authEmpty(message) {
   return empty;
 }
 async function refreshAuthLists() {
-  await Promise.all([renderSavedAuthReplies(), renderGlobalAuthRules()]);
+  await Promise.all([renderSavedAuthReplies(), renderGlobalAuthRules(), renderAuthCommands()]);
+}
+// Authentication commands: host, question and command text. Only the command is editable; it is not a secret.
+async function renderAuthCommands(isCurrent = isAuthenticationVisible) {
+  const entries = await api['auth-command-list']();
+  if (!isCurrent()) return;
+  byId('auth-command-list').replaceChildren(...(entries.length
+    ? entries.map(entry => authCommandRow(entry))
+    : [authEmpty('No commands yet. Choose Use Command when a one-time code question appears.')]));
+}
+function authCommandRow(entry) {
+  const row = document.createElement('div');
+  row.className = 'auth-row';
+  const text = document.createElement('div');
+  text.className = 'auth-row-text';
+  const question = document.createElement('strong');
+  question.textContent = entry.prompt || '';
+  question.title = question.textContent;
+  const host = document.createElement('small');
+  host.textContent = entry.host || '';
+  const command = document.createElement('small');
+  command.className = 'auth-command-text';
+  command.textContent = entry.command;
+  text.append(question, host, command);
+  const actions = document.createElement('div');
+  actions.className = 'auth-row-actions';
+  actions.append(button(t('Edit'), () => editAuthCommand(row, entry)), button(t('Remove'), () => removeAuthCommand(entry)));
+  row.append(text, actions);
+  return row;
+}
+function editAuthCommand(row, entry) {
+  const input = document.createElement('input');
+  input.value = entry.command;
+  input.maxLength = 500;
+  input.spellcheck = false;
+  input.setAttribute('aria-label', t('Command'));
+  const save = button(t('Save'), async () => {
+    try {
+      await api['update-auth-command'](entry.id, input.value);
+      await renderAuthCommands();
+    } catch (error) { byId('saved-auth-message').textContent = error.message; }
+  });
+  const editor = document.createElement('div');
+  editor.className = 'auth-command-editor';
+  editor.append(input, save, button(t('Cancel'), () => renderAuthCommands()));
+  row.replaceChildren(editor);
+  input.focus();
+}
+async function removeAuthCommand(entry) {
+  try {
+    await api['remove-auth-command'](entry.id);
+    await renderAuthCommands();
+  } catch (error) { byId('saved-auth-message').textContent = error.message; }
 }
 async function renderSavedAuthReplies(isCurrent = isAuthenticationVisible) {
   const entries = await api['saved-auth-replies']();
@@ -389,7 +443,7 @@ async function refreshPamPreferences() {
   try {
     const [automatic, keychain] = await Promise.all([
       api['saved-auto-setting'](), api['keychain-preferences'](),
-      renderSavedAuthReplies(isCurrent), renderGlobalAuthRules(isCurrent),
+      renderSavedAuthReplies(isCurrent), renderGlobalAuthRules(isCurrent), renderAuthCommands(isCurrent),
     ]);
     if (isCurrent()) {
       savedAuto.checked = automatic;

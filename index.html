@@ -232,6 +232,17 @@
   <div class="dialog-heading"><h2>Authentication Activity</h2><button id="close-auth-activity" data-icon="close" title="Close" aria-label="Close"></button></div>
   <ol id="auth-activity-list"></ol>
 </dialog>
+<dialog id="command-dialog" aria-labelledby="command-dialog-title">
+  <div class="dialog-heading"><h2 id="command-dialog-title">Answer with Command</h2><button type="button" id="close-command" data-icon="close" title="Close" aria-label="Close"></button></div>
+  <form id="command-form" class="auth-editor-form">
+    <p id="command-question" class="settings-note"></p>
+    <label>Command<input id="command-input" value="otp code pam" autocomplete="off" spellcheck="false" maxlength="500" required></label>
+    <p class="settings-note">PromeFTP runs this command in your login shell on this Mac when this question appears. It must print the current code on its first line. The command is saved as plain text; keep secrets out of it.</p>
+    <div class="auth-command-test"><button id="test-command" type="button">Test</button><span id="command-code-preview" aria-live="polite"></span></div>
+    <p id="command-message" class="error" role="status"></p>
+    <div class="actions"><button id="cancel-command" type="button">Cancel</button><button id="save-command" class="primary">Save and Answer</button></div>
+  </form>
+</dialog>
 <dialog id="guide-dialog">
   <div class="dialog-heading"><h2>Quick Guide</h2><button id="close-guide" data-icon="close" title="Close" aria-label="Close"></button></div>
   <input id="guide-search" type="search" placeholder="Search guide" aria-label="Search guide">

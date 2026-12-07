@@ -2086,6 +2086,9 @@ api.onSession(({ id, event, value }) => {
       save.append(remember, 'Save answer');
       controls.append(save);
     }
+    if (value.canRemember && !session.agent) {
+      controls.append(button(t('Use Command…'), () => openCommandDialog(id, session, value, form)));
+    }
     const actions = document.createElement('div');
     actions.className = 'auth-actions';
     const submit = document.createElement('button');
@@ -2336,6 +2339,62 @@ function authActivityButton(session) {
   session.authActivityButton = control;
   return control;
 }
+
+// Answers a one-time code question with a saved command. The command is text; its output is shown only here, for comparing
+// with the phone app, and is never sent to the tab or the activity list.
+const commandDialog = byId('command-dialog');
+const commandForm = byId('command-form');
+const commandInput = byId('command-input');
+const commandPreview = byId('command-code-preview');
+const commandMessage = byId('command-message');
+let commandTarget;
+let commandBusy = false;
+function spacedCode(code) {
+  const half = Math.ceil(code.length / 2);
+  return code.slice(0, half) + ' ' + code.slice(half);
+}
+function openCommandDialog(id, session, value, form) {
+  commandTarget = { id, session, promptId: value.id, form };
+  byId('command-question').textContent = value.prompt || '';
+  commandInput.value = 'otp code pam';
+  commandPreview.textContent = '';
+  commandMessage.textContent = '';
+  if (!commandDialog.open) commandDialog.showModal();
+  commandInput.focus();
+}
+byId('test-command').addEventListener('click', async () => {
+  commandPreview.textContent = '';
+  commandMessage.textContent = '';
+  try {
+    const { code } = await api['test-auth-command'](commandInput.value);
+    commandPreview.textContent = t('Code') + ': ' + spacedCode(code);
+  } catch (error) { commandMessage.textContent = error.message; }
+});
+commandForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const target = commandTarget;
+  if (!target || commandBusy) return;
+  commandBusy = true;
+  byId('save-command').disabled = true;
+  commandMessage.textContent = '';
+  try {
+    await api['save-auth-command'](target.id, target.promptId, commandInput.value);
+    target.form.remove();
+    target.session.prompts.delete(target.promptId);
+    commandTarget = undefined;
+    commandDialog.close();
+  } catch (error) { commandMessage.textContent = error.message; }
+  finally {
+    commandBusy = false;
+    byId('save-command').disabled = false;
+  }
+});
+byId('cancel-command').addEventListener('click', () => commandDialog.close());
+byId('close-command').addEventListener('click', () => commandDialog.close());
+commandDialog.addEventListener('close', () => {
+  commandTarget = undefined;
+  commandPreview.textContent = '';
+});
 
 const darkAppearance = matchMedia('(prefers-color-scheme: dark)');
 function terminalTheme(pane) {

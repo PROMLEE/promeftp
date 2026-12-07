@@ -870,6 +870,24 @@ Remove Tabs from Workspace|워크스페이스에서 탭 빼기|ワークスペ�
 Set Workspace…|워크스페이스 지정…|ワークスペースを設定…|设置工作区…
 Tab workspace (blank to remove from workspace)|탭의 워크스페이스(비우면 워크스페이스에서 뺌)|タブのワークスペース（空欄でワークスペースから外す）|标签页所属工作区（留空则从工作区移除）
 Entire workspace|워크스페이스 전체|ワークスペース全体|整个工作区
+The authenticator code did not change in time.|인증 코드가 제때 바뀌지 않았습니다.|認証コードが時間内に変わりませんでした。|验证码未在时限内更新。
+Authenticator command failed.|인증 명령이 실패했습니다.|認証コマンドが失敗しました。|验证命令执行失败。
+This question can no longer use an authenticator command.|이 질문에는 더 이상 인증 명령을 사용할 수 없습니다.|この質問では認証コマンドをもう使用できません。|此问题已无法使用验证命令。
+This question is no longer waiting for an answer.|이 질문은 더 이상 응답을 기다리지 않습니다.|この質問はもう応答を待っていません。|此问题已不再等待回答。
+Authenticator command no longer exists.|인증 명령이 더 이상 없습니다.|認証コマンドはもうありません。|验证命令已不存在。
+Waiting for a new authenticator code…|새 인증 코드를 기다리는 중…|新しい認証コードを待っています…|正在等待新的验证码…
+Could not save the authenticator state.|인증 상태를 저장하지 못했습니다.|認証の状態を保存できませんでした。|无法保存验证状态。
+Enter a single-line command.|한 줄짜리 명령을 입력하세요.|1行のコマンドを入力してください。|请输入单行命令。
+Use Command…|명령 사용…|コマンドを使用…|使用命令…
+Code|코드|コード|代码
+Test|테스트|テスト|测试
+Answer with Command|명령으로 응답|コマンドで応答|使用命令回答
+PromeFTP runs this command in your login shell on this Mac when this question appears. It must print the current code on its first line. The command is saved as plain text; keep secrets out of it.|이 질문이 나타나면 PromeFTP는 이 Mac의 로그인 셸에서 이 명령을 실행합니다. 명령은 첫 줄에 현재 코드를 출력해야 합니다. 명령은 일반 텍스트로 저장되므로 비밀 값은 넣지 마세요.|この質問が表示されると、PromeFTP はこの Mac のログインシェルでこのコマンドを実行します。コマンドは最初の行に現在のコードを出力する必要があります。コマンドはプレーンテキストで保存されるため、秘密情報は含めないでください。|出现此问题时，PromeFTP 会在这台 Mac 的登录 shell 中运行此命令。命令的第一行必须输出当前验证码。命令以纯文本保存，请勿包含机密信息。
+Save and Answer|저장하고 응답|保存して応答|保存并回答
+Authenticator Commands|인증 명령|認証コマンド|验证命令
+Commands that print the current one-time code for a question on this host. The command is saved as text.|이 호스트의 질문에 현재 일회용 코드를 출력하는 명령입니다. 명령은 텍스트로 저장됩니다.|このホストの質問に対して現在のワンタイムコードを出力するコマンドです。コマンドはテキストとして保存されます。|在此主机上为某个问题输出当前一次性验证码的命令。命令以文本形式保存。
+Added from a one-time code question with Use Command. Agents do not run these commands.|일회용 코드 질문에서 명령 사용으로 추가합니다. 에이전트는 이 명령을 실행하지 않습니다.|ワンタイムコードの質問で「コマンドを使用」を選ぶと追加されます。エージェントはこのコマンドを実行しません。|在一次性验证码问题中选择"使用命令"即可添加。代理不会运行这些命令。
+No commands yet. Choose Use Command when a one-time code question appears.|아직 명령이 없습니다. 일회용 코드 질문이 나타나면 명령 사용을 선택하세요.|コマンドはまだありません。ワンタイムコードの質問が表示されたら「コマンドを使用」を選んでください。|暂无命令。出现一次性验证码问题时，选择"使用命令"。
 `.trim().split('\n').map(line => {
   const [key, ko, ja, zh] = line.split('|');
   return [key, { ko, ja, 'zh-Hans': zh }];

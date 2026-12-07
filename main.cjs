@@ -22,6 +22,7 @@ const directoryCompare = require('./directory-compare.cjs');
 const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern } = require('./auth-rules.cjs');
 const stateRules = require('./state-rules.cjs');
 const savedAuth = require('./saved-auth.cjs');
+const authCommand = require('./auth-command.cjs');
 const hostKeyTrust = require('./host-key-trust.cjs');
 const { createWindowRegistry, ownedBy, cascadeBounds } = require('./window-registry.cjs');
 const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceFolderNames, workspaceName } = stateRules;
@@ -106,7 +107,7 @@ const preferencesMethods = new Set([
   'keyboard-shortcuts', 'update-status', 'open-link', 'open-sponsors', 'open-project-license', 'open-license-notices', 'check-for-updates', 'set-automatic-updates',
   'saved-auth-replies', 'reveal-auth-answer', 'move-auth-reply-to-global', 'saved-auto-setting',
   'set-saved-auto-setting', 'transfer-conflict-policy', 'set-transfer-conflict-policy', 'global-auth-rules', 'save-global-auth-rule', 'remove-global-auth-rule',
-  'update-auth-reply', 'remove-auth-reply', 'keychain-preferences', 'set-keychain-preferences',
+  'update-auth-reply', 'remove-auth-reply', 'auth-command-list', 'update-auth-command', 'remove-auth-command', 'keychain-preferences', 'set-keychain-preferences',
   'shortcut-set', 'shortcut-reset', 'shortcut-capture', 'shortcut-diagnostics',
   'agent-info', 'agent-diagnostic', 'agent-enable', 'agent-register', 'agent-revoke', 'agent-save-token', 'agent-clear-token', 'agent-grant', 'agent-grant-bulk', 'agent-answer',
   'agent-history', 'agent-retention', 'agent-export', 'agent-skill',
@@ -844,6 +845,62 @@ handle('move-auth-reply-to-global', async id => {
   return true;
 });
 
+// Authentication commands (one-time codes, for example `otp code pam`). The command is saved as text per bookmark, scope and
+// exact question. It runs only on the app's own connections, when that question arrives. Neither the command's output nor
+// the code is logged, put in an event, or shown in a status line; only the answer goes to the connection.
+function commandText(text) {
+  try { return authCommand.validCommand(text); }
+  catch (error) { throw Error(localized(error.message)); }
+}
+function commandFailure(result) {
+  return Error(localized(result.reason === 'unchanged' ? 'The authenticator code did not change in time.' : 'Authenticator command failed.'));
+}
+handle('test-auth-command', async command => {
+  const result = await authCommand.fetchCode({ run: authCommand.runLoginShell, command: commandText(command) });
+  if (!result.ok) throw commandFailure(result);
+  return { code: result.code };
+});
+handle('save-auth-command', async (id, promptId, command) => {
+  const record = sessions.get(id);
+  const details = record?.prompts.get(promptId);
+  if (!record?.prompts.has(promptId) || !details?.key) throw Error(localized('This question can no longer use an authenticator command.'));
+  const text = commandText(command);
+  const question = normalizedAuthQuestion(details.prompt);
+  const current = state.authCommands?.[details.key];
+  const last = current?.command === text && current.scope === details.scope ? current : {};
+  const result = await authCommand.fetchCode({ run: authCommand.runLoginShell, command: text, lastCode: last.lastCode, lastCodeAt: last.lastCodeAt });
+  if (!result.ok) throw commandFailure(result);
+  // Saved before the answer, so a failed save leaves the question open for another try.
+  await updateState(next => {
+    (next.authCommands ??= {})[details.key] = {
+      scope: details.scope, host: details.host, prompt: question, command: text, lastCode: result.code, lastCodeAt: Date.now(),
+    };
+  });
+  if (sessions.get(id) !== record || !record.prompts.has(promptId) || !record.connection?.answer(promptId, result.code)) {
+    throw Error(localized('This question is no longer waiting for an answer.'));
+  }
+  record.autoAnswered.add(question);
+  record.prompts.delete(promptId);
+  tell(id, 'auto-answer', { question, source: 'Authenticator command' });
+});
+handle('auth-command-list', () => Object.entries(state.authCommands || {})
+  .filter(([, entry]) => typeof entry === 'object' && typeof entry?.command === 'string')
+  .map(([id, { host, prompt, command }]) => ({ id, host, prompt, command })));
+handle('update-auth-command', async (id, command) => {
+  const text = commandText(command);
+  await updateState(next => {
+    const entry = next.authCommands?.[id];
+    if (!entry?.command) throw Error(localized('Authenticator command no longer exists.'));
+    entry.command = text;
+    // A code from the old command must not block the new one.
+    delete entry.lastCode;
+    delete entry.lastCodeAt;
+  });
+});
+handle('remove-auth-command', id => updateState(next => {
+  if (next.authCommands && Object.hasOwn(next.authCommands, id)) delete next.authCommands[id];
+}));
+
 handle('global-auth-rules', () => (state.globalAuthRules || []).map(({ id, prompt, match }) => ({
   id, prompt, match: match === 'regex' ? 'regex' : 'exact',
 })));
@@ -1048,6 +1105,31 @@ async function showHostKeyPrompt(id, record, config, value) {
   }
 }
 
+// Answers a question with the saved command for this bookmark and question. Returns true when it answered.
+async function answerWithCommand(id, record, value, details) {
+  const question = normalizedAuthQuestion(value.prompt);
+  const saved = state.authCommands?.[details.key];
+  if (!saved?.command || saved.scope !== details.scope || saved.prompt !== question || record.autoAnswered.has(question)) return false;
+  const result = await authCommand.fetchCode({
+    run: authCommand.runLoginShell, command: saved.command, lastCode: saved.lastCode, lastCodeAt: saved.lastCodeAt,
+    onWait: () => tell(id, 'auth-info', localized('Waiting for a new authenticator code…')),
+  });
+  if (sessions.get(id) !== record || !record.prompts.has(value.id) || record.autoAnswered.has(question)) return false;
+  if (!result.ok) {
+    tell(id, 'auth-storage-error', commandFailure(result).message);
+    return false;
+  }
+  if (!record.connection?.answer(value.id, result.code)) return false;
+  record.autoAnswered.add(question);
+  record.prompts.delete(value.id);
+  tell(id, 'auto-answer', { question, source: 'Authenticator command' });
+  updateState(next => {
+    const entry = next.authCommands?.[details.key];
+    if (entry?.command === saved.command) { entry.lastCode = result.code; entry.lastCodeAt = Date.now(); }
+  }).catch(() => tell(id, 'auth-storage-error', localized('Could not save the authenticator state.')));
+  return true;
+}
+
 async function showAuthPrompt(id, record, config, value) {
   let details;
   let savedAnswer;
@@ -1099,6 +1181,10 @@ async function showAuthPrompt(id, record, config, value) {
     tell(id, 'auto-answer', { question, source: 'Saved answer' });
     migrateSaved();
     return;
+  }
+  if (details && value.canRemember && state.useStoredAuthOnConnect !== false && state.useSavedRepliesAutomatically !== false) {
+    if (await answerWithCommand(id, record, value, details)) return;
+    if (sessions.get(id) !== record || !record.prompts.has(value.id)) return;
   }
   if (record.globalAuth && state.useStoredAuthOnConnect !== false && value.canRemember && value.prompt) {
     globalRule = findGlobalRule(state.globalAuthRules || [], value.prompt, matchesGlobalPattern);

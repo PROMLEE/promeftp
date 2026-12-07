@@ -57,8 +57,9 @@ test('preferences allow-list only names handled methods', () => {
 // then 117 with open-tabs-window (move a tab to a new window).
 // then 118 with local-shortcuts (the Local line folder shortcuts).
 // then 119 with transfer-resend (send a history row's file again).
+// then 124 with the authentication command channels (test-auth-command, save-auth-command, auth-command-list, update-auth-command, remove-auth-command).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (119 handlers)', () => {
-  assert.equal(handledSet.size, 119);
-  assert.equal(exposedSet.size, 119);
+test('the surface sizes match the current app (124 handlers)', () => {
+  assert.equal(handledSet.size, 124);
+  assert.equal(exposedSet.size, 124);
 });

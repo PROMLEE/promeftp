@@ -75,6 +75,14 @@ OpenSSH keyboard-interactive authentication can show password, OTP, or other PAM
 
 Global rules use exact questions or RE2 regular expressions. For example, `^Password:$` matches that whole prompt, and `\n` matches a line break inside a question. Rules send a fixed reply once per matching question per connection. Connection-specific rules and saved replies take priority. Use global rules only for answers appropriate across the hosts you connect to. Leave one-time codes unsaved. **Authentication Activity** shows the question, time, and rule source for automatic replies.
 
+## Answer OTP prompts with a command
+
+For a one-time code question, you can have PromeFTP run a command that prints the current code, such as `otp code pam` from a local OTP tool. When the question appears, choose **Use Command…** in the authentication prompt. The dialog starts with `otp code pam`; edit it if your tool uses another name. **Test** runs the command once and shows the code so you can compare it with your phone app. **Save and Answer** saves the command for this bookmark and this exact question, then answers the prompt with a fresh run.
+
+The command runs in your login shell on this Mac, so tools on your `PATH` (for example Homebrew) are found as they are in Terminal. It gets no input, must print the code on the first line, and has 10 seconds. Output that is not a 4 to 10 digit code, a failed command, or a timeout leaves the question to you. If the same code comes back right after it was used, PromeFTP runs the command again every 2 seconds for up to 35 seconds. The command is saved as plain text in your local profile file, so keep secrets out of it. The code and the command's output are not written to logs, history or activity; only the reply goes to the server.
+
+Saved commands are listed in **Preferences → Authentication → Authenticator Commands**, where you can edit the command or remove it. Agents do not run these commands. An agent's OTP question still goes to you.
+
 ## Preferences and About
 
 Open **PromeFTP → Preferences…** or press **⌘,**. General contains language, appearance, and SSH config. Terminal contains font and buffer options. Authentication manages PAM answers and Shortcuts lists key bindings. Open **About** for the version, build, update controls and last check, and license notices.
