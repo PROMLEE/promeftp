@@ -23,7 +23,10 @@ function checkAuthPattern({ match, pattern, sample }) {
   const rule = { prompt: String(pattern ?? '').trim(), match: match === 'regex' ? 'regex' : 'exact' };
   const question = normalizedAuthQuestion(String(sample ?? ''));
   if (rule.match !== 'regex') {
-    return { valid: true, matches: rule.prompt === sample || rule.prompt === question, reason: '' };
+    // The same exact compares as findGlobalRule and otpMatches, including the trailing-space fallback.
+    const exact = rule.prompt === sample || rule.prompt === question
+      || rule.prompt === question.trimEnd() || rule.prompt === String(sample ?? '').trimEnd();
+    return { valid: true, matches: exact, reason: '' };
   }
   try { globalPattern(rule.prompt); }
   catch (error) {

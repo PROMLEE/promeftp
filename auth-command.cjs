@@ -63,7 +63,9 @@ function selectOtpEntry({ entries = [], globalId = '', value = '' }) {
 function otpMatches(entry, prompt, matches = matchesGlobalPattern) {
   const question = normalizedAuthQuestion(prompt);
   if (entry.match === 'regex') return matches(entry, question);
-  return entry.prompt === prompt || entry.prompt === question;
+  // Saved prompts are trimmed, so the trailing spaces of the question are ignored after the exact compares fail.
+  return entry.prompt === prompt || entry.prompt === question
+    || entry.prompt === question.trimEnd() || entry.prompt === prompt.trimEnd();
 }
 
 // Runs the command with fetchCode's rules. Results:
