@@ -74,6 +74,10 @@
           <p><code>^Password:$</code> matches the whole question. <code>\n</code> matches a line break in one question. <code>(?i)</code> ignores case.</p>
         </details>
         <div id="global-auth-list"></div>
+        <div class="global-auth-heading"><h3 data-tip="Commands that print the current one-time code for a question. A bookmark picks one in its Options, or the one for all hosts is used.">OTP Commands</h3><button type="button" id="add-otp">Add OTP…</button></div>
+        <p class="settings-note">The command runs in your login shell, as Terminal does, and must print the code as its last line. Agents do not run these commands.</p>
+        <div id="otp-list"></div>
+        <p id="otp-message" role="status"></p>
         <h3 data-tip="Answers saved after a successful sign-in on one connection. They are used only for that host.">Per-Host Answers</h3>
         <label class="settings-check"><input id="saved-auto" type="checkbox" data-tip="On: send the saved answer right away. Off: fill the field and wait for you to press Send.">Send saved answers automatically</label>
         <div id="saved-auth-list"></div>
@@ -241,9 +245,23 @@
   </dialog>
   <p id="preferences-error" role="status" hidden></p>
 </main>
-  <dialog id="auth-editor-dialog" aria-labelledby="auth-editor-title">
+  <dialog id="auth-editor-dialog" class="pref-sheet" aria-labelledby="auth-editor-title">
     <h3 id="auth-editor-title"></h3>
     <form id="auth-editor-form" class="auth-editor-form"></form>
+  </dialog>
+  <dialog id="otp-editor-dialog" class="pref-sheet" aria-labelledby="otp-editor-title">
+    <h3 id="otp-editor-title"></h3>
+    <form id="otp-editor-form" class="auth-editor-form">
+      <label>Name<input name="name" maxlength="40" required autocomplete="off" spellcheck="false"></label>
+      <label>Command<input name="command" maxlength="500" required placeholder="e.g. otp code pam" autocomplete="off" spellcheck="false"></label>
+      <label>Question matching<select name="match"><option value="exact">Exact match</option><option value="regex">Regular expression</option></select></label>
+      <label>Question<input name="prompt" maxlength="1000" required autocomplete="off" spellcheck="false"></label>
+      <label class="settings-check"><input name="useForAll" type="checkbox"> Use for all hosts</label>
+      <div class="otp-test"><button type="button" id="otp-test">Test</button><span id="otp-test-code" aria-live="polite"></span></div>
+      <label class="otp-test-question">Test question<input id="otp-test-question" autocomplete="off" spellcheck="false"><small id="otp-test-result" aria-live="polite"></small></label>
+      <p id="otp-editor-message" class="error" role="status"></p>
+      <div class="actions"><button id="otp-editor-cancel" type="button">Cancel</button><button class="primary" type="submit">Save</button></div>
+    </form>
   </dialog>
 </body>
 </html>

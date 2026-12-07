@@ -8,9 +8,59 @@ function showError(error) {
   message.textContent = error.message;
   message.hidden = false;
 }
-// Saved answers and global rules are rows. Editing happens in a sheet, and a deleted global rule can be restored for five seconds.
+// The default for the list renderers: a load is current unless refreshPamPreferences has started a newer one.
+const isAuthenticationVisible = () => true;
+// Rows in the authentication lists: text on the left, a ⋯ menu on the right. The menu is positioned with fixed
+// coordinates when it opens, so the settings scroll area does not clip it.
 let authUndoTimer = 0;
+let otpSnapshot = { entries: [], globalOtpId: '' };
 const authDescribe = entry => entry.prompt || '';
+// Places an open menu under its ⋯ button, or above it when there is no room below. A menu whose button scrolled
+// out of view closes.
+function placeAuthMenu(more, menu) {
+  const rect = more.getBoundingClientRect();
+  if (rect.bottom < 0 || rect.top > innerHeight) { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); return; }
+  menu.style.position = 'fixed';
+  menu.style.right = Math.max(8, innerWidth - rect.right) + 'px';
+  menu.style.top = rect.bottom + 4 + 'px';
+  const height = menu.offsetHeight;
+  if (rect.bottom + 4 + height > innerHeight - 8) menu.style.top = Math.max(8, rect.top - height - 4) + 'px';
+}
+function openAuthMenu(more, menu) {
+  more.scrollIntoView({ block: 'nearest' });
+  menu.hidden = false;
+  more.setAttribute('aria-expanded', 'true');
+  placeAuthMenu(more, menu);
+}
+function closeAuthMenus(except) {
+  for (const menu of document.querySelectorAll('.auth-menu:not([hidden])')) {
+    if (menu === except) continue;
+    menu.hidden = true;
+    menu.parentElement.querySelector('.icon-button')?.setAttribute('aria-expanded', 'false');
+  }
+}
+document.addEventListener('click', event => {
+  for (const menu of document.querySelectorAll('.auth-menu:not([hidden])')) {
+    if (!menu.parentElement.contains(event.target)) closeAuthMenus(menu);
+  }
+}, true);
+byId('settings-content').addEventListener('scroll', () => {
+  for (const menu of document.querySelectorAll('.auth-menu:not([hidden])')) placeAuthMenu(menu.parentElement.querySelector('.icon-button'), menu);
+}, { passive: true });
+// Edit (optional), then the ⋯ menu. Each menu item closes the menu before it runs.
+function rowActions(items, edit) {
+  const actions = document.createElement('div');
+  actions.className = 'auth-row-actions';
+  const menu = document.createElement('div');
+  menu.className = 'auth-menu';
+  menu.hidden = true;
+  const more = iconButton('more', 'More actions', () => { if (menu.hidden) openAuthMenu(more, menu); else closeAuthMenus(menu); });
+  more.setAttribute('aria-expanded', 'false');
+  for (const [label, action] of items) menu.append(button(label, () => { menu.hidden = true; action(); }));
+  if (edit) actions.append(button(edit[0], edit[1]));
+  actions.append(more, menu);
+  return actions;
+}
 function authRow(entry, kind) {
   const row = document.createElement('div');
   row.className = 'auth-row';
@@ -31,18 +81,10 @@ function authRow(entry, kind) {
     host.textContent = entry.host;
     text.append(host);
   }
-  const actions = document.createElement('div');
-  actions.className = 'auth-row-actions';
-  const menu = document.createElement('div');
-  menu.className = 'auth-menu';
-  menu.hidden = true;
-  const more = iconButton('more', 'More actions', () => { menu.hidden = !menu.hidden; });
-  more.setAttribute('aria-expanded', 'false');
-  more.addEventListener('click', () => more.setAttribute('aria-expanded', String(!menu.hidden)));
-  if (kind === 'host') menu.append(button(t('Move to All Hosts'), () => moveAuthReply(entry)));
-  menu.append(button(t('Delete'), () => deleteAuthEntry(kind, entry)));
-  actions.append(button(t('Edit'), () => openAuthEditor(kind, entry)), more, menu);
-  row.append(text, actions);
+  const items = [];
+  if (kind === 'host') items.push([t('Move to All Hosts'), () => moveAuthReply(entry)]);
+  items.push([t('Delete'), () => deleteAuthEntry(kind, entry)]);
+  row.append(text, rowActions(items, [t('Edit'), () => openAuthEditor(kind, entry)]));
   return row;
 }
 function authEmpty(message) {
@@ -52,8 +94,124 @@ function authEmpty(message) {
   return empty;
 }
 async function refreshAuthLists() {
-  await Promise.all([renderSavedAuthReplies(), renderGlobalAuthRules()]);
+  await Promise.all([renderSavedAuthReplies(), renderGlobalAuthRules(), refreshOtpCommands()]);
 }
+// OTP commands: name, command and question. The badge marks the command used for all hosts.
+async function refreshOtpCommands(isCurrent = isAuthenticationVisible) {
+  const snapshot = await api['otp-list']();
+  if (!isCurrent()) return;
+  otpSnapshot = snapshot;
+  byId('otp-list').replaceChildren(...(snapshot.entries.length
+    ? snapshot.entries.map(entry => otpRow(entry))
+    : [authEmpty('No OTP commands yet. Add one here, then choose it for a bookmark or for all hosts.')]));
+}
+function otpRow(entry) {
+  const row = document.createElement('div');
+  row.className = 'auth-row';
+  const text = document.createElement('div');
+  text.className = 'auth-row-text';
+  const global = entry.id === otpSnapshot.globalOtpId;
+  if (global) {
+    const badge = document.createElement('span');
+    badge.className = 'auth-badge';
+    badge.textContent = t('All hosts');
+    text.append(badge);
+  }
+  const name = document.createElement('strong');
+  name.textContent = entry.name;
+  const command = document.createElement('small');
+  command.className = 'otp-command';
+  command.textContent = entry.command;
+  const question = document.createElement('small');
+  question.textContent = t(entry.match === 'regex' ? 'Regular expression' : 'Exact match') + ': ' + entry.prompt;
+  text.append(name, command, question);
+  row.append(text, rowActions([
+    [t('Edit'), () => openOtpEditor(entry)],
+    [t(global ? 'Stop Using for All Hosts' : 'Use for All Hosts'), () => setGlobalOtp(global ? '' : entry.id)],
+    [t('Delete'), () => deleteOtp(entry)],
+  ]));
+  return row;
+}
+async function setGlobalOtp(id) {
+  try {
+    await api['set-global-otp'](id);
+    await refreshOtpCommands();
+  } catch (error) { byId('otp-message').textContent = error.message; }
+}
+async function deleteOtp(entry) {
+  const wasGlobal = entry.id === otpSnapshot.globalOtpId;
+  try { await api['remove-otp-command'](entry.id); }
+  catch (error) { byId('otp-message').textContent = error.message; return; }
+  await refreshOtpCommands();
+  // Bookmarks that used the entry fall back to the all-host command until the entry is restored.
+  showAuthUndo(t('Deleted'), async () => {
+    await api['save-otp-command']({ id: entry.id, name: entry.name, command: entry.command, prompt: entry.prompt, match: entry.match, useForAll: wasGlobal });
+    await refreshOtpCommands();
+  });
+}
+function updateOtpTestRow() {
+  const form = byId('otp-editor-form');
+  const regex = form.elements.namedItem('match').value === 'regex';
+  byId('otp-test-question').closest('label').hidden = !regex;
+  byId('otp-test-result').textContent = '';
+  if (!regex || !byId('otp-test-question').value) return;
+  const outcome = authPatternMatches(form.elements.namedItem('prompt').value, byId('otp-test-question').value);
+  byId('otp-test-result').textContent = outcome === null ? t('Not a valid pattern') : t(outcome ? 'Matches' : 'Does not match');
+}
+function openOtpEditor(entry) {
+  closeAuthMenus();
+  const dialog = byId('otp-editor-dialog');
+  const form = byId('otp-editor-form');
+  byId('otp-editor-title').textContent = t(entry ? 'Edit OTP Command' : 'Add OTP Command');
+  form.elements.namedItem('name').value = entry?.name || '';
+  form.elements.namedItem('command').value = entry?.command || '';
+  form.elements.namedItem('match').value = entry?.match === 'regex' ? 'regex' : 'exact';
+  form.elements.namedItem('prompt').value = entry?.prompt || '';
+  form.elements.namedItem('useForAll').checked = Boolean(entry && entry.id === otpSnapshot.globalOtpId);
+  form.dataset.id = entry?.id || '';
+  byId('otp-test-question').value = '';
+  byId('otp-test-code').textContent = '';
+  byId('otp-editor-message').textContent = '';
+  updateOtpTestRow();
+  dialog.showModal();
+  form.elements.namedItem('name').focus();
+}
+byId('add-otp').addEventListener('click', () => openOtpEditor(null));
+byId('otp-editor-cancel').addEventListener('click', () => byId('otp-editor-dialog').close());
+byId('otp-editor-dialog').addEventListener('close', () => { byId('otp-test-code').textContent = ''; });
+byId('otp-editor-form').elements.namedItem('match').addEventListener('change', updateOtpTestRow);
+byId('otp-editor-form').elements.namedItem('prompt').addEventListener('input', updateOtpTestRow);
+byId('otp-test-question').addEventListener('input', updateOtpTestRow);
+byId('otp-test').addEventListener('click', async () => {
+  const form = byId('otp-editor-form');
+  byId('otp-test-code').textContent = '';
+  byId('otp-editor-message').textContent = '';
+  try {
+    const { code } = await api['test-otp-command'](form.elements.namedItem('command').value);
+    byId('otp-test-code').textContent = t('Code') + ': ' + code.slice(0, Math.ceil(code.length / 2)) + ' ' + code.slice(Math.ceil(code.length / 2));
+  } catch (error) { byId('otp-editor-message').textContent = error.message; }
+});
+byId('otp-editor-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = byId('otp-editor-form');
+  const message = byId('otp-editor-message');
+  const save = form.querySelector('button.primary');
+  save.disabled = true;
+  try {
+    await api['save-otp-command']({
+      id: form.dataset.id || undefined,
+      name: form.elements.namedItem('name').value,
+      command: form.elements.namedItem('command').value,
+      prompt: form.elements.namedItem('prompt').value,
+      match: form.elements.namedItem('match').value,
+      useForAll: form.elements.namedItem('useForAll').checked,
+    });
+    byId('otp-editor-dialog').close();
+    await refreshOtpCommands();
+    byId('otp-message').textContent = t('Saved');
+  } catch (error) { message.textContent = error.message; }
+  finally { save.disabled = false; }
+});
 async function renderSavedAuthReplies(isCurrent = isAuthenticationVisible) {
   const entries = await api['saved-auth-replies']();
   if (!isCurrent()) return;
@@ -107,6 +265,7 @@ function authPatternMatches(pattern, sample) {
   } catch { return null; }
 }
 function openAuthEditor(kind, entry) {
+  closeAuthMenus();
   const dialog = byId('auth-editor-dialog');
   const form = byId('auth-editor-form');
   const isNew = !entry;
@@ -125,7 +284,6 @@ function openAuthEditor(kind, entry) {
   question.value = entry?.prompt || '';
   question.maxLength = 1000;
   question.required = kind === 'global';
-  question.readOnly = kind !== 'global';
   question.setAttribute('aria-label', t('PAM question or pattern'));
   question.placeholder = match.value === 'regex' ? t('Question pattern, e.g. ^OTP code.*:$') : t('Exact PAM question');
   const answer = document.createElement('input');
@@ -156,13 +314,23 @@ function openAuthEditor(kind, entry) {
   const actions = document.createElement('div');
   actions.className = 'actions';
   actions.append(cancel, save);
-  const fields = kind === 'global'
-    ? [['Question matching', match], ['PAM question or pattern', question]]
-    : [['PAM question or pattern', question]];
-  for (const [label, control] of fields) {
-    const row = document.createElement('label');
-    row.textContent = t(label);
-    row.append(control);
+  if (kind === 'global') {
+    for (const [label, control] of [['Question matching', match], ['PAM question or pattern', question]]) {
+      const row = document.createElement('label');
+      row.textContent = t(label);
+      row.append(control);
+      form.append(row);
+    }
+  } else {
+    // A saved answer is tied to its question; the question is shown, not edited.
+    const row = document.createElement('div');
+    row.className = 'auth-static-field';
+    const label = document.createElement('span');
+    label.textContent = t('Question');
+    const text = document.createElement('p');
+    text.className = 'auth-static-question';
+    text.textContent = entry.prompt || '';
+    row.append(label, text);
     form.append(row);
   }
   form.append(passwordField(answer));
@@ -196,7 +364,8 @@ function openAuthEditor(kind, entry) {
   (kind === 'global' ? question : answer).focus();
 }
 byId('add-global-auth').addEventListener('click', () => openAuthEditor('global'));
-byId('auth-editor-dialog').addEventListener('close', () => { byId('auth-editor-form').replaceChildren(); });
+// The close event runs as a later task, so a dialog opened again in the meantime keeps its form.
+byId('auth-editor-dialog').addEventListener('close', () => { if (!byId('auth-editor-dialog').open) byId('auth-editor-form').replaceChildren(); });
 
 const settingsPages = [...terminalDialog.querySelectorAll('[data-settings-page]')];
 function showSettingsPage(page) {
@@ -378,6 +547,7 @@ function clearPamPreferences() {
   pamLoad++;
   byId('saved-auth-list').replaceChildren();
   byId('global-auth-list').replaceChildren();
+  byId('otp-list').replaceChildren();
 }
 async function refreshPamPreferences() {
   const load = ++pamLoad;
@@ -389,7 +559,7 @@ async function refreshPamPreferences() {
   try {
     const [automatic, keychain] = await Promise.all([
       api['saved-auto-setting'](), api['keychain-preferences'](),
-      renderSavedAuthReplies(isCurrent), renderGlobalAuthRules(isCurrent),
+      renderSavedAuthReplies(isCurrent), renderGlobalAuthRules(isCurrent), refreshOtpCommands(isCurrent),
     ]);
     if (isCurrent()) {
       savedAuto.checked = automatic;

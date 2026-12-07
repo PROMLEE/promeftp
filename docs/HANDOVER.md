@@ -53,7 +53,7 @@ PromeFTP는 macOS 13 이상, Apple Silicon 전용 Electron 앱이다. SSH 터미
 | `agent-transport.cjs` | CLI와 앱 사이의 요청 처리, SSH stderr 분류 (`sshOwnLine`) |
 | `agent-skills.cjs`, `skills/promeftp/SKILL.md` | 다섯 개 에이전트 도구에 스킬을 설치하는 코드와 스킬 원본 |
 | `openssh.cjs` | `ssh -G`와 `Host`·`Include` 파싱, 별칭 해석 |
-| `host-key-trust.cjs`, `saved-auth.cjs`, `auth-rules.cjs`, `askpass.cjs` | 호스트 키 신뢰, 저장된 인증 응답, 전역 규칙, `SSH_ASKPASS` 응답 |
+| `host-key-trust.cjs`, `saved-auth.cjs`, `auth-rules.cjs`, `auth-command.cjs`, `askpass.cjs` | 호스트 키 신뢰, 저장된 인증 응답, 전역 규칙, OTP 명령(OTP 코드 출력 명령), `SSH_ASKPASS` 응답 |
 | `terminal-triggers.cjs`, `state-rules.cjs` | 터미널 트리거와 상태 규칙 |
 | `path-favorites.cjs`, `alias-search.js`, `backup-names.js` | SFTP 경로 즐겨찾기, 별칭 검색, 백업 이름 규칙 |
 | `transfer-service.cjs`, `transfer-conflicts.cjs`, `directory-compare.cjs` | 전송 큐와 이력, 충돌 정책, 폴더 비교 |
@@ -113,7 +113,7 @@ npm test                  # node --test test/*.test.cjs
 | 렌더러 UI | `renderer-reconnect`, `workspace-*`, `file-*`, `sftp-tree-*`, `transfer-drawer-resize`, `close-workspace-tab`, `move-tab-window`, `finder-drag-out` 등 | Playwright와 Chromium으로 렌더러를 띄우고 `window.promeftp`를 가짜로 바꿔 검사한다 |
 
 - 렌더러 UI 테스트는 Playwright나 Chromium이 없으면 건너뛴다. CI(`macos-latest`)는 Playwright를 설치하지 않으므로 이 테스트는 CI에서 실행되지 않는다. UI를 바꿨다면 Mac에서 직접 실행하고 결과를 PR에 적는다.
-- `ipc-surface.test.cjs`는 핸들러 개수(119개)를 고정한다. IPC 채널을 추가하거나 제거하면 이 숫자도 고친다.
+- `ipc-surface.test.cjs`는 핸들러 개수(125개)를 고정한다. IPC 채널을 추가하거나 제거하면 이 숫자도 고친다.
 - `window-registry.test.cjs`는 `sharedStateKeys` 배열의 텍스트와, `main.cjs`가 `require`하는 모든 로컬 모듈이 `build-macos.sh`에 복사되는지 검사한다.
 - 테스트는 소스 텍스트를 읽는 방식이 많아서, 코드 위치를 옮기면 깨질 수 있다. 의도한 변경이면 테스트도 같이 고친다.
 

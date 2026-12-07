@@ -75,6 +75,16 @@ OpenSSH keyboard-interactive authentication can show password, OTP, or other PAM
 
 Global rules use exact questions or RE2 regular expressions. For example, `^Password:$` matches that whole prompt, and `\n` matches a line break inside a question. Rules send a fixed reply once per matching question per connection. Connection-specific rules and saved replies take priority. Use global rules only for answers appropriate across the hosts you connect to. Leave one-time codes unsaved. **Authentication Activity** shows the question, time, and rule source for automatic replies.
 
+## OTP commands
+
+For a one-time code question, you can save commands that print the current code, such as `otp code pam` from a local OTP tool. Add them in **Preferences → Authentication → OTP Commands**. Each has a name, the command, and the question it answers, matched exactly or with a regular expression. **Test** runs the command once and shows the code so you can compare it with your phone app.
+
+Choose a command for a bookmark in its **Options → OTP**: the all-host command (the one marked **All hosts**), a specific command, or **Off**. When a bookmark connects and its question matches, PromeFTP runs the chosen command and answers. If no bookmark choice applies, the all-host command is used. Saved answers are tried first, then OTP commands, then **All-Host Rules**, then the prompt.
+
+When a question appears in the authentication prompt, choose **Use OTP…** to pick a saved command or create one. The question is filled in; **Save and Answer** sets this bookmark to that command and answers the prompt. Agents never run these commands, and an agent's OTP question still goes to you.
+
+Commands run in an interactive login shell (`-ilc`) on this Mac, as in Terminal, so tools on your `PATH` and functions from your shell startup files are found. The command gets no input. The code must be the last non-empty line of its output, 4 to 10 digits; earlier lines, such as shell banners, are ignored. It has 10 seconds. A failed command, a timeout, or other output leaves the question to you. If the same code comes back right after it was used, PromeFTP runs the command again every 2 seconds for up to 35 seconds. Commands are saved as plain text in your local profile file, so keep secrets out of them. PromeFTP never stores a code: the last code per command lives in memory only. Codes and command output are not written to logs, history or activity; only the reply goes to the server.
+
 ## Preferences and About
 
 Open **PromeFTP → Preferences…** or press **⌘,**. General contains language, appearance, and SSH config. Terminal contains font and buffer options. Authentication manages PAM answers and Shortcuts lists key bindings. Open **About** for the version, build, update controls and last check, and license notices.

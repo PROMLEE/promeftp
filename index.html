@@ -106,6 +106,8 @@
         <div class="connection-auth-option">
           <label class="check"><input name="pam" type="checkbox" aria-describedby="interactive-help"> Enable keyboard-interactive</label>
           <small id="interactive-help">Enable SSH prompts for passwords, OTP, or PAM challenges. When off, use the SSH config setting.</small>
+                <label class="otp-option">OTP<select name="otp" aria-describedby="otp-help"></select></label>
+          <small id="otp-help">Which saved OTP command answers one-time code questions for this bookmark.</small>
         </div>
         <div class="actions">
           <button name="mode" value="effective">Effective config</button>
@@ -231,6 +233,23 @@
 <dialog id="auth-activity-dialog">
   <div class="dialog-heading"><h2>Authentication Activity</h2><button id="close-auth-activity" data-icon="close" title="Close" aria-label="Close"></button></div>
   <ol id="auth-activity-list"></ol>
+</dialog>
+<dialog id="otp-use-dialog" class="pref-sheet" aria-labelledby="otp-use-title">
+  <div class="dialog-heading"><h2 id="otp-use-title">Answer with OTP</h2><button type="button" id="close-otp-use" data-icon="close" title="Close" aria-label="Close"></button></div>
+  <form id="otp-use-form" class="auth-editor-form">
+    <p id="otp-use-question" class="settings-note"></p>
+    <label>OTP command<select id="otp-use-choice"></select></label>
+    <div id="otp-use-new" class="otp-new" hidden>
+      <label>Name<input id="otp-use-name" maxlength="40" autocomplete="off" spellcheck="false"></label>
+      <label>Command<input id="otp-use-command" maxlength="500" autocomplete="off" spellcheck="false" placeholder="e.g. otp code pam"></label>
+      <label>Question matching<select id="otp-use-match"><option value="exact">Exact match</option><option value="regex">Regular expression</option></select></label>
+      <label>Question<input id="otp-use-prompt" maxlength="1000" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <p class="settings-note">PromeFTP runs the command in your login shell on this Mac, as Terminal does. It must print the current code as its last line.</p>
+    <div class="otp-test"><button id="otp-use-test" type="button">Test</button><span id="otp-use-code" aria-live="polite"></span></div>
+    <p id="otp-use-message" class="error" role="status"></p>
+    <div class="actions"><button id="cancel-otp-use" type="button">Cancel</button><button id="otp-use-save" class="primary">Save and Answer</button></div>
+  </form>
 </dialog>
 <dialog id="guide-dialog">
   <div class="dialog-heading"><h2>Quick Guide</h2><button id="close-guide" data-icon="close" title="Close" aria-label="Close"></button></div>

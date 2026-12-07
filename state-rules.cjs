@@ -6,7 +6,7 @@ function expandHome(value, home) {
   return trimmed.startsWith('~/') ? path.join(home, trimmed.slice(2)) : trimmed;
 }
 function profile(input, home) {
-  const { label = '', host = '', hostname = '', port = null, username = '', keyPath = '', group = '', configPath = '', pam = false } = input;
+  const { label = '', host = '', hostname = '', port = null, username = '', keyPath = '', group = '', configPath = '', pam = false, otp = '' } = input;
   const address = host.trim();
   if (!address || address.startsWith('-') || /[\s\x00]/.test(address)) throw Error('Enter an SSH host or alias.');
   if (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535)) throw Error('Port must be between 1 and 65535.');
@@ -19,6 +19,9 @@ function profile(input, home) {
     label: label.trim() || address, host: address, port, username: username.trim(),
     keyPath: expandHome(keyPath, home), group: group.trim(), configPath: expandHome(configPath, home), pam: Boolean(pam),
     usesAlias: input.usesAlias === true,
+    // Empty (the default) uses the global OTP command, 'off' turns it off, and any other value names an OTP command.
+    // An unknown id acts as empty. The key is left out when empty so bookmarks without one save as before.
+    ...(typeof otp === 'string' && otp && otp.length <= 64 && { otp }),
   };
 }
 function bookmarkFolderNames(snapshot) {
