@@ -716,6 +716,11 @@ New local folder|로컬 폴더 추가|ローカルフォルダを追加|新建�
 New remote folder|원격 폴더 추가|リモートフォルダを追加|新建远程文件夹
 Hide hidden files|숨김 파일 숨기기|隠しファイルを隠す|隐藏隐藏文件
 Duplicate Tab|탭 복제|タブを複製|复制标签页
+Rename Tab…|탭 이름 변경…|タブ名を変更…|重命名标签页…
+Tab Color|탭 색상|タブの色|标签页颜色
+Workspace Color|워크스페이스 색상|ワークスペースの色|工作区颜色
+Tab Color…|탭 색상…|タブの色…|标签页颜色…
+Workspace Color…|워크스페이스 색상…|ワークスペースの色…|工作区颜色…
 Background|배경|背景|背景
 Terminal opacity|터미널 불투명도|ターミナルの不透明度|终端不透明度
 Lower values reveal your desktop wallpaper through the terminal.|값을 낮추면 터미널 뒤로 데스크톱 배경화면이 비칩니다.|値を下げるとターミナル越しにデスクトップの壁紙が見えます。|值越低，桌面壁纸越能透过终端显示。
@@ -864,8 +869,7 @@ Update Saved Workspace…|저장된 워크스페이스 업데이트…|保存済
 Save Workspace…|워크스페이스 저장…|ワークスペースを保存…|保存工作区…
 Save Workspace|워크스페이스 저장|ワークスペースを保存|保存工作区
 Rename Workspace|워크스페이스 이름 변경|ワークスペース名を変更|重命名工作区
-Workspace Color…|워크스페이스 색상…|ワークスペースの色…|工作区颜色…
-Reset Workspace Color|워크스페이스 색상 초기화|ワークスペースの色をリセット|重置工作区颜色
+Tab name (blank to reset)|탭 이름 (비우면 기본값으로)|タブ名（空欄でリセット）|标签页名称（留空则重置）
 Remove Tabs from Workspace|워크스페이스에서 탭 빼기|ワークスペースからタブを外す|从工作区移除标签页
 Set Workspace…|워크스페이스 지정…|ワークスペースを設定…|设置工作区…
 Tab workspace (blank to remove from workspace)|탭의 워크스페이스(비우면 워크스페이스에서 뺌)|タブのワークスペース（空欄でワークスペースから外す）|标签页所属工作区（留空则从工作区移除）

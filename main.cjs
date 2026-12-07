@@ -24,6 +24,7 @@ const stateRules = require('./state-rules.cjs');
 const savedAuth = require('./saved-auth.cjs');
 const hostKeyTrust = require('./host-key-trust.cjs');
 const { createWindowRegistry, ownedBy, cascadeBounds } = require('./window-registry.cjs');
+const { menuTemplate } = require('./context-menu.cjs');
 const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceFolderNames, workspaceName } = stateRules;
 const expandHome = value => stateRules.expandHome(value, app.getPath('home'));
 const profile = input => stateRules.profile(input, app.getPath('home'));
@@ -1173,15 +1174,19 @@ handle('resize', (id, cols, rows) => {
   else openAgentShell(id, view, cols, rows);
 });
 handle('context-menu', entries => new Promise(resolve => {
-  const items = entries.map(item => item === null ? { type: 'separator' } : {
-    label: item.label,
-    enabled: item.enabled !== false,
-    ...(typeof item.checked === 'boolean' && { type: 'checkbox', checked: item.checked }),
-    // Only catalog ids are shown, so the renderer cannot put an arbitrary accelerator in the menu. An empty key shows nothing.
-    ...(shortcutById.has(item.shortcutId) && effectiveShortcut(item.shortcutId) && { accelerator: effectiveShortcut(item.shortcutId) }),
-    click: () => resolve(item.id),
-  });
-  Menu.buildFromTemplate(items).popup({ window: dialogParent(), callback: () => setImmediate(() => resolve(null)) });
+  let template;
+  try {
+    template = menuTemplate(entries, {
+      // Only catalog ids are shown, so the renderer cannot put an arbitrary accelerator in the menu.
+      accelerator: id => shortcutById.has(id) ? effectiveShortcut(id) : undefined,
+      onClick: id => resolve(id),
+    });
+  } catch {
+    // A malformed menu from the renderer is not shown.
+    resolve(null);
+    return;
+  }
+  Menu.buildFromTemplate(template).popup({ window: dialogParent(), callback: () => setImmediate(() => resolve(null)) });
 }));
 
 // A request on a stuck connection never gets an answer. The limit keeps the pane's busy flag from staying set,
