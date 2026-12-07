@@ -1,4 +1,4 @@
-// The tab right-click menu: order of its top-level entries, the Tab Color and Workspace Color submenus, and what a pick does.
+// The tab right-click menu and the shared swatch color dialog (tab, workspace and favorite colors).
 // The renderer runs in a headless Chromium (Playwright) against a stubbed window.promeftp bridge that records context-menu.
 // When Playwright or its browser is not installed, these tests are skipped with that reason.
 const test = require('node:test');
@@ -9,8 +9,8 @@ const root = path.join(__dirname, '..');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch {}
 
-// Every call resolves. context-menu records its entries and answers with the id on window.__pick, a label path such as
-// ['Tab Color', 'Red'] (null means the menu is dismissed).
+// Every call resolves. context-menu records its entries and answers with the id of window.__pick, a label (null means the
+// menu is dismissed). workspaces answers with window.__workspaceList.
 function stubBridge() {
   const defaults = { profiles: [], 'bookmark-folders': [], 'connection-history': [], snippets: [], workspaces: [], 'workspace-folders': [],
     'transfer-list': [], 'config-aliases': [], 'config-files': [], 'terminal-triggers': [], 'keyboard-shortcuts': {}, appearance: {},
@@ -19,12 +19,6 @@ function stubBridge() {
   window.__menus = [];
   window.__pick = null;
   window.__restore = () => {};
-  const idOf = (entries, path) => {
-    const item = entries.find(entry => entry && entry.label === path[0]);
-    if (!item) return null;
-    if (path.length === 1) return item.id;
-    return item.submenu ? idOf(item.submenu, path.slice(1)) : null;
-  };
   window.promeftp = new Proxy({}, { get(_, name) {
     if (name === 'onRestoreTabs') return callback => { window.__restore = callback; };
     if (name.startsWith('on')) return () => {};
@@ -32,9 +26,10 @@ function stubBridge() {
       window.__calls.push({ name, args });
       if (name === 'context-menu') {
         window.__menus.push(args[0]);
-        const path = window.__pick;
+        const label = window.__pick;
         window.__pick = null;
-        return Promise.resolve(path ? idOf(args[0], path) : null);
+        const item = label && args[0].find(entry => entry && entry.label === label);
+        return Promise.resolve(item ? item.id : null);
       }
       if (name === 'open-tabs-window') return Promise.resolve(true);
       if (name === 'workspaces') return Promise.resolve(window.__workspaceList || []);
@@ -77,40 +72,63 @@ const topLabels = page => page.evaluate(() => window.__menus.at(-1).map(entry =>
 const rightClick = page => page.evaluate(() => {
   tabRecords[0].element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
 });
-const submenuLabels = (page, label) => page.evaluate(label => {
-  const parent = window.__menus.at(-1).find(entry => entry && entry.label === label);
-  return parent?.submenu?.map(entry => entry ? { label: entry.label, checked: entry.checked === true, swatch: !!entry.swatch } : null) ?? null;
-}, label);
+// Right-clicks tab 0 and picks a top-level item, which opens its dialog.
+async function pickFromTabMenu(page, label) {
+  await page.evaluate(label => { window.__pick = label; }, label);
+  await rightClick(page);
+  await page.waitForSelector('.swatch-color-dialog[open]');
+}
+// The swatches of the open dialog: label, pressed state, and the dialog title.
+const dialogInfo = page => page.evaluate(() => {
+  const dialog = document.querySelector('.swatch-color-dialog[open]');
+  return {
+    title: dialog?.querySelector('h3')?.textContent,
+    swatches: [...(dialog?.querySelectorAll('.swatch-option') || [])].map(swatch => ({
+      label: swatch.getAttribute('aria-label'), pressed: swatch.getAttribute('aria-pressed') === 'true',
+    })),
+  };
+});
+// Clicks a swatch of the open dialog and waits for it to close.
+async function clickSwatch(page, label) {
+  await page.evaluate(label => {
+    const swatch = document.querySelector(`.swatch-color-dialog[open] .swatch-option[aria-label="${label}"]`);
+    swatch.click();
+  }, label);
+  await page.waitForFunction(() => !document.querySelector('.swatch-color-dialog'));
+}
+
+const presets = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Cyan', 'Indigo', 'Teal', 'Lime', 'Brown'];
+const tabDialogLabels = ['Default', ...presets, 'Custom Color'];
+const workspaceLabels = [
+  'Rename Tab…', 'Duplicate Tab', 'Tab Color…', null,
+  'Close Tab', 'Close Other Tabs', 'Close Tabs to the Right', 'Close Tabs to the Left', 'Close All Tabs', null,
+  'Move to New Window', null,
+  'Set Workspace…', 'Workspace Color…',
+];
 
 test('a normal tab shows its actions in the new order', t => withPage(t, async page => {
   await openTabs(page, [{ name: 'Alpha' }]);
   await rightClick(page);
   assert.deepEqual(await topLabels(page), [
-    'Rename Tab…', 'Duplicate Tab', 'Tab Color', null,
+    'Rename Tab…', 'Duplicate Tab', 'Tab Color…', null,
     'Close Tab', 'Close Other Tabs', 'Close Tabs to the Right', 'Close Tabs to the Left', 'Close All Tabs', null,
     'Move to New Window', null,
     'Set Workspace…',
   ]);
 }));
 
-test('a tab in a workspace adds Workspace Color after Set Workspace', t => withPage(t, async page => {
+test('a tab in a workspace adds Workspace Color… after Set Workspace…', t => withPage(t, async page => {
   await openTabs(page, [{ name: 'Alpha', group: 'Team' }, { name: 'Beta', group: 'Team' }]);
   await rightClick(page);
-  assert.deepEqual(await topLabels(page), [
-    'Rename Tab…', 'Duplicate Tab', 'Tab Color', null,
-    'Close Tab', 'Close Other Tabs', 'Close Tabs to the Right', 'Close Tabs to the Left', 'Close All Tabs', null,
-    'Move to New Window', null,
-    'Set Workspace…', 'Workspace Color',
-  ]);
+  assert.deepEqual(await topLabels(page), workspaceLabels);
 }));
 
 test('an agent tab has no Duplicate Tab and a disabled Move to New Window', t => withPage(t, async page => {
   await openTabs(page, [{ name: 'Alpha' }]);
   await page.evaluate(() => { tabRecords[0].agent = true; });
   await rightClick(page);
-  const labels = await topLabels(page);
-  assert.deepEqual(labels, [
-    'Rename Tab…', 'Tab Color', null,
+  assert.deepEqual(await topLabels(page), [
+    'Rename Tab…', 'Tab Color…', null,
     'Close Tab', 'Close Other Tabs', 'Close Tabs to the Right', 'Close Tabs to the Left', 'Close All Tabs', null,
     'Move to New Window', null,
     'Set Workspace…',
@@ -119,86 +137,112 @@ test('an agent tab has no Duplicate Tab and a disabled Move to New Window', t =>
   assert.equal(enabled, false);
 }));
 
-test('Tab Color lists Default, the 12 presets with swatches, a separator and Choose Color…', t => withPage(t, async page => {
+test('the tab color dialog has Default, the 12 presets and a custom swatch, with no neutrals', t => withPage(t, async page => {
   await openTabs(page, [{ name: 'Alpha' }]);
-  await rightClick(page);
-  assert.deepEqual(await submenuLabels(page, 'Tab Color'), [
-    { label: 'Default', checked: true, swatch: false },
-    ...['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Cyan', 'Indigo', 'Teal', 'Lime', 'Brown']
-      .map(label => ({ label, checked: false, swatch: true })),
-    null,
-    { label: 'Choose Color…', checked: false, swatch: false },
-  ]);
+  await pickFromTabMenu(page, 'Tab Color…');
+  const info = await dialogInfo(page);
+  assert.equal(info.title, 'Tab Color');
+  assert.deepEqual(info.swatches.map(swatch => swatch.label), tabDialogLabels);
+  assert.deepEqual(info.swatches.filter(swatch => swatch.pressed).map(swatch => swatch.label), ['Default']);
+  await clickSwatch(page, 'Default');
 }));
 
-test('picking Red from Tab Color sets the tab color', t => withPage(t, async page => {
+test('picking Red in the tab color dialog sets the tab color', t => withPage(t, async page => {
   await openTabs(page, [{ name: 'Alpha' }]);
-  await page.evaluate(() => { window.__pick = ['Tab Color', 'Red']; });
-  await rightClick(page);
+  await pickFromTabMenu(page, 'Tab Color…');
+  await clickSwatch(page, 'Red');
   const result = await page.evaluate(() => ({ color: tabRecords[0].color, tint: getComputedStyle(tabRecords[0].element).getPropertyValue('--tab-color').trim() }));
   assert.equal(result.color, 'red');
   assert.equal(result.tint.toLowerCase(), '#ef626b');
 }));
 
-test('picking a preset from Workspace Color colors every tab of that workspace', t => withPage(t, async page => {
+test('Default in the tab color dialog clears the tab color', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha', color: 'red' }]);
+  await pickFromTabMenu(page, 'Tab Color…');
+  assert.deepEqual((await dialogInfo(page)).swatches.filter(swatch => swatch.pressed).map(swatch => swatch.label), ['Red']);
+  await clickSwatch(page, 'Default');
+  assert.equal(await page.evaluate(() => tabRecords[0].color), '');
+}));
+
+test('cancelling the tab color dialog keeps the tab color', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha', color: 'blue' }]);
+  await pickFromTabMenu(page, 'Tab Color…');
+  await page.click('.swatch-color-dialog[open] .swatch-color-actions button');
+  await page.waitForFunction(() => !document.querySelector('.swatch-color-dialog'));
+  assert.equal(await page.evaluate(() => tabRecords[0].color), 'blue');
+}));
+
+test('a custom hex tab color is shown as a pressed Custom Color swatch', t => withPage(t, async page => {
+  await openTabs(page, [{ name: 'Alpha', color: '#123456' }]);
+  await pickFromTabMenu(page, 'Tab Color…');
+  const info = await dialogInfo(page);
+  assert.deepEqual(info.swatches.filter(swatch => swatch.pressed).map(swatch => swatch.label), ['Custom Color']);
+  await page.click('.swatch-color-dialog[open] .swatch-color-actions button');
+  await page.waitForFunction(() => !document.querySelector('.swatch-color-dialog'));
+}));
+
+test('the workspace color dialog from the tab menu colors every tab of that workspace', t => withPage(t, async page => {
   await openTabs(page, [{ name: 'Alpha', group: 'Team' }, { name: 'Beta', group: 'Team' }, { name: 'Other' }]);
-  await page.evaluate(() => { window.__pick = ['Workspace Color', 'Blue']; });
-  await rightClick(page);
-  const colors = await page.evaluate(() => tabRecords.map(tab => ({ group: tab.group, groupColor: tab.groupColor, color: tab.color })));
+  await pickFromTabMenu(page, 'Workspace Color…');
+  const info = await dialogInfo(page);
+  assert.equal(info.title, 'Workspace Color');
+  assert.deepEqual(info.swatches.map(swatch => swatch.label), tabDialogLabels);
+  await clickSwatch(page, 'Blue');
+  const colors = await page.evaluate(() => tabRecords.map(tab => ({ group: tab.group, groupColor: tab.groupColor })));
   assert.deepEqual(colors.map(tab => tab.groupColor), ['blue', 'blue', '']);
-  assert.equal(colors[2].group, '');
 }));
 
-test('a custom hex shows a checked Custom item in both submenus', t => withPage(t, async page => {
-  await openTabs(page, [{ name: 'Alpha', group: 'Team', color: '#123456', groupColor: '#123456' }]);
-  await rightClick(page);
-  const tabColor = await submenuLabels(page, 'Tab Color');
-  const custom = tabColor.find(entry => entry && entry.label === 'Custom');
-  assert.deepEqual(custom, { label: 'Custom', checked: true, swatch: true });
-  assert.deepEqual(tabColor.filter(entry => entry && entry.checked).map(entry => entry.label), ['Custom']);
-  assert.deepEqual(tabColor.slice(-3), [null, { label: 'Custom', checked: true, swatch: true }, { label: 'Choose Color…', checked: false, swatch: false }]);
-  const workspaceColor = await submenuLabels(page, 'Workspace Color');
-  assert.ok(workspaceColor.some(entry => entry && entry.label === 'Custom' && entry.checked));
-}));
-
-test('no custom item when the color is a preset', t => withPage(t, async page => {
-  await openTabs(page, [{ name: 'Alpha', color: 'green' }]);
-  await rightClick(page);
-  const tabColor = await submenuLabels(page, 'Tab Color');
-  assert.equal(tabColor.some(entry => entry && entry.label === 'Custom'), false);
-  assert.deepEqual(tabColor.filter(entry => entry && entry.checked).map(entry => entry.label), ['Green']);
-}));
-
-const workspaceColorLabels = [
-  'Default', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Cyan', 'Indigo', 'Teal', 'Lime', 'Brown',
-];
-
-test('the tab strip group header shows a Workspace Color submenu and picking a preset colors the group', t => withPage(t, async page => {
+test('the tab strip group header opens the workspace color dialog and a preset colors the group', t => withPage(t, async page => {
   await openTabs(page, [{ name: 'Alpha', group: 'Team' }, { name: 'Beta', group: 'Team' }]);
-  await page.evaluate(() => { window.__pick = ['Workspace Color', 'Purple']; });
+  await page.evaluate(() => { window.__pick = 'Workspace Color…'; });
   await page.evaluate(() => {
     document.querySelector('.tab-group-label').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
   });
-  const labels = await submenuLabels(page, 'Workspace Color');
-  assert.deepEqual(labels.map(entry => entry && entry.label), [...workspaceColorLabels, null, 'Choose Color…']);
-  assert.ok(labels.slice(1, 13).every(entry => entry.swatch));
-  const colors = await page.evaluate(() => tabRecords.map(tab => tab.groupColor));
-  assert.deepEqual(colors, ['purple', 'purple']);
+  await page.waitForSelector('.swatch-color-dialog[open]');
+  assert.equal((await dialogInfo(page)).title, 'Workspace Color');
+  await clickSwatch(page, 'Purple');
+  assert.deepEqual(await page.evaluate(() => tabRecords.map(tab => tab.groupColor)), ['purple', 'purple']);
 }));
 
-test('the saved workspace menu shows a Workspace Color submenu and picking a preset saves it', t => withPage(t, async page => {
+test('the saved workspace menu saves a preset as its hex and Default saves no color', t => withPage(t, async page => {
   await page.evaluate(() => {
     window.__workspaceList = [{ id: 'ws1', name: 'Saved', tabs: [{ mode: 'local', input: { label: 'Local Shell' } }],
       panes: [{ name: 'Saved', group: '', tree: 0, focus: 0 }], active: 0, color: '' }];
   });
   await page.evaluate(() => renderWorkspaces(byId('sidebar-workspace-list')));
-  await page.evaluate(() => { window.__pick = ['Workspace Color', 'Teal']; });
-  await page.evaluate(() => {
-    document.querySelector('#sidebar-workspace-list .workspace-sidebar-row')
-      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-  });
-  const labels = await submenuLabels(page, 'Workspace Color');
-  assert.deepEqual(labels.map(entry => entry && entry.label), [...workspaceColorLabels, null, 'Choose Color…']);
+  const openMenu = async label => {
+    await page.evaluate(label => { window.__pick = label; }, label);
+    await page.evaluate(() => {
+      document.querySelector('#sidebar-workspace-list .workspace-sidebar-row')
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    });
+  };
+  await openMenu('Workspace Color…');
+  await page.waitForSelector('.swatch-color-dialog[open]');
+  assert.equal((await dialogInfo(page)).title, 'Workspace Color');
+  await clickSwatch(page, 'Teal');
+  await openMenu('Workspace Color…');
+  await page.waitForSelector('.swatch-color-dialog[open]');
+  await clickSwatch(page, 'Default');
   const saved = await page.evaluate(() => window.__calls.filter(call => call.name === 'set-workspace-color').map(call => call.args));
-  assert.deepEqual(saved, [['ws1', 'teal']]);
+  assert.deepEqual(saved, [['ws1', '#32a995'], ['ws1', '']]);
+}));
+
+test('the favorite color dialog keeps the neutrals and has no Default', t => withPage(t, async page => {
+  await page.evaluate(() => { window.__favorite = undefined; pickFavoriteColor('gray').then(value => { window.__favorite = value; }); });
+  await page.waitForSelector('.swatch-color-dialog[open]');
+  const info = await dialogInfo(page);
+  assert.equal(info.title, 'Favorite Color');
+  assert.deepEqual(info.swatches.map(swatch => swatch.label), ['Charcoal', 'Graphite', 'Gray', 'Silver', 'Pearl', ...presets, 'Custom Color']);
+  assert.deepEqual(info.swatches.filter(swatch => swatch.pressed).map(swatch => swatch.label), ['Gray']);
+  await clickSwatch(page, 'Pearl');
+  assert.equal(await page.evaluate(() => window.__favorite), 'pearl');
+}));
+
+test('cancelling the favorite color dialog resolves to undefined', t => withPage(t, async page => {
+  await page.evaluate(() => { window.__favorite = 'unset'; pickFavoriteColor('gray').then(value => { window.__favorite = value; }); });
+  await page.waitForSelector('.swatch-color-dialog[open]');
+  await page.click('.swatch-color-dialog[open] .swatch-color-actions button');
+  await page.waitForFunction(() => window.__favorite !== 'unset');
+  assert.equal(await page.evaluate(() => window.__favorite), undefined);
 }));

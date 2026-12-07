@@ -529,7 +529,7 @@ function renderTabs() {
             renderTabs();
             activate(active, false);
           }],
-          [t('Workspace Color'), colorSubmenu(groupColor, color => {
+          [t('Workspace Color…'), tabColorAction(groupColor, t('Workspace Color'), color => {
             for (const tab of entries) tab.groupColor = color;
             renderTabs();
           })],
@@ -1299,46 +1299,6 @@ const tabColors = { red: '#ef626b', orange: '#e68c45', yellow: '#d5a631', green:
 function validColor(value) {
   return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : tabColors[value] || '';
 }
-function pickColor(current, onPick) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'color-picker-dialog';
-  dialog.dataset.blocking = '';
-  const form = document.createElement('form');
-  form.method = 'dialog';
-  const title = document.createElement('h3');
-  title.textContent = t('Choose Color');
-  const input = document.createElement('input');
-  input.type = 'color';
-  input.value = validColor(current) || '#559cf2';
-  const actions = document.createElement('div');
-  actions.className = 'color-picker-actions';
-  const cancel = button(t('Cancel'), () => dialog.close());
-  const apply = button(t('Apply'), () => { onPick(input.value); dialog.close(); });
-  actions.append(cancel, apply);
-  form.append(title, input, actions);
-  dialog.append(form);
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
-  document.body.append(dialog);
-  dialog.showModal();
-}
-
-// The color submenu of a tab or a workspace: Default, the 12 presets, then Custom when the current color is a hex that is not a
-// preset, then the color dialog. apply receives '' for Default, a preset name or a '#rrggbb' value.
-const tabColorNames = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink',
-  cyan: 'Cyan', indigo: 'Indigo', teal: 'Teal', lime: 'Lime', brown: 'Brown' };
-function colorSubmenu(current, apply) {
-  const hex = typeof current === 'string' && /^#[\da-f]{6}$/i.test(current) ? current.toLowerCase() : '';
-  const presetOfHex = Object.keys(tabColors).find(key => tabColors[key] === hex);
-  const custom = hex && !presetOfHex ? hex : '';
-  return [
-    [t('Default'), () => apply(''), true, !current],
-    ...Object.keys(tabColors).map(key => [t(tabColorNames[key]), () => apply(key), true, current === key || presetOfHex === key, '', tabColors[key]]),
-    null,
-    ...(custom ? [[t('Custom'), () => apply(custom), true, true, '', custom]] : []),
-    [t('Choose Color…'), () => pickColor(current, apply)],
-  ];
-}
-
 // Favorite colors: the neutral family first (the default look), then the tab colors. The neutral values differ by theme in style.css.
 const favoriteColorNames = ['charcoal', 'graphite', 'gray', 'silver', 'pearl'];
 const defaultFavoriteColor = 'gray';
@@ -1348,32 +1308,44 @@ function favoriteColorValue(key) {
   if (Object.hasOwn(tabColors, key)) return tabColors[key];
   return `var(--favorite-${favoriteColorNames.includes(key) ? key : defaultFavoriteColor})`;
 }
-// Resolves to the chosen color key, or undefined when the dialog is cancelled.
-function pickFavoriteColor(current) {
+// The one color dialog. Swatches: Default (allowDefault, an empty circle), the neutral favorite colors (neutrals), the 12
+// tab presets, then a custom swatch with the native color input. Resolves to the chosen key: '' for Default, a neutral or
+// preset name, or a '#rrggbb' value. Resolves to undefined when the dialog is cancelled.
+function pickSwatchColor(current, { title, neutrals = false, allowDefault = false } = {}) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'favorite-color-dialog';
+  dialog.className = 'swatch-color-dialog';
   dialog.dataset.blocking = '';
   const form = document.createElement('form');
   form.method = 'dialog';
-  const title = document.createElement('h3');
-  title.textContent = t('Favorite Color');
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+  // A hex equal to a preset is shown as that preset.
+  const presetOfHex = Object.keys(tabColors).find(key => tabColors[key] === String(current || '').toLowerCase());
+  const selected = presetOfHex || current || '';
+  const keys = [...(allowDefault ? [''] : []), ...(neutrals ? favoriteColorNames : []), ...Object.keys(tabColors)];
   const grid = document.createElement('div');
-  grid.className = 'favorite-swatches';
-  const selected = current || defaultFavoriteColor;
+  grid.className = 'swatch-grid';
+  // Two rows, whatever the number of swatches.
+  grid.style.gridTemplateColumns = `repeat(${Math.ceil((keys.length + 1) / 2)}, 28px)`;
   let picked;
-  for (const key of [...favoriteColorNames, ...Object.keys(tabColors)]) {
+  for (const key of keys) {
     const swatch = document.createElement('button');
     swatch.type = 'button';
-    swatch.className = 'favorite-swatch';
-    swatch.style.setProperty('--swatch', favoriteColorValue(key));
-    swatch.setAttribute('aria-label', t(key[0].toUpperCase() + key.slice(1)));
+    swatch.className = 'swatch-option';
+    if (key === '') {
+      swatch.classList.add('swatch-option-default');
+      swatch.setAttribute('aria-label', t('Default'));
+    } else {
+      swatch.style.setProperty('--swatch', favoriteColorValue(key));
+      swatch.setAttribute('aria-label', t(key[0].toUpperCase() + key.slice(1)));
+    }
     swatch.setAttribute('aria-pressed', String(key === selected));
     swatch.addEventListener('click', () => { picked = key; dialog.close(); });
     grid.append(swatch);
   }
   // Last swatch: any color. The native color input sits over the swatch; its change event picks the hex value.
   const custom = document.createElement('label');
-  custom.className = 'favorite-swatch favorite-swatch-custom';
+  custom.className = 'swatch-option swatch-option-custom';
   custom.title = t('Custom Color');
   custom.setAttribute('aria-label', t('Custom Color'));
   custom.setAttribute('aria-pressed', String(isCustomFavoriteColor(selected)));
@@ -1385,9 +1357,9 @@ function pickFavoriteColor(current) {
   custom.append(input);
   grid.append(custom);
   const actions = document.createElement('div');
-  actions.className = 'color-picker-actions';
+  actions.className = 'swatch-color-actions';
   actions.append(button(t('Cancel'), () => dialog.close()));
-  form.append(title, grid, actions);
+  form.append(heading, grid, actions);
   dialog.append(form);
   return new Promise(resolve => {
     dialog.addEventListener('close', () => { resolve(picked); dialog.remove(); }, { once: true });
@@ -1395,25 +1367,25 @@ function pickFavoriteColor(current) {
     dialog.showModal();
   });
 }
+// The action of a tab or workspace color item: the shared dialog with Default, then apply with the chosen key.
+function tabColorAction(current, title, apply) {
+  return async () => {
+    const color = await pickSwatchColor(current, { title, allowDefault: true });
+    if (color !== undefined) apply(color);
+  };
+}
+// Favorite folder colors: the neutral family, the presets and a custom color. Cancel resolves to undefined.
+function pickFavoriteColor(current) {
+  return pickSwatchColor(current || defaultFavoriteColor, { title: t('Favorite Color'), neutrals: true });
+}
 
-// An entry is [label, action, enabled, checked, shortcutId, swatch]. The fifth item names a catalog shortcut id: the main
-// process shows that shortcut's current key (including a key the user recorded in Settings) beside the label. The sixth is
-// a '#rrggbb' color drawn as a dot. An action that is a list of entries makes a submenu (one level deep).
-// Ids are assigned depth-first, so a flat list uses its own indexes.
+// An entry may name a catalog shortcut id as its fifth item. The main process shows that shortcut's current key
+// (including a key the user recorded in Settings) beside the label.
 async function chooseMenu(entries) {
-  const actions = [];
-  const send = list => list.map(entry => {
-    const id = actions.length;
-    actions.push(null);
-    if (!entry) return null;
-    const [label, action, enabled, checked, shortcutId, swatch] = entry;
-    const item = { id, label, enabled, checked, ...(shortcutId && { shortcutId }), ...(swatch && { swatch }) };
-    if (Array.isArray(action)) item.submenu = send(action);
-    else actions[id] = action;
-    return item;
-  });
-  const key = await api['context-menu'](send(entries));
-  if (key !== null) await actions[key]?.();
+  const key = await api['context-menu'](entries.map((entry, id) => entry && {
+    id, label: entry[0], enabled: entry[2], checked: entry[3], ...(entry[4] && { shortcutId: entry[4] }),
+  }));
+  if (key !== null) await entries[key]?.[1]();
 }
 
 const tooltip = document.createElement('div');
@@ -1639,7 +1611,7 @@ function makeTab(input, mode, options) {
       if (name !== undefined) { record.name = name.trim().slice(0, 80); updateCaption(); select.blur(); }
     }],
     ...(record.agent ? [] : [[t('Duplicate Tab'), () => duplicateTab().catch(showError)]]),
-    [t('Tab Color'), colorSubmenu(record.color, color => { record.color = color; updateCaption(); })],
+    [t('Tab Color…'), tabColorAction(record.color, t('Tab Color'), color => { record.color = color; updateCaption(); })],
     null,
     [t('Close Tab'), () => requestCloseTab(record).catch(showError)],
     ...tabStripMenu(record),
@@ -1654,7 +1626,7 @@ function makeTab(input, mode, options) {
         renderTabs();
       }
     }],
-    ...(record.group ? [[t('Workspace Color'), colorSubmenu(record.groupColor, color => {
+    ...(record.group ? [[t('Workspace Color…'), tabColorAction(record.groupColor, t('Workspace Color'), color => {
       for (const tab of tabRecords) if (tab.group === record.group) tab.groupColor = color;
       renderTabs();
     })]] : []),
@@ -5238,7 +5210,8 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
       if (chosen && await updateWorkspace(saved, chosen, { confirmed: true }) && !sidebar) workspaceMessage.textContent = t('Workspace updated');
     }, tabRecords.some(tab => !tab.agent)],
     [saved.autoUpdate ? t('Turn Off Auto-Update') : t('Turn On Auto-Update'), () => setWorkspaceAutoUpdate(saved, !saved.autoUpdate)],
-    [t('Workspace Color'), colorSubmenu(saved.color || '', color => setWorkspaceColor(saved, color))],
+    // A saved workspace stores #rrggbb only, so a preset name is saved as its hex; Default saves '' (no color).
+    [t('Workspace Color…'), tabColorAction(saved.color || '', t('Workspace Color'), color => setWorkspaceColor(saved, validColor(color)))],
     [t('Rename Workspace…'), async () => {
       const name = await askName(saved.name, 'Rename workspace');
       if (name === undefined) return;

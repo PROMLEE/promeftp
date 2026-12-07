@@ -24,7 +24,7 @@ const stateRules = require('./state-rules.cjs');
 const savedAuth = require('./saved-auth.cjs');
 const hostKeyTrust = require('./host-key-trust.cjs');
 const { createWindowRegistry, ownedBy, cascadeBounds } = require('./window-registry.cjs');
-const { menuTemplate, swatchBitmap } = require('./context-menu.cjs');
+const { menuTemplate } = require('./context-menu.cjs');
 const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceFolderNames, workspaceName } = stateRules;
 const expandHome = value => stateRules.expandHome(value, app.getPath('home'));
 const profile = input => stateRules.profile(input, app.getPath('home'));
@@ -1173,22 +1173,12 @@ handle('resize', (id, cols, rows) => {
   if (view.shell) view.shell.resize(cols, rows);
   else openAgentShell(id, view, cols, rows);
 });
-// Swatch icons for the color items of a context menu, cached by color.
-const swatchImages = new Map();
-function swatchImage(hex) {
-  const key = hex.toLowerCase();
-  if (!swatchImages.has(key)) {
-    swatchImages.set(key, nativeImage.createFromBitmap(swatchBitmap(key), { width: 32, height: 32, scaleFactor: 2 }));
-  }
-  return swatchImages.get(key);
-}
 handle('context-menu', entries => new Promise(resolve => {
   let template;
   try {
     template = menuTemplate(entries, {
       // Only catalog ids are shown, so the renderer cannot put an arbitrary accelerator in the menu.
       accelerator: id => shortcutById.has(id) ? effectiveShortcut(id) : undefined,
-      swatch: swatchImage,
       onClick: id => resolve(id),
     });
   } catch {

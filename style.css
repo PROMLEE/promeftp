@@ -203,11 +203,6 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tab:hover .tab-close, .tab:focus-within .tab-close { opacity: 1; pointer-events: auto; }
 .tab .tab-close:focus-visible { opacity: 1; }
 .tab svg { width: 14px; height: 14px; }
-.color-picker-dialog { min-width: 260px; padding: 18px; }
-.color-picker-dialog form { display: grid; gap: var(--space-7); }
-.color-picker-dialog h3 { margin: 0; font-size: var(--fs-md); }
-.color-picker-dialog input[type=color] { width: 100%; height: 38px; }
-.color-picker-actions { display: flex; justify-content: flex-end; gap: var(--space-4); }
 .close-workspace-dialog { width: min(440px, calc(100vw - 32px)); padding: 18px; }
 .close-workspace-dialog form { display: grid; gap: var(--space-7); }
 .close-workspace-dialog h3 { margin: 0; font-size: var(--fs-md); }
@@ -841,16 +836,19 @@ label:has(> .info-tip) > input:not([type=checkbox]):not([type=radio]), label:has
 .file-row.favorite-folder .file-name svg { color: var(--favorite-color); }
 .file-tree-row.favorite-folder { box-shadow: inset 3px 0 0 var(--favorite-color); background: color-mix(in srgb, var(--favorite-color) 14%, transparent); }
 .file-tree-row.favorite-folder > button:last-child svg { color: var(--favorite-color); }
-.favorite-color-dialog { width: max-content; min-width: 260px; padding: 18px; }
-.favorite-color-dialog form { display: grid; gap: var(--space-7); }
-.favorite-color-dialog h3 { margin: 0; font-size: var(--fs-md); }
-/* Nine per row: 17 presets plus the custom swatch make two rows, and the dialog is sized to the grid so no empty space is left beside it. */
-.favorite-swatches { display: grid; grid-template-columns: repeat(9, 28px); gap: var(--space-5); justify-content: start; }
-.favorite-swatch { position: relative; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--swatch); }
-.favorite-swatch[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The one color dialog (tab, workspace and favorite colors). The grid's columns are set inline: two rows, whatever the count. */
+.swatch-color-dialog { width: max-content; min-width: 260px; padding: 18px; }
+.swatch-color-dialog form { display: grid; gap: var(--space-7); }
+.swatch-color-dialog h3 { margin: 0; font-size: var(--fs-md); }
+.swatch-grid { display: grid; gap: var(--space-5); justify-content: start; }
+.swatch-option { position: relative; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--swatch); }
+.swatch-option[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Default: an empty circle with a diagonal slash. */
+.swatch-option-default { background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--muted) calc(50% - 0.75px), var(--muted) calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--sheet); }
 /* Custom: a rainbow ring until a custom color is chosen; then the chosen color. The hidden color input covers the swatch and opens the system picker. */
-.favorite-swatch-custom { overflow: hidden; background: var(--swatch, conic-gradient(#ef626b, #e68c45, #d5a631, #55ab73, #559cf2, #a582e5, #e879a8, #ef626b)); cursor: pointer; }
-.favorite-swatch-custom input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.swatch-option-custom { overflow: hidden; background: var(--swatch, conic-gradient(#ef626b, #e68c45, #d5a631, #55ab73, #559cf2, #a582e5, #e879a8, #ef626b)); cursor: pointer; }
+.swatch-option-custom input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.swatch-color-actions { display: flex; justify-content: flex-end; gap: var(--space-4); }
 @media (max-width: 760px) {
   .compare-heading { display:none; }
   .compare-row { grid-template-columns:20px minmax(0,1fr) 100px; }
