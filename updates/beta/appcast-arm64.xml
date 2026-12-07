@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.24</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.24</link>
-      <pubDate>Fri, 04 Dec 2026 01:53:28 +0000</pubDate>
-      <sparkle:version>1.1.24</sparkle:version>
-      <sparkle:shortVersionString>1.1.24</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.25</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.25</link>
+      <pubDate>Mon, 07 Dec 2026 06:07:23 +0000</pubDate>
+      <sparkle:version>1.1.25</sparkle:version>
+      <sparkle:shortVersionString>1.1.25</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Agent host key checks and revoked keys&lt;/h2&gt;
-&lt;p&gt;Agent connections check host keys against the same known_hosts files as OpenSSH, always refuse revoked keys, and honor &amp;quot;Don&amp;#x27;t ask again&amp;quot; for agent connections.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Host keys&lt;/strong&gt;&lt;br&gt;Agent connections check host keys against the same known_hosts files as your own ssh (read-only).&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Key types&lt;/strong&gt;&lt;br&gt;A server that ssh connects to without asking no longer fails with a changed host key error when known_hosts stores another key type for it.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Revoked keys&lt;/strong&gt;&lt;br&gt;A key marked @revoked in known_hosts is always refused for agents.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Host key dialog&lt;/strong&gt;&lt;br&gt;&amp;quot;Don&amp;#x27;t ask again&amp;quot; for a server now applies to agent connections too.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Grouped tab menu, OTP commands and color picker&lt;/h2&gt;
+&lt;p&gt;The tab menu is grouped and translated, tab, workspace and path colors share one swatch window, and one-time codes can come from a command you already use.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Tab menu&lt;/strong&gt;&lt;br&gt;Tab actions come first, then close actions, Move to New Window, and workspace actions. Labels are translated.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Colors&lt;/strong&gt;&lt;br&gt;Tab, workspace and path favorite colors are chosen in the same swatch window. Tab and workspace colors have a Default swatch that removes the color.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;OTP commands&lt;/strong&gt;&lt;br&gt;Answer one-time code prompts with a command such as otp code pam. Add commands in Settings → Authentication and choose one per bookmark under Options → OTP. PromeFTP stores no OTP secret.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Authentication settings&lt;/strong&gt;&lt;br&gt;Edit windows stay inside the window, the row menu is no longer cut off, saving refreshes the list, and select boxes show their arrow.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.24"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.25"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.24/PromeFTP-1.1.24-macos-arm64.zip" length="141139546" type="application/octet-stream" sparkle:edSignature="NhBGNU9HpLEsVdVXLFQRSz4TarB+LUzjq+odWKDj8511+E0wAXz7unmrMc8Y/iErEjhXY/v4+7skROopR2+gBg=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.25/PromeFTP-1.1.25-macos-arm64.zip" length="141130437" type="application/octet-stream" sparkle:edSignature="Q6wJW2LmQNd3TgckrmD1tNyFRFaM3ovnKVcyw3PZOcBFkrP//R1IDfv7o/TG9Ln2olInHTZYYrAgOiLP5Ot9Cg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: rzc0QKdllG2TE1nZ41BxL6dUfvTyeNuIPd1lGAAnyxpksaFuC2BSQg6Wqri8bGFy/rNzCrg6IaXSnBCco5WJCQ==
-length: 2910
+edSignature: iBpzTbMIxmUqX5k5N+0WmKUvbxkguUGwfnd2KS9YLPGiaTVjxOumV7lgz2FZUTV/bP3BnPH3a95TUu/vkC8aAA==
+length: 3076
 -->
