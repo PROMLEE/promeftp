@@ -1,0 +1,19 @@
+{
+  "heading": "Exact trailing-space questions, regex helper and OTP guide",
+  "summary": "Exact rules and OTP commands now match questions that end with spaces, the auth editors show live regex results with pattern helpers, and Settings links to an OTP setup guide.",
+  "changes": [
+    [
+      "Exact questions with trailing spaces",
+      "An All-Host rule or OTP command set to exact match now answers a question that ends with spaces, such as Verification code: . Rules that already worked answer as before."
+    ],
+    [
+      "Regex helper",
+      "The All-Host rule and OTP command editors show whether a sample question matches as you type, can make a pattern from the sample, and offer OTP examples to insert."
+    ],
+    [
+      "OTP setup guide",
+      "Settings → Authentication → OTP Commands links to a guide for setting up oathtool codes on macOS."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
