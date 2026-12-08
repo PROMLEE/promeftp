@@ -13,15 +13,31 @@ function sftpPromise(channel, method, ...args) {
   });
 }
 
+// Settles like `promise`, but rejects at once when the signal aborts. The server may still answer later; that answer is
+// ignored, so a stuck request cannot keep a cancelled transfer running.
+function untilAborted(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(Error('Transfer cancelled.'));
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(Error('Transfer cancelled.'));
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(value => { signal.removeEventListener('abort', abort); resolve(value); },
+      error => { signal.removeEventListener('abort', abort); reject(error); });
+  });
+}
+
 // Runs task(offset, length) for every chunk of a size-byte file, with at most `window` tasks running at once.
-// A failed or cancelled chunk stops new chunks from starting, and every chunk already started is awaited before
-// this resolves or rejects, so the caller can close handles safely afterwards.
+// Before each chunk the signal's pausePoint() is awaited, so Pause holds the copy at the next chunk boundary and
+// Resume continues it. A failed or cancelled chunk stops new chunks from starting, and every chunk already started
+// is awaited before this resolves or rejects, so the caller can close handles safely afterwards.
 async function runChunks(size, { chunkSize = defaults.chunkSize, window = defaults.window, signal } = {}, task) {
   let next = 0;
   let failure = null;
   const worker = async () => {
-    while (next < size && !failure) {
+    while (!failure) {
       if (signal?.aborted) throw Error('Transfer cancelled.');
+      await signal?.pausePoint?.();
+      if (failure || next >= size) return;
       const offset = next;
       next += chunkSize;
       try {
@@ -52,7 +68,7 @@ async function downloadParallel(channel, remote, localPath, { size, signal, prog
       let done = 0;
       while (done < length) {
         const part = Buffer.allocUnsafe(length - done);
-        const read = await readAt(channel, handle, part, offset + done);
+        const read = await readAt(channel, handle, part, offset + done, signal);
         if (!read) throw Error(`Remote file changed during transfer: ${remote}`);
         await output.write(part, 0, read, offset + done);
         done += read;
@@ -78,7 +94,7 @@ async function uploadParallel(channel, handle, local, { size, signal, progress =
       const part = Buffer.allocUnsafe(length);
       const { bytesRead } = await input.read(part, 0, length, offset);
       if (bytesRead !== length) throw Error(`Local file changed during transfer: ${local}`);
-      await sftpPromise(channel, 'write', handle, part, 0, length, offset);
+      await untilAborted(sftpPromise(channel, 'write', handle, part, 0, length, offset), signal);
       bytes += length;
       progress({ bytes, total: size, path: local });
     });
@@ -90,21 +106,29 @@ async function uploadParallel(channel, handle, local, { size, signal, progress =
 }
 
 // Reads up to part.length bytes at position. Returns the byte count, 0 at the end of the file.
-async function readAt(channel, handle, part, position) {
+async function readAt(channel, handle, part, position, signal) {
   try {
-    return await new Promise((resolve, reject) => {
+    return await untilAborted(new Promise((resolve, reject) => {
       channel.read(handle, part, 0, part.length, position, (error, count) => error ? reject(error) : resolve(count));
-    });
+    }), signal);
   } catch (error) {
     if (error.code === 1) return 0; // STATUS_CODE.EOF
     throw error;
   }
 }
 
-// After a failure the close result does not matter, because the caller removes the partial file anyway.
+// After a failure the close result does not matter, because the caller removes the partial file anyway. A close that
+// is not answered within closeWaitMs is given up on, so a server that stopped answering cannot hold a cancelled transfer.
+const closeWaitMs = 1000;
 async function closeRemote(channel, handle, finished) {
-  if (finished) await sftpPromise(channel, 'close', handle);
-  else await sftpPromise(channel, 'close', handle).catch(() => {});
+  if (finished) {
+    await sftpPromise(channel, 'close', handle);
+    return;
+  }
+  const answer = sftpPromise(channel, 'close', handle).catch(() => {});
+  let timer;
+  await Promise.race([answer, new Promise(resolve => { timer = setTimeout(resolve, closeWaitMs); })]);
+  clearTimeout(timer);
 }
 
 module.exports = { runChunks, downloadParallel, uploadParallel, defaults };

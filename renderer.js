@@ -4411,6 +4411,23 @@ async function runTransferControl(method, id, action) {
   catch (error) { showTransferError(error); }
 }
 const transferDrawer = byId('transfer-drawer');
+// A press on a transfer control has to end on the element it started on. Progress rebuilds the list about every
+// 120 ms, and a rebuild between the press and the release dropped the click. While a press is in progress the rebuild
+// waits, and the newest list is drawn once the click has been delivered.
+let transferPressActive = false;
+let transferDeferredJobs = null;
+function endTransferPress() {
+  if (!transferPressActive) return;
+  transferPressActive = false;
+  setTimeout(() => {
+    if (transferPressActive || !transferDeferredJobs) return;
+    const jobs = transferDeferredJobs;
+    transferDeferredJobs = null;
+    renderTransferQueue(jobs);
+  }, 0);
+}
+transferDrawer.addEventListener('pointerdown', () => { transferPressActive = true; });
+for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, endTransferPress);
 async function showFolderCompare(session, layout, remote) {
   try {
     const remotePeers = [...sessions.values()].filter(item => item.id !== session.id && item.mode === 'sftp' && item.remoteDirectory);
@@ -4799,6 +4816,10 @@ function transferRowFor(job) {
   return element;
 }
 function renderTransferQueue(jobs) {
+  if (transferPressActive) {
+    if (Array.isArray(jobs)) transferDeferredJobs = jobs;
+    return;
+  }
   let newlyFailed = 0;
   if (Array.isArray(jobs)) {
     transferJobs = jobs;
