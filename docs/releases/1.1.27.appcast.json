@@ -1,0 +1,11 @@
+{
+  "heading": "Pause and Stop act on running transfers",
+  "summary": "Pause and Stop now act on a running transfer, for single files and batches. A transfer stops at the next chunk, usually within a second, and Resume continues it.",
+  "changes": [
+    [
+      "Pause and Stop during transfers",
+      "Pause and Stop now act on a running transfer, for single files and batches. A transfer stops at the next chunk, usually within a second, and Resume continues it. Before, a click could be lost while progress was updating, and Pause waited until the current file finished."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
