@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.26</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.26</link>
-      <pubDate>Mon, 07 Dec 2026 08:00:40 +0000</pubDate>
-      <sparkle:version>1.1.26</sparkle:version>
-      <sparkle:shortVersionString>1.1.26</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.27</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.27</link>
+      <pubDate>Tue, 08 Dec 2026 09:09:53 +0000</pubDate>
+      <sparkle:version>1.1.27</sparkle:version>
+      <sparkle:shortVersionString>1.1.27</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Exact trailing-space questions, regex helper and OTP guide&lt;/h2&gt;
-&lt;p&gt;Exact rules and OTP commands now match questions that end with spaces, the auth editors show live regex results with pattern helpers, and Settings links to an OTP setup guide.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Exact questions with trailing spaces&lt;/strong&gt;&lt;br&gt;An All-Host rule or OTP command set to exact match now answers a question that ends with spaces, such as Verification code: . Rules that already worked answer as before.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Regex helper&lt;/strong&gt;&lt;br&gt;The All-Host rule and OTP command editors show whether a sample question matches as you type, can make a pattern from the sample, and offer OTP examples to insert.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;OTP setup guide&lt;/strong&gt;&lt;br&gt;Settings → Authentication → OTP Commands links to a guide for setting up oathtool codes on macOS.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Pause and Stop act on running transfers&lt;/h2&gt;
+&lt;p&gt;Pause and Stop now act on a running transfer, for single files and batches. A transfer stops at the next chunk, usually within a second, and Resume continues it.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Pause and Stop during transfers&lt;/strong&gt;&lt;br&gt;Pause and Stop now act on a running transfer, for single files and batches. A transfer stops at the next chunk, usually within a second, and Resume continues it. Before, a click could be lost while progress was updating, and Pause waited until the current file finished.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.26"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.27"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.26/PromeFTP-1.1.26-macos-arm64.zip" length="141133358" type="application/octet-stream" sparkle:edSignature="hdngIGq2tDagT6CMm5PQvhydgpVksykhAd93V7lQUbheuzdawoFB6ijVRAxANre8G4I1hbSWZ3zBfiNiSnUZBw=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.27/PromeFTP-1.1.27-macos-arm64.zip" length="141134042" type="application/octet-stream" sparkle:edSignature="H4XcGiPSqEYlyegyTArnDmlqkYu3rAM10HCZQqA2iy421NQZS0fn1W5MH386EFGMb1SUfbneYXC8O0+9ZqiLBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: P6ewgLifHufCq3HM9tiwTWOJPNyh6ieZgIYoczGkD5ZBBBYlvZA9FP6WcJkv4CKsAymmtwQnUaTp7skSXNCsCg==
-length: 2913
+edSignature: aq3P9qlEWRRVv+LAv4IHF09UOIQ0QeaC0gwlNc/IDc33esQJBoOV7XOBok/TME2Hh3TsCd1Xj8xJNfxF4HQ7Dw==
+length: 2565
 -->
