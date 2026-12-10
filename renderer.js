@@ -364,6 +364,11 @@ byId('hosts').addEventListener('drop', event => {
   placeBookmark(entry, '');
 });
 
+// The File menu's Force Reconnect item is enabled only while a remote (SSH or SFTP) pane is focused.
+function reportRemotePaneFocus() {
+  const session = sessions.get(active);
+  api['remote-pane-focus'](Boolean(session && !session.agent && ['ssh', 'sftp'].includes(session.mode))).catch(() => {});
+}
 function activate(id, focus = true) {
   active = id;
   homeTab.classList.toggle('active', !id);
@@ -387,6 +392,7 @@ function activate(id, focus = true) {
   session?.fileLayout?.refreshDivider?.();
   syncTerminalTransparency();
   selectedTab?.element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  reportRemotePaneFocus();
   requestAnimationFrame(() => {
     for (const pane of sessions.values()) {
       if (pane.tabRecord !== selectedTab || !pane.pane.getClientRects().length) continue;
@@ -1278,10 +1284,14 @@ function showReconnect(session) {
   session.status.append(retry);
   session.status.hidden = false;
 }
-function reconnect(session) {
-  if (!session.closed || !session.input) return;
+// Starts a new session in the pane's place. A closed session reconnects from its status line. A forced reconnect
+// (any other state) first ends the old connection: the main process closes it and bounds the close, so the new one always starts.
+function reconnect(session, { force = false } = {}) {
+  if (!session.input || (!session.closed && !force)) return;
   const { pane, tabRecord, mode, input, fileLayout, localDirectory, remoteDirectory } = session;
   api.disconnect(session.id).catch(() => {});
+  // An OTP dialog opened from this pane's prompt would answer a session that no longer exists.
+  if (otpUseTarget?.session === session) byId('otp-use-dialog').close();
   session.fileLayout?.connections.delete(session);
   session.observer?.disconnect();
   session.terminal?.dispose();
@@ -1296,6 +1306,47 @@ function reconnect(session) {
   const local = sharedLayout ? localDirectory : fileLayout?.directory ?? localDirectory;
   if (tabRecord.focus === session.id) tabRecord.focus = undefined;
   return start(input, mode, { tabRecord, pane: fresh, fileLayout: sharedLayout, local, remote: remoteDirectory });
+}
+// Transfer states that a reconnect of the pane's connection interrupts.
+const activeTransferStates = ['queued', 'running', 'paused', 'waiting-conflict'];
+// Force Reconnect for one SSH or SFTP pane, in any state. It asks first only when the pane would lose work: a connected
+// SSH shell, or an SFTP pane with transfers bound to it. Connecting, waiting for a reply, failed and closed panes restart at once.
+async function forceReconnect(session) {
+  if (!session || session.agent || !session.input || !['ssh', 'sftp'].includes(session.mode)) return;
+  // One confirmation at a time, however many times the shortcut or menu is used while it is open.
+  if (document.querySelector('.force-reconnect-dialog[open]')) return;
+  const busy = session.mode === 'ssh' ? session.ready && !session.closed
+    : transferJobs.some(job => [job.sessionId, job.targetSessionId].includes(session.id) && activeTransferStates.includes(job.state));
+  if (busy && !(await confirmForceReconnect(session.mode))) return;
+  reconnect(session, { force: true });
+}
+// Resolves to true when the user chooses Reconnect. Cancel and Escape resolve to false.
+function confirmForceReconnect(mode) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'close-workspace-dialog force-reconnect-dialog';
+    dialog.dataset.blocking = '';
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const title = document.createElement('h3');
+    title.textContent = t('Force Reconnect');
+    const body = document.createElement('p');
+    body.className = 'close-workspace-body';
+    body.textContent = mode === 'ssh'
+      ? t('Reconnect this connection? The running shell will end.')
+      : t('Reconnect this SFTP connection? Running and queued transfers will be interrupted and stay in the queue to retry.');
+    const actions = document.createElement('div');
+    actions.className = 'close-workspace-actions';
+    let confirmed = false;
+    const reconnectButton = button(t('Reconnect'), () => { confirmed = true; dialog.close(); });
+    reconnectButton.classList.add('danger');
+    actions.append(button(t('Cancel'), () => dialog.close()), reconnectButton);
+    form.append(title, body, actions);
+    dialog.append(form);
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(confirmed); }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 const tabColors = { red: '#ef626b', orange: '#e68c45', yellow: '#d5a631', green: '#55ab73', blue: '#559cf2', purple: '#a582e5', pink: '#e879a8', cyan: '#48b9c7', indigo: '#7777e8', teal: '#32a995', lime: '#98b94d', brown: '#b17a57' };
 function validColor(value) {
@@ -2600,6 +2651,7 @@ function setupTerminal(session, label) {
         ['Clear Scrollback', () => { search.clearDecorations(); terminal.write('\x1b[3J'); terminal.focus(); }],
         null,
         ...(session.agent ? [] : [['Split Right', () => splitSession(session, 'row'), true, undefined, 'split'], ['Split Down', () => splitSession(session, 'column'), true, undefined, 'split-down']]),
+        ...(session.mode === 'ssh' && !session.agent ? [null, ['Force Reconnect', () => forceReconnect(session), true, undefined, 'force-reconnect']] : []),
         ['Close Pane', () => closePane(session)],
       ]).catch(error => status(session, error.message, true));
     });
@@ -2906,10 +2958,11 @@ function showToolbarMore(side) {
   return chooseMenu(entries);
 }
 // Right-clicking a toolbar: a checkmark per button to show or hide it.
-function showToolbarChoices(side) {
+function showToolbarChoices(side, leading = []) {
   const kind = toolbarKind(side);
   const layout = toolbarLayout(kind);
   return chooseMenu([
+    ...leading,
     ...layout.order.filter(id => side.toolbarControls.has(id)).map(id => {
       const shown = !layout.hidden.includes(id);
       return [t(toolbarItem(kind, id).label), () => saveToolbarLayout(kind, setToolbarItemHidden(toolbarLayout(kind), id, shown)), true, shown];
@@ -3786,9 +3839,11 @@ function setupFiles(session) {
     // Usable while connecting, so the toolbar can be changed at any time; the menu disables what cannot run yet.
     side.moreButton.dataset.connectionAction = 'true';
     side.tools.insertBefore(side.moreButton, side.closeControl ?? null);
+    // A remote pane's menu leads with Force Reconnect; the local pane has no connection to restart.
+    const leading = isLocal(side) ? [] : [[t('Force Reconnect'), () => forceReconnect(session), true, undefined, 'force-reconnect'], null];
     side.element.querySelector('.file-heading').addEventListener('contextmenu', event => {
       event.preventDefault();
-      showToolbarChoices(side).catch(error => status(session, error.message, true));
+      showToolbarChoices(side, leading).catch(error => status(session, error.message, true));
     });
     applyToolbar(side);
   }
@@ -6049,6 +6104,7 @@ api.onCommand(command => {
   if (command === 'open-config') { byId('rail-config').click(); return; }
   if (command === 'preferences') { openPreferences(); return; }
   if (command === 'close-tab') { if (session) requestCloseTab(session.tabRecord).catch(showError); return; }
+  if (command === 'force-reconnect') { if (session) forceReconnect(session).catch(showError); return; }
   if (session?.mode === 'sftp' && command === 'find') { session.showFileFilter?.(); return; }
   if (!session || session.mode === 'sftp') return;
   if (command === 'find') session.showSearch();

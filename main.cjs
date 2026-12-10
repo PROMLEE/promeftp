@@ -2162,6 +2162,8 @@ const shortcutCatalog = [
   { id: 'new-window', label: 'New Window', accel: 'CmdOrCtrl+Shift+N', scope: 'app', menu: 'File' },
   { id: 'local', label: 'Local Shell', accel: 'CmdOrCtrl+T', scope: 'app', menu: 'File' },
   { id: 'close-tab', label: 'Close Tab', accel: 'CmdOrCtrl+W', scope: 'app', menu: 'File' },
+  // Restarts the focused SSH or SFTP pane. The File menu item is enabled only while a remote pane is focused.
+  { id: 'force-reconnect', label: 'Force Reconnect', accel: 'CmdOrCtrl+Shift+R', scope: 'app', menu: 'File' },
   { id: 'preferences', label: 'Preferences…', accel: 'CmdOrCtrl+,', scope: 'app', menu: 'App' },
   { id: 'snippets', label: 'Snippets', accel: 'CmdOrCtrl+P', scope: 'terminal', menu: 'Terminal' },
   { id: 'snippets-alt', label: 'Snippets (alternate key)', accel: 'CmdOrCtrl+Shift+P', scope: 'terminal' },
@@ -2288,7 +2290,8 @@ function buildApplicationMenu() {
   // Catalog shortcuts are displayed from the user's settings; before-input-event performs them.
   const command = (label, accelerator, id) => {
     const shown = shortcutById.has(id) ? effectiveShortcut(id) : accelerator;
-    return { label: localized(label), ...(shown && { accelerator: shown }), ...(shortcutById.has(id) && { registerAccelerator: false }),
+    return { id, label: localized(label), ...(shown && { accelerator: shown }), ...(shortcutById.has(id) && { registerAccelerator: false }),
+      ...(id === 'force-reconnect' && { enabled: remotePaneFocusWindows.has(BrowserWindow.getFocusedWindow()) }),
       click: () => runCommand(primaryWindow(), id) };
   };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -2316,6 +2319,19 @@ function buildApplicationMenu() {
     { label: localized('New Window'), click: () => runCommand(undefined, 'new-window') },
   ]));
 }
+// Windows whose focused pane is an SSH or SFTP pane. The renderer reports it; the menu follows the focused window.
+const remotePaneFocusWindows = new Set();
+function refreshForceReconnectItem() {
+  const enabled = remotePaneFocusWindows.has(BrowserWindow.getFocusedWindow());
+  const item = Menu.getApplicationMenu()?.getMenuItemById('force-reconnect');
+  if (item) item.enabled = enabled;
+}
+handle('remote-pane-focus', enabled => {
+  const owner = requestWindow();
+  if (enabled === true) remotePaneFocusWindows.add(owner);
+  else remotePaneFocusWindows.delete(owner);
+  refreshForceReconnectItem();
+});
 
 function getAgent() {
   if (!agent) throw Error(agentStartupError || 'Agent integration is unavailable.');
@@ -2608,12 +2624,13 @@ async function createMainWindow() {
     runCommand(created, item.id);
   });
   created.webContents.on('will-navigate', event => event.preventDefault());
-  created.on('focus', () => mainWindows.focused(created));
+  created.on('focus', () => { mainWindows.focused(created); refreshForceReconnectItem(); });
   created.on('close', () => { if (mainWindows.size <= 1) preferencesWindow?.close(); });
   created.on('closed', () => {
     mainWindows.remove(created);
     closeWindowSessions(created);
     releaseWorkspaceAutoUpdates(created);
+    remotePaneFocusWindows.delete(created);
   });
   await created.loadFile('index.html');
   return created;
