@@ -1,0 +1,15 @@
+{
+  "heading": "Force Reconnect and OTP answers in every tab",
+  "summary": "Restart one stuck SSH or SFTP pane in place, in any state. Opening a workspace with several tabs of one host now answers the OTP question in every tab.",
+  "changes": [
+    [
+      "Force Reconnect",
+      "Restart one SSH or SFTP pane in place, in any state, including connecting, waiting for a reply, or not responding. Right-click the pane, choose File → Force Reconnect, or press ⌘⇧R. Only that pane restarts. PromeFTP asks first when a connected shell or a running transfer would end."
+    ],
+    [
+      "OTP in many tabs",
+      "Opening a workspace with several tabs of one host now answers the OTP question in every tab. Tabs share the current code. If the server refuses a code another tab already used, PromeFTP answers each tab with a new code in turn (about 30 seconds per tab) and shows how many tabs are ahead. If the server asks the whole question sequence again after a refused code, PromeFTP answers it once more."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
