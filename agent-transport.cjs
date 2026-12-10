@@ -119,7 +119,11 @@ function command(value) {
 }
 
 function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPattern, snippetScope, directory, approve,
-  profile, userKnownHosts, systemKnownHosts = '/etc/ssh/ssh_known_hosts', confirmHostKey, trustHostKey, ssh = openssh }) {
+  profile, userKnownHosts, systemKnownHosts = '/etc/ssh/ssh_known_hosts', confirmHostKey, trustHostKey, otp, ssh = openssh }) {
+  // `otp` is injected by main.cjs and is the same OTP path the app uses (per-entry queue, reuse learning, refusal restart).
+  // Without it, agents are never answered with an OTP command. The transport runs no shell itself. Shape:
+  //   answer({ profile, prompt, promptId, record, connection, isCurrent, onAnswered }) -> Promise<boolean>
+  //   restart(record, question), learn(record), refused(record)
   // The same normalization as the app, so the endpoint, the scope and the reply key match what the app computes.
   function normalized(input) {
     try { return profile(input); }
@@ -232,6 +236,9 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
     let connection;
     let authenticated = false;
     const answered = new Set();
+    // The per-connection record the app's OTP code uses. `answered` is the same set as the app's autoAnswered.
+    const otpRecord = { prompts: new Map(), autoAnswered: answered, otpAnswers: new Map(), otpRetried: new Set(),
+      otpRestarted: false, get ready() { return authenticated; } };
     // OpenSSH output stays inside the app. It is scanned for the failure code and never streamed to a client.
     const output = [];
     let stage = 'connect';
@@ -242,7 +249,14 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
         if (output.length > 200) output.splice(0, output.length - 200);
         return;
       }
-      if (event === 'ready') { authenticated = true; notify(event, { endpoint: target.endpoint }); return; }
+      if (event === 'ready') {
+        authenticated = true;
+        otp?.learn(otpRecord);
+        notify(event, { endpoint: target.endpoint });
+        return;
+      }
+      if (event === 'prompt-clear') otpRecord.prompts.delete(value);
+      if (event === 'closed') otp?.refused(otpRecord);
       if (event === 'closed' || event === 'prompt-clear') { notify(event, value); return; }
       if (event === 'error') {
         const exit = Number(/\((\d+)\)/.exec(String(value))?.[1]) || null;
@@ -273,12 +287,15 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
         }
         if (!authenticated) {
           const question = normalizedAuthQuestion(value.prompt);
+          // A refused reused OTP code can restart the PAM sequence (see auth-command.cjs restartAfterRefusal).
+          otp?.restart(otpRecord, question);
           const rules = state().globalAuthRules || [];
           const decision = savedAuthDecision({ state: state(), config: p, endpoint, scope, mismatch, prompt: value.prompt,
             canRemember: value.canRemember, answered, allowSaved: grant.savedAuth,
             allowedRuleIds: grant.savedAuth ? rules.map(rule => rule.id) : grant.pam, matchesGlobalPattern });
           let reason = decision.reason;
-          if (decision.entry) {
+          // A saved reply (per bookmark) or a global rule. The chosen entry is read and checked the same way for both.
+          const tryEntry = async () => {
             const answer = await readAnswer(decision.entry).catch(() => '');
             check();
             const latest = decision.source === 'global' ? state().globalAuthRules?.find(rule => rule.id === decision.used)
@@ -289,9 +306,34 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
               if (connection?.answer(value.id, answer)) {
                 answered.add(question);
                 answered.add(decision.used);
-                return;
+                return true;
               }
             }
+            return false;
+          };
+          // The bookmark's OTP command, as in the app. Only the code reaches the connection; the audit event carries the
+          // rule name, never the code. Returns false when it does not answer.
+          const tryOtp = async () => {
+            if (!otp || !value.canRemember || state().useStoredAuthOnConnect === false) return false;
+            otpRecord.prompts.set(value.id, value);
+            const done = await otp.answer({ profile: p, prompt: value.prompt, promptId: value.id, record: otpRecord,
+              connection: { answer: (promptId, code) => connection?.answer(promptId, code) === true },
+              isCurrent: () => !signal.aborted, onAnswered: () => notify('auth.rule', 'otp-command') }).catch(() => false);
+            check();
+            if (done) return true;
+            otpRecord.prompts.delete(value.id);
+            return false;
+          };
+          // Saved per-bookmark replies go first. An All-Host rule (source 'global') goes after the OTP command, so a broad
+          // rule cannot send its fixed text where the bookmark's code belongs. If OTP does not answer, the rule applies.
+          const globalFirst = decision.entry && decision.source === 'global';
+          if (decision.entry && !globalFirst) {
+            if (await tryEntry()) return;
+            reason = 'read_failed';
+          }
+          if (await tryOtp()) return;
+          if (decision.entry && globalFirst) {
+            if (await tryEntry()) return;
             reason = 'read_failed';
           }
           const lastLine = value.prompt.trim().split(/\r?\n/).at(-1);

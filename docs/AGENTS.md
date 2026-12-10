@@ -73,8 +73,13 @@ promeftp events list --session SESSION_ID --after 0 --json
 promeftp session close --session SESSION_ID --json
 ```
 
-A session can stay in `connecting` or `waiting_for_user` for a while when the
-user must enter an OTP in PromeFTP. Keep it open and keep polling. `session wait`
+When the bookmark has an OTP command that matches the question, PromeFTP answers the
+OTP itself, and the session can reach `ready` without the user. Saved answers are tried
+first, then the OTP command, then All-Host Rules. The code never appears in events, status, or the
+activity history; the history records only `otp-command`.
+
+A session can stay in `connecting` or `waiting_for_user` for a while when no OTP
+command answers and the user must enter an OTP in PromeFTP. Keep it open and keep polling. `session wait`
 returns within 25 seconds, or as soon as the status changes. A question from
 PromeFTP extends the authentication deadline by three minutes, and never past
 ten minutes after the session opened. `expires` in the status is a Unix time in

@@ -9,6 +9,7 @@ const { createHash } = require('node:crypto');
 const openssh = require('../openssh.cjs');
 const stateRules = require('../state-rules.cjs');
 const saved = require('../saved-auth.cjs');
+const authCommand = require('../auth-command.cjs');
 const { matchesGlobalPattern } = require('../auth-rules.cjs');
 const { createTransport, nextSteps, classifyHostKey, autoTrustAllowed } = require('../agent-transport.cjs');
 
@@ -48,7 +49,7 @@ async function settle() {
 
 // Starts one agent connection through the transport. Known-host entries and trust are supplied by the test.
 async function open({ state = {}, grant = {}, endpoints = {}, userKnown = [], systemKnown = [], confirmHostKey,
-  trustFails = false, unreadable = [], bookmark = pOld } = {}) {
+  trustFails = false, unreadable = [], bookmark = pOld, otpRun, otpStates = new Map(), now, sleep } = {}) {
   const endpoint = { app: endpointApp, legacy: endpointLegacy, ...endpoints };
   const st = { profiles: [pOld], globalAuthRules: [], authReplies: {}, sshPasswords: {}, trustedHostKeys: {},
     useStoredAuthOnConnect: true, useSavedRepliesAutomatically: true, useOpenSSHKeychain: false, ...state };
@@ -71,6 +72,10 @@ async function open({ state = {}, grant = {}, endpoints = {}, userKnown = [], sy
       return connection;
     },
   };
+  // The same adapter main.cjs builds (auth-command.cjs agentOtpAdapter), over the test's own state map and runner.
+  const otp = otpRun && authCommand.agentOtpAdapter({ entries: () => st.otpCommands || [], globalId: () => st.globalOtpId || '',
+    stateFor: id => { if (!otpStates.has(id)) otpStates.set(id, authCommand.createOtpState()); return otpStates.get(id); },
+    run: otpRun, now, sleep });
   const transport = createTransport({
     state: () => st,
     readAnswer: async entry => entry.answer ?? '',
@@ -82,7 +87,7 @@ async function open({ state = {}, grant = {}, endpoints = {}, userKnown = [], sy
       calls.trusted.push([host, fp]); calls.order.push('trust');
       if (trustFails) throw Error('storage failed');
     },
-    ssh,
+    ssh, otp,
   });
   const events = [];
   const notify = (event, value) => { events.push({ event, value }); calls.order.push('notify:' + event); };
@@ -104,6 +109,12 @@ async function open({ state = {}, grant = {}, endpoints = {}, userKnown = [], sy
     hostKeyNow(fp) {
       sessions[0]('prompt', { id: 'h1', prompt: hostKeyPrompt(fp), hint: '', canRemember: false, targetProcess: true, hostKey: true });
     },
+    // Any OpenSSH event, for example ready or closed.
+    async emit(event, value) {
+      sessions[0](event, value);
+      await settle();
+    },
+    otpStates,
   };
 }
 const eventsNamed = (session, name) => session.events.filter(entry => entry.event === name);
@@ -757,4 +768,157 @@ test('D4: downloads stop when the staging folder holds the grant\'s staged file 
   await two.get();
   await two.get();
   await assert.rejects(two.get(), { message: 'FILE_LIMIT' });
+});
+
+// Agent OTP: the bookmark's OTP command answers an agent question (auth-command.cjs agentOtpAdapter), with the same per-entry
+// state as the app. The fake runner returns the code; the code must never appear in any event or notify payload.
+const OTP_ENTRY = { id: 'e1', name: 'pam', command: 'otp code pam', prompt: 'Verification code:', match: 'exact' };
+const OTP_BOOKMARK = { ...pOld, otp: 'e1' };
+const stateOf = (map, id) => { if (!map.has(id)) map.set(id, authCommand.createOtpState()); return map.get(id); };
+const noSleep = async () => {};
+const everythingAgentSees = session => JSON.stringify(session.events);
+
+test('agent OTP: the bookmark OTP command answers when no saved answer covers the question, without a grant flag', async () => {
+  const runs = [];
+  const s = await open({ bookmark: OTP_BOOKMARK, grant: { savedAuth: false, pam: [] }, state: { otpCommands: [OTP_ENTRY] },
+    otpRun: async command => { runs.push(command); return 'Shell banner\n654321\n'; } });
+  await s.prompt({});
+  assert.deepEqual(runs, ['otp code pam']);
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: '654321' }]);
+  assert.equal(eventsNamed(s, 'prompt').length, 0);
+  assert.deepEqual(eventsNamed(s, 'auth.rule').map(entry => entry.value), ['otp-command']);
+  assert.doesNotMatch(everythingAgentSees(s), /654321/);
+});
+
+test('agent OTP: a saved answer is still used first, and the OTP command does not run', async () => {
+  const runs = [];
+  const s = await open({ bookmark: OTP_BOOKMARK, grant: { savedAuth: true }, otpRun: async command => { runs.push(command); return '654321'; },
+    state: { otpCommands: [OTP_ENTRY], authReplies: { [keyOf()]: { answer: '123456', scope: scopeOf(endpointApp) } } } });
+  await s.prompt({});
+  assert.deepEqual(runs, []);
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: '123456' }]);
+});
+
+test('agent OTP: a command that fails or prints no code sends the question to the user, as before, without the output', async () => {
+  for (const otpRun of [async () => { throw Error('failed'); }, async () => 'Enter the PIN on your phone']) {
+    const s = await open({ bookmark: OTP_BOOKMARK, state: { otpCommands: [OTP_ENTRY] }, otpRun });
+    await s.prompt({});
+    assert.deepEqual(s.calls.answers, []);
+    const [prompted] = eventsNamed(s, 'prompt');
+    assert.ok(prompted, 'the question is sent to the user');
+    assert.equal(prompted.value.savedAuth, 'not_granted');
+    assert.equal(eventsNamed(s, 'auth.rule').length, 0);
+    assert.doesNotMatch(everythingAgentSees(s), /Enter the PIN/);
+  }
+});
+
+test('agent OTP: with the remembered-answer switch off, no OTP command runs', async () => {
+  const runs = [];
+  const s = await open({ bookmark: OTP_BOOKMARK, otpRun: async command => { runs.push(command); return '654321'; },
+    state: { otpCommands: [OTP_ENTRY], useStoredAuthOnConnect: false } });
+  await s.prompt({});
+  assert.deepEqual(runs, []);
+  assert.deepEqual(s.calls.answers, []);
+  assert.equal(eventsNamed(s, 'prompt').length, 1);
+});
+
+test('agent OTP: a jump-host prompt that cannot be remembered, or a question no entry matches, stays with the user', async () => {
+  const runs = [];
+  const otpRun = async command => { runs.push(command); return '654321'; };
+  const jump = await open({ bookmark: OTP_BOOKMARK, otpRun, state: { otpCommands: [OTP_ENTRY] } });
+  await jump.prompt({ canRemember: false });
+  const other = await open({ bookmark: OTP_BOOKMARK, otpRun, state: { otpCommands: [OTP_ENTRY] } });
+  await other.prompt({ prompt: passwordPrompt });
+  assert.deepEqual(runs, []);
+  assert.equal(eventsNamed(jump, 'prompt').length, 1);
+  assert.equal(eventsNamed(other, 'prompt').length, 1);
+});
+
+test('agent OTP: an app tab and an agent session on the same entry share the queue (unknown mode reuses the code)', async () => {
+  const otpStates = new Map();
+  const appRecord = { prompts: new Map([['app', {}]]), autoAnswered: new Set(), otpAnswers: new Map(), otpRetried: new Set(), otpRestarted: false };
+  await authCommand.answerQuestion({ state: stateOf(otpStates, 'e1'), record: appRecord, question: 'Verification code:', promptId: 'app',
+    entryId: 'e1', connection: { answer: () => true }, command: 'otp code pam', run: async () => '654321' });
+  const s = await open({ bookmark: OTP_BOOKMARK, state: { otpCommands: [OTP_ENTRY] }, otpStates, otpRun: async () => '654321', sleep: noSleep });
+  await s.prompt({});
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: '654321' }]);
+  assert.equal(stateOf(otpStates, 'e1').mode, 'unknown');
+});
+
+test('agent OTP: an app tab and an agent session on the same entry share the queue (rejected mode waits for a fresh code)', async () => {
+  const otpStates = new Map();
+  const appRecord = { prompts: new Map([['app', {}]]), autoAnswered: new Set(), otpAnswers: new Map(), otpRetried: new Set(), otpRestarted: false };
+  await authCommand.answerQuestion({ state: stateOf(otpStates, 'e1'), record: appRecord, question: 'Verification code:', promptId: 'app',
+    entryId: 'e1', connection: { answer: () => true }, command: 'otp code pam', run: async () => '654321' });
+  stateOf(otpStates, 'e1').mode = 'rejected';
+  const codes = ['654321', '000111'];
+  const s = await open({ bookmark: OTP_BOOKMARK, state: { otpCommands: [OTP_ENTRY] }, otpStates, otpRun: async () => codes.shift(), sleep: noSleep });
+  await s.prompt({});
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: '000111' }]);
+  assert.doesNotMatch(everythingAgentSees(s), /654321|000111/);
+});
+
+test('agent OTP: a reused code that the server refuses restarts the PAM sequence once, and the agent answers with a fresh code', async () => {
+  const otpStates = new Map();
+  const appRecord = { prompts: new Map([['app', {}]]), autoAnswered: new Set(), otpAnswers: new Map(), otpRetried: new Set(), otpRestarted: false };
+  await authCommand.answerQuestion({ state: stateOf(otpStates, 'e1'), record: appRecord, question: 'Verification code:', promptId: 'app',
+    entryId: 'e1', connection: { answer: () => true }, command: 'otp code pam', run: async () => '111111' });
+  const codes = ['111111', '111111', '222222'];
+  const s = await open({ bookmark: OTP_BOOKMARK, state: { otpCommands: [OTP_ENTRY] }, otpStates, otpRun: async () => codes.shift(), sleep: noSleep });
+  await s.prompt({});
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: '111111' }]);
+  // The server restarts the sequence before ready and asks the same question again.
+  await s.prompt({ id: 'p2' });
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: '111111' }, { id: 'p2', value: '222222' }]);
+  assert.equal(stateOf(otpStates, 'e1').mode, 'rejected');
+  assert.equal(eventsNamed(s, 'prompt').length, 0);
+  assert.doesNotMatch(everythingAgentSees(s), /111111|222222/);
+});
+
+test('agent OTP: a reused code learns the entry is allowed on ready, and makes it fresh when the connection closes first', async () => {
+  const otpStates = new Map();
+  const appRecord = { prompts: new Map([['app', {}]]), autoAnswered: new Set(), otpAnswers: new Map(), otpRetried: new Set(), otpRestarted: false };
+  await authCommand.answerQuestion({ state: stateOf(otpStates, 'e1'), record: appRecord, question: 'Verification code:', promptId: 'app',
+    entryId: 'e1', connection: { answer: () => true }, command: 'otp code pam', run: async () => '333333' });
+  const ready = await open({ bookmark: OTP_BOOKMARK, state: { otpCommands: [OTP_ENTRY] }, otpStates, otpRun: async () => '333333', sleep: noSleep });
+  await ready.prompt({});
+  assert.equal(stateOf(otpStates, 'e1').mode, 'unknown');
+  await ready.emit('ready', {});
+  assert.equal(stateOf(otpStates, 'e1').mode, 'allowed');
+
+  const refusedStates = new Map();
+  const otherApp = { prompts: new Map([['app', {}]]), autoAnswered: new Set(), otpAnswers: new Map(), otpRetried: new Set(), otpRestarted: false };
+  await authCommand.answerQuestion({ state: stateOf(refusedStates, 'e1'), record: otherApp, question: 'Verification code:', promptId: 'app',
+    entryId: 'e1', connection: { answer: () => true }, command: 'otp code pam', run: async () => '444444' });
+  const refused = await open({ bookmark: OTP_BOOKMARK, state: { otpCommands: [OTP_ENTRY] }, otpStates: refusedStates,
+    otpRun: async () => '444444', sleep: noSleep });
+  await refused.prompt({});
+  assert.equal(stateOf(refusedStates, 'e1').mode, 'unknown');
+  await refused.emit('closed', { reason: 'closed' });
+  assert.equal(stateOf(refusedStates, 'e1').mode, 'rejected');
+  assert.doesNotMatch(everythingAgentSees(refused), /444444/);
+});
+
+// An All-Host rule (source 'global') is tried after the OTP command, so a broad regex rule cannot send its fixed text
+// where the bookmark's code belongs. A saved per-bookmark reply is still tried before OTP (see the test above).
+const BROAD_RULE = { id: 'g2', prompt: '.*Verification.*', match: 'regex', answer: 'FIXED-TEXT' };
+
+test('agent OTP before All-Host rules: the OTP command answers when a broad regex rule also matches', async () => {
+  const runs = [];
+  const s = await open({ bookmark: OTP_BOOKMARK, grant: { savedAuth: true, pam: [] }, state: { otpCommands: [OTP_ENTRY], globalAuthRules: [BROAD_RULE] },
+    otpRun: async command => { runs.push(command); return '654321'; } });
+  await s.prompt({});
+  assert.deepEqual(runs, ['otp code pam']);
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: '654321' }]);
+  assert.deepEqual(eventsNamed(s, 'auth.rule').map(entry => entry.value), ['otp-command']);
+  assert.doesNotMatch(everythingAgentSees(s), /FIXED-TEXT|654321/);
+});
+
+test('agent OTP before All-Host rules: when the OTP command fails, the broad regex rule answers', async () => {
+  const s = await open({ bookmark: OTP_BOOKMARK, grant: { savedAuth: true, pam: [] }, state: { otpCommands: [OTP_ENTRY], globalAuthRules: [BROAD_RULE] },
+    otpRun: async () => { throw Error('failed'); } });
+  await s.prompt({});
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: 'FIXED-TEXT' }]);
+  assert.deepEqual(eventsNamed(s, 'auth.rule').map(entry => entry.value), ['g2']);
+  assert.equal(eventsNamed(s, 'prompt').length, 0);
 });

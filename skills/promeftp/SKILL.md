@@ -19,8 +19,9 @@ in PromeFTP → Settings → Agents.
    seconds. `expires` is a Unix time in milliseconds: keep waiting until the
    status changes, or until the current time is past `expires`.
    - `connecting`: keep waiting. This is not a failure.
-   - `waiting_for_user`: tell the user once that PromeFTP is waiting for their
-     answer (for example an OTP), then keep waiting.
+   - `waiting_for_user`: an OTP is answered automatically when the bookmark has an
+     OTP command that matches the question. Otherwise tell the user once that
+     PromeFTP is waiting for their answer (for example an OTP), then keep waiting.
    - `ready`: work.
    - `closed`: read `reason`, `error`, and `next`.
    Never close or reopen a session while it is `connecting` or
