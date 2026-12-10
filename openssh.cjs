@@ -222,6 +222,17 @@ async function inspectIdentityFile(value) {
   return { path: resolved, available: false };
 }
 
+// Ends a child process. The normal signal goes first; a process still running after graceMs gets SIGKILL, because a
+// server that never answers can leave ssh where the normal signal does nothing. isRunning says whether it has exited.
+function endProcess(child, isRunning, graceMs = 1000) {
+  try { child.kill(); } catch {}
+  const timer = setTimeout(() => {
+    if (isRunning()) try { child.kill('SIGKILL'); } catch {}
+  }, graceMs);
+  timer.unref();
+}
+const childRunning = child => child.exitCode === null && child.signalCode === null;
+
 function subsystem(socket, onError) {
   const child = spawn(ssh, [
     '-F', '/dev/null', '-S', socket, '-o', 'ProxyCommand=false',
@@ -249,6 +260,8 @@ function subsystem(socket, onError) {
     channel.emit('close');
   });
   channel._init();
+  // close() ends this process too, so a stuck SFTP subsystem cannot outlive its pane.
+  channel.child = child;
   return channel;
 }
 
@@ -267,6 +280,7 @@ async function start(config, mode, size, notify, responseRules, strictHostKey = 
   let stopped = false;
   let isReady = false;
   let checking = false;
+  let terminalExited = false;
   const shells = new Set();
 
   function close() {
@@ -275,9 +289,11 @@ async function start(config, mode, size, notify, responseRules, strictHostKey = 
     clearInterval(timer);
     for (const shell of shells) { try { shell.kill(); } catch {} }
     shells.clear();
+    const subsystemChild = channel?.child;
     channel?.destroy();
     auth?.close();
-    try { terminal?.kill(); } catch {}
+    if (terminal) endProcess(terminal, () => !terminalExited);
+    if (subsystemChild) endProcess(subsystemChild, () => childRunning(subsystemChild));
     fs.rm(directory, { recursive: true, force: true }).catch(() => {});
   }
   function ready() {
@@ -332,7 +348,10 @@ async function start(config, mode, size, notify, responseRules, strictHostKey = 
       cwd: os.homedir(), env: { ...process.env, ...auth?.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
     });
     terminal.onData(data => notify('data', data));
-    terminal.onExit(({ exitCode }) => exited(exitCode));
+    terminal.onExit(({ exitCode }) => {
+      terminalExited = true;
+      exited(exitCode);
+    });
     timer = setInterval(check, 100);
   } catch (error) {
     close();
@@ -403,4 +422,4 @@ function startLocal(size, notify) {
 
 module.exports = { aliases, aliasDetails, parseAliasDetails, effective, effectiveOutput, authEndpoint, inspectIdentityFile, start, startLocal,
   parseHostKeyPrompt, parseKeygenEntries, parseKeygenFingerprints, knownHostKeyEntries, knownHostFingerprints, knownHostFilesFrom,
-  agentRestrictedOptions };
+  agentRestrictedOptions, endProcess };

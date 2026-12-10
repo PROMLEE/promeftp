@@ -147,6 +147,9 @@ Interrupted transfers|중단된 전송|中断された転送|已中断的传输
 Unfinished transfers|완료되지 않은 전송|未完了の転送|未完成的传输
 Output stays in memory while the session is open and is never discarded. Closing the session clears it.|세션을 여는 동안 출력이 메모리에 남고 버려지지 않습니다. 세션을 닫으면 출력이 지워집니다.|セッションを開いている間、出力はメモリに保持され、破棄されません。セッションを閉じると出力は消去されます。|会话打开期间输出保留在内存中且不会被丢弃。关闭会话后输出会被清除。
 Reconnect SFTP, then retry.|SFTP를 다시 연결한 뒤 재시도하세요.|SFTP に再接続してから再試行してください。|请重新连接 SFTP 后重试。
+Force Reconnect|강제 다시 연결|強制再接続|强制重新连接
+Reconnect this connection? The running shell will end.|이 연결을 다시 연결할까요? 실행 중인 셸이 종료됩니다.|この接続を再接続しますか？実行中のシェルは終了します。|重新连接此连接？正在运行的 shell 将结束。
+Reconnect this SFTP connection? Running and queued transfers will be interrupted and stay in the queue to retry.|이 SFTP 연결을 다시 연결할까요? 진행 중이거나 대기 중인 전송은 중단되며 재시도를 위해 큐에 남습니다.|この SFTP 接続を再接続しますか？実行中と待機中の転送は中断され、再試行のためキューに残ります。|重新连接此 SFTP 连接？正在进行和排队中的传输将中断，并保留在队列中以便重试。
 No transfers yet.|아직 전송 기록이 없습니다.|まだ転送の履歴はありません。|暂无传输记录。
 Send latest version again|최신본 다시 보내기|最新版をもう一度送信|重新发送最新版本
 Open the SFTP connection for this transfer, then resend.|이 전송의 SFTP 연결을 연 뒤 다시 보내세요.|この転送の SFTP 接続を開いてから再送信してください。|请先打开此传输对应的 SFTP 连接，然后重新发送。
