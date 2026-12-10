@@ -1172,6 +1172,12 @@ async function answerWithOtp(id, record, value, config) {
   return true;
 }
 
+// The agent's OTP path (agent-transport.cjs `otp`). It picks the entry the same way as answerWithOtp and uses the same
+// per-entry state, so app tabs and agent sessions share codes, the reuse learning and the 'rejected' ordering. The
+// transport only passes the audit event on; a code or an entry's text never goes to the agent or to any event.
+const agentOtp = authCommand.agentOtpAdapter({ entries: () => state.otpCommands || [], globalId: () => state.globalOtpId,
+  stateFor: otpStateFor, matches: matchesGlobalPattern });
+
 async function showAuthPrompt(id, record, config, value) {
   let details;
   let savedAnswer;
@@ -2441,7 +2447,7 @@ async function initializeAgent() {
   agentTransport = createTransport({
     directory, state: () => state, readAnswer, validAuthAnswer, matchesGlobalPattern, snippetScope,
     approve: approveAgentCommand, profile, userKnownHosts: path.join(os.homedir(), '.ssh', 'known_hosts'),
-    confirmHostKey: confirmAgentHostKey, trustHostKey: trustAgentHostKey,
+    confirmHostKey: confirmAgentHostKey, trustHostKey: trustAgentHostKey, otp: agentOtp,
   });
   agent = await createAgentService({
     directory, state: () => state, profiles: () => state.profiles, transport: agentTransport, sftpCall,

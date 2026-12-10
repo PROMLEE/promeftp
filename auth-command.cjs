@@ -271,7 +271,29 @@ async function answerQuestion({ state, record, question, promptId, entryId, conn
   });
 }
 
+// The agent side of the OTP path, for agent-transport.cjs (its `otp` option). It uses the same entry choice, the same
+// per-entry state (`stateFor`) and the same answerQuestion as the app's answerWithOtp, so app tabs and agent sessions
+// share codes, the reuse learning and the 'rejected' ordering. Its answer is a boolean; the code only goes to the
+// connection. `entries()` and `globalId()` are read on each call, so the current settings are used.
+function agentOtpAdapter({ entries = () => [], globalId = () => '', stateFor, matches = matchesGlobalPattern,
+  run = runLoginShell, now, sleep }) {
+  return {
+    answer({ profile, prompt, promptId, record, connection, isCurrent, onAnswered }) {
+      const entry = selectOtpEntry({ entries: entries(), globalId: globalId(), value: profile?.otp ?? '' });
+      if (!entry || !otpMatches(entry, prompt, matches)) return Promise.resolve(false);
+      return answerQuestion({ state: stateFor(entry.id), record, question: normalizedAuthQuestion(prompt), promptId,
+        entryId: entry.id, connection, command: entry.command, isCurrent, onAnswered, run, now, sleep })
+        .then(result => result.ok === true);
+    },
+    restart: (record, question) => restartAfterRefusal(record, question, stateFor),
+    learn(record) {
+      for (const previous of record.otpAnswers.values()) learnAllowed(stateFor(previous.entryId), previous.reused);
+    },
+    refused: record => refusedBeforeReady(record, stateFor),
+  };
+}
+
 module.exports = {
   REUSE_MS, POLL_MS, MAX_WAIT_MS, USED_MS, validCommand, validName, validEntry, codeFrom, selectOtpEntry, otpMatches, fetchCode, runLoginShell,
-  createOtpState, answerOtp, answerQuestion, retryRejectedReuse, learnAllowed, restartAfterRefusal, refusedBeforeReady,
+  createOtpState, answerOtp, answerQuestion, retryRejectedReuse, learnAllowed, restartAfterRefusal, refusedBeforeReady, agentOtpAdapter,
 };

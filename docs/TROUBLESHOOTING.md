@@ -79,7 +79,7 @@ When an agent reaches an authentication prompt that PromeFTP did not answer, the
 
 ## An agent session ends while waiting for an OTP
 
-A closed session reports `reason` and a `next` list. `AUTH_TIMEOUT` means the authentication window passed without an answer. The window is two minutes from open, and each question extends it by three minutes, up to ten minutes from open. Answer the prompt in PromeFTP, or ask the agent to open one new session. `USER_CANCELLED` means you cancelled the prompt. `IDLE_TIMEOUT` means the session had no requests for ten minutes, and the next session may ask for an OTP again. `TIMEOUT` means one request ran longer than 30 seconds, and the session was closed to stop it.
+When the bookmark has a matching OTP command, PromeFTP answers the OTP without the user. This section applies when no command answers: there is no matching command, the command failed, or it printed no new code in time. A closed session reports `reason` and a `next` list. `AUTH_TIMEOUT` means the authentication window passed without an answer. The window is two minutes from open, and each question extends it by three minutes, up to ten minutes from open. Answer the prompt in PromeFTP, or ask the agent to open one new session. `USER_CANCELLED` means you cancelled the prompt. `IDLE_TIMEOUT` means the session had no requests for ten minutes, and the next session may ask for an OTP again. `TIMEOUT` means one request ran longer than 30 seconds, and the session was closed to stop it.
 
 ## Report a bug
 

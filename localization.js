@@ -907,7 +907,7 @@ Use OTP…|OTP 사용…|OTP を使用…|使用 OTP…
 Answer with OTP|OTP로 응답|OTP で応答|使用 OTP 回答
 e.g. otp code pam|예: otp code pam|例: otp code pam|例如 otp code pam
 Commands that print the current one-time code for a question. A bookmark picks one in its Options, or the one for all hosts is used.|질문에 대해 현재 일회용 코드를 출력하는 명령입니다. 북마크는 옵션에서 하나를 고르며, 지정하지 않으면 모든 호스트용 명령을 씁니다.|質問に対して現在のワンタイムコードを出力するコマンドです。ブックマークは「オプション」で選び、未指定の場合は全ホスト用のコマンドを使います。|为某个问题输出当前一次性验证码的命令。书签可在“选项”中选择一个；未指定时使用所有主机的命令。
-The command runs in your login shell, as Terminal does, and must print the code as its last line. Agents do not run these commands.|명령은 터미널과 같이 로그인 셸에서 실행되며, 코드를 마지막 줄에 출력해야 합니다. 에이전트는 이 명령을 실행하지 않습니다.|コマンドはターミナルと同じくログインシェルで実行され、コードを最後の行に出力する必要があります。エージェントはこれらのコマンドを実行しません。|命令与终端一样在登录 shell 中运行，并且必须在最后一行输出验证码。代理不会运行这些命令。
+The command runs in your login shell, as Terminal does, and must print the code as its last line. Agents use it too when the question matches.|명령은 터미널과 같이 로그인 셸에서 실행되며, 코드를 마지막 줄에 출력해야 합니다. 질문이 맞으면 에이전트도 이 명령을 씁니다.|コマンドはターミナルと同じくログインシェルで実行され、コードを最後の行に出力する必要があります。質問が一致すればエージェントもこのコマンドを使います。|命令与终端一样在登录 shell 中运行，并且必须在最后一行输出验证码。问题匹配时，代理也会使用此命令。
 OTP Commands|OTP 명령|OTP コマンド|OTP 命令
 Add OTP…|OTP 추가…|OTP を追加…|添加 OTP…
 No OTP commands yet. Add one here, then choose it for a bookmark or for all hosts.|아직 OTP 명령이 없습니다. 여기서 추가한 뒤 북마크나 모든 호스트에 지정하세요.|OTP コマンドはまだありません。ここで追加してから、ブックマークまたは全ホスト用に選んでください。|暂无 OTP 命令。在此添加后，可为书签或所有主机选择它。

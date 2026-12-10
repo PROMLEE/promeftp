@@ -44,8 +44,25 @@ test('an entry is chosen per bookmark, the question must match it, and a code is
   const queue = fs.readFileSync(path.join(root, 'auth-command.cjs'), 'utf8');
   assert.match(queue, /if \(repeated && !retry\) return \{ ok: false, reason: 'repeated' \};/);
   assert.match(queue, /record\.autoAnswered\.has\(question\)/);
-  // Agents never reach showAuthPrompt: they have their own transport and no connection record here.
+  // The app path stays free of agent code. Agents use agentOtpAdapter (auth-command.cjs), checked below and in
+  // agent-transport.test.cjs.
   assert.doesNotMatch(answer, /agent/i);
+});
+
+test('agents get the OTP command through the injected adapter, with the same per-entry state as the app', () => {
+  assert.match(main, /const agentOtp = authCommand\.agentOtpAdapter\(\{ entries: \(\) => state\.otpCommands \|\| \[\], globalId: \(\) => state\.globalOtpId,/);
+  assert.match(main, /stateFor: otpStateFor, matches: matchesGlobalPattern \}\);/);
+  assert.match(main, /trustHostKey: trustAgentHostKey, otp: agentOtp,/);
+  const adapter = fs.readFileSync(path.join(root, 'auth-command.cjs'), 'utf8');
+  assert.match(adapter, /const entry = selectOtpEntry\(\{ entries: entries\(\), globalId: globalId\(\), value: profile\?\.otp \?\? '' \}\);/);
+  assert.match(adapter, /return answerQuestion\(\{ state: stateFor\(entry\.id\), record, question: normalizedAuthQuestion\(prompt\), promptId,/);
+  // The agent transport runs no shell and reads no OTP command itself; it only calls the injected adapter.
+  const transport = read('agent-transport.cjs');
+  assert.doesNotMatch(transport, /child_process|runLoginShell|require\('\.\/auth-command|otpCommands|globalOtpId/);
+  assert.match(transport, /otp\?\.restart\(otpRecord, question\);/);
+  assert.match(transport, /otp\?\.learn\(otpRecord\);/);
+  assert.match(transport, /if \(event === 'closed'\) otp\?\.refused\(otpRecord\);/);
+  assert.match(transport, /onAnswered: \(\) => notify\('auth\.rule', 'otp-command'\)/);
 });
 
 test('the answer state per entry is kept in memory only and never saved to profiles or shared state', () => {
