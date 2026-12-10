@@ -898,3 +898,27 @@ test('agent OTP: a reused code learns the entry is allowed on ready, and makes i
   assert.equal(stateOf(refusedStates, 'e1').mode, 'rejected');
   assert.doesNotMatch(everythingAgentSees(refused), /444444/);
 });
+
+// An All-Host rule (source 'global') is tried after the OTP command, so a broad regex rule cannot send its fixed text
+// where the bookmark's code belongs. A saved per-bookmark reply is still tried before OTP (see the test above).
+const BROAD_RULE = { id: 'g2', prompt: '.*Verification.*', match: 'regex', answer: 'FIXED-TEXT' };
+
+test('agent OTP before All-Host rules: the OTP command answers when a broad regex rule also matches', async () => {
+  const runs = [];
+  const s = await open({ bookmark: OTP_BOOKMARK, grant: { savedAuth: true, pam: [] }, state: { otpCommands: [OTP_ENTRY], globalAuthRules: [BROAD_RULE] },
+    otpRun: async command => { runs.push(command); return '654321'; } });
+  await s.prompt({});
+  assert.deepEqual(runs, ['otp code pam']);
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: '654321' }]);
+  assert.deepEqual(eventsNamed(s, 'auth.rule').map(entry => entry.value), ['otp-command']);
+  assert.doesNotMatch(everythingAgentSees(s), /FIXED-TEXT|654321/);
+});
+
+test('agent OTP before All-Host rules: when the OTP command fails, the broad regex rule answers', async () => {
+  const s = await open({ bookmark: OTP_BOOKMARK, grant: { savedAuth: true, pam: [] }, state: { otpCommands: [OTP_ENTRY], globalAuthRules: [BROAD_RULE] },
+    otpRun: async () => { throw Error('failed'); } });
+  await s.prompt({});
+  assert.deepEqual(s.calls.answers, [{ id: 'p1', value: 'FIXED-TEXT' }]);
+  assert.deepEqual(eventsNamed(s, 'auth.rule').map(entry => entry.value), ['g2']);
+  assert.equal(eventsNamed(s, 'prompt').length, 0);
+});

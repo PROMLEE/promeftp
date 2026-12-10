@@ -81,7 +81,7 @@ For a one-time code question, you can save commands that print the current code,
 
 Choose a command for a bookmark in its **Options → OTP**: the all-host command (the one marked **All hosts**), a specific command, or **Off**. When a bookmark connects and its question matches, PromeFTP runs the chosen command and answers. If no bookmark choice applies, the all-host command is used. Saved answers are tried first, then OTP commands, then **All-Host Rules**, then the prompt.
 
-When a question appears in the authentication prompt, choose **Use OTP…** to pick a saved command or create one. The question is filled in; **Save and Answer** sets this bookmark to that command and answers the prompt. Agents use the bookmark's OTP command too, with the same choice and the same codes. For an agent, saved answers and All-Host Rules are tried first, then the OTP command. If the command cannot answer (no matching command, the command fails, or no new code comes in time), the question goes to you as before.
+When a question appears in the authentication prompt, choose **Use OTP…** to pick a saved command or create one. The question is filled in; **Save and Answer** sets this bookmark to that command and answers the prompt. Agents use the bookmark's OTP command too, with the same choice and the same codes. For an agent, saved answers are tried first, then the OTP command, then All-Host Rules. If the command cannot answer (no matching command, the command fails, or no new code comes in time), the question goes to you as before.
 
 Several tabs of the same host can share one code: PromeFTP answers each tab in turn with the current code. If the server refuses a code that was already used, PromeFTP waits for a new code for each tab in turn (about 30 seconds per tab).
 

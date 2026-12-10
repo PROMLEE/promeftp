@@ -294,7 +294,8 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
             canRemember: value.canRemember, answered, allowSaved: grant.savedAuth,
             allowedRuleIds: grant.savedAuth ? rules.map(rule => rule.id) : grant.pam, matchesGlobalPattern });
           let reason = decision.reason;
-          if (decision.entry) {
+          // A saved reply (per bookmark) or a global rule. The chosen entry is read and checked the same way for both.
+          const tryEntry = async () => {
             const answer = await readAnswer(decision.entry).catch(() => '');
             check();
             const latest = decision.source === 'global' ? state().globalAuthRules?.find(rule => rule.id === decision.used)
@@ -305,21 +306,35 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
               if (connection?.answer(value.id, answer)) {
                 answered.add(question);
                 answered.add(decision.used);
-                return;
+                return true;
               }
             }
-            reason = 'read_failed';
-          }
-          // The bookmark's OTP command answers next, as in the app. Only the code reaches the connection; the audit event
-          // carries the rule name, never the code. When it does not answer, the question goes to the user as before.
-          if (otp && value.canRemember && state().useStoredAuthOnConnect !== false) {
+            return false;
+          };
+          // The bookmark's OTP command, as in the app. Only the code reaches the connection; the audit event carries the
+          // rule name, never the code. Returns false when it does not answer.
+          const tryOtp = async () => {
+            if (!otp || !value.canRemember || state().useStoredAuthOnConnect === false) return false;
             otpRecord.prompts.set(value.id, value);
             const done = await otp.answer({ profile: p, prompt: value.prompt, promptId: value.id, record: otpRecord,
               connection: { answer: (promptId, code) => connection?.answer(promptId, code) === true },
               isCurrent: () => !signal.aborted, onAnswered: () => notify('auth.rule', 'otp-command') }).catch(() => false);
             check();
-            if (done) return;
+            if (done) return true;
             otpRecord.prompts.delete(value.id);
+            return false;
+          };
+          // Saved per-bookmark replies go first. An All-Host rule (source 'global') goes after the OTP command, so a broad
+          // rule cannot send its fixed text where the bookmark's code belongs. If OTP does not answer, the rule applies.
+          const globalFirst = decision.entry && decision.source === 'global';
+          if (decision.entry && !globalFirst) {
+            if (await tryEntry()) return;
+            reason = 'read_failed';
+          }
+          if (await tryOtp()) return;
+          if (decision.entry && globalFirst) {
+            if (await tryEntry()) return;
+            reason = 'read_failed';
           }
           const lastLine = value.prompt.trim().split(/\r?\n/).at(-1);
           const next = reason === 'no_saved_reply' && /password|passphrase/i.test(lastLine) ? [askUser(NO_PROMPT_IN_APP)] : undefined;

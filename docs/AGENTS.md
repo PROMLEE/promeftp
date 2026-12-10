@@ -74,8 +74,8 @@ promeftp session close --session SESSION_ID --json
 ```
 
 When the bookmark has an OTP command that matches the question, PromeFTP answers the
-OTP itself, and the session can reach `ready` without the user. Saved answers and
-All-Host Rules are tried first. The code never appears in events, status, or the
+OTP itself, and the session can reach `ready` without the user. Saved answers are tried
+first, then the OTP command, then All-Host Rules. The code never appears in events, status, or the
 activity history; the history records only `otp-command`.
 
 A session can stay in `connecting` or `waiting_for_user` for a while when no OTP
