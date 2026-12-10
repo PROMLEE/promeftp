@@ -977,7 +977,7 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
   }
   const record = { owner: requestWindow(), input: config, bookmarkId: typeof input?.id === 'string' ? input.id : '', mode, generation: randomUUID(), triggerScope: mode !== 'sftp' ? snippetScope({ mode, input }) : undefined,
     prompts: new Map(), remembered: new Map(), autoAnswered: new Set(), hostKeyDialogs: new Map(),
-    otpAnswers: new Map(), otpRetried: new Set() };
+    otpAnswers: new Map(), otpRetried: new Set(), otpRestarted: false };
   sessions.set(id, record);
   syncUpdateBusy();
   try {
@@ -1054,6 +1054,7 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
         }).catch(() => tell(id, 'auth-storage-error', 'Could not save the authentication answer.'));
       }
       if (event === 'closed') {
+        authCommand.refusedBeforeReady(record, otpStateFor);
         for (const dialog of record.hostKeyDialogs.values()) dialog.abort();
         sessions.delete(id);
         syncUpdateBusy();
@@ -1178,6 +1179,8 @@ async function showAuthPrompt(id, record, config, value) {
   let globalRule;
   let globalAnswer;
   const question = normalizedAuthQuestion(value.prompt);
+  // A refused reused OTP code can restart the PAM sequence: the answered set is cleared once, then answered again in order.
+  authCommand.restartAfterRefusal(record, question, otpStateFor);
   if (config && value.canRemember && value.prompt) {
     try {
       record.authEndpoint ??= openssh.effective(config);

@@ -93,3 +93,10 @@ test('the renderer shows the code only in the OTP dialog, never in a tab status'
 test('the Use OTP button is only offered for app prompts that can be remembered', () => {
   assert.match(renderer, /if \(value\.canRemember && !session\.agent\) \{\s*controls\.append\(button\(t\('Use OTP…'\), \(\) => openOtpDialog\(id, session, value, form\)\)\);/);
 });
+
+test('a refused reused code restarts the PAM sequence once, and a reused connection closing before ready refuses it', () => {
+  const showAuth = block('async function showAuthPrompt(');
+  assert.match(showAuth, /authCommand\.restartAfterRefusal\(record, question, otpStateFor\);/);
+  assert.ok(showAuth.indexOf('restartAfterRefusal') < showAuth.indexOf('if (config && value.canRemember && value.prompt) {'), 'restart runs before the saved answers');
+  assert.match(main, /if \(event === 'closed'\) \{\s*authCommand\.refusedBeforeReady\(record, otpStateFor\);/);
+});

@@ -219,6 +219,33 @@ function learnAllowed(state, reused) {
   if (reused && state.mode === 'unknown') state.mode = 'allowed';
 }
 
+// The OTP answers on this connection that used a reused code: [question, { entryId, reused }] pairs.
+function reusedAnswers(record) {
+  return [...record.otpAnswers].filter(([, previous]) => previous.reused);
+}
+
+// The server may restart the whole PAM sequence after a refused code: password, choices, then OTP again. When a
+// question that was already answered on this connection comes back before ready, and the connection answered OTP with a
+// reused code, the server refused that code. The entry becomes 'rejected' and the connection's answered set is cleared
+// once, so the normal order answers the sequence again with a fresh code. Returns true when the restart applied.
+// `stateFor(entryId)` returns the entry's state.
+function restartAfterRefusal(record, question, stateFor) {
+  if (record.ready || record.otpRestarted || !record.autoAnswered.has(question)) return false;
+  const reused = reusedAnswers(record);
+  if (!reused.length) return false;
+  for (const [, previous] of reused) stateFor(previous.entryId).mode = 'rejected';
+  record.otpRestarted = true;
+  record.autoAnswered.clear();
+  return true;
+}
+
+// A connection that answered with a reused code closed or failed before it was ready: the server refused the code, so
+// the entries it used become 'rejected' and later prompts and reconnects use fresh codes.
+function refusedBeforeReady(record, stateFor) {
+  if (record.ready) return;
+  for (const [, previous] of reusedAnswers(record)) stateFor(previous.entryId).mode = 'rejected';
+}
+
 // Answers one OTP question on one connection. `record` is this connection's record: `prompts` (Map of open prompt ids),
 // `autoAnswered` (Set of questions answered automatically), `otpAnswers` (Map: question -> { entryId, reused }) and
 // `otpRetried` (Set of questions already answered again). Returns the answerOtp result, or { ok: false, reason: 'repeated' }
@@ -246,5 +273,5 @@ async function answerQuestion({ state, record, question, promptId, entryId, conn
 
 module.exports = {
   REUSE_MS, POLL_MS, MAX_WAIT_MS, USED_MS, validCommand, validName, validEntry, codeFrom, selectOtpEntry, otpMatches, fetchCode, runLoginShell,
-  createOtpState, answerOtp, answerQuestion, retryRejectedReuse, learnAllowed,
+  createOtpState, answerOtp, answerQuestion, retryRejectedReuse, learnAllowed, restartAfterRefusal, refusedBeforeReady,
 };
