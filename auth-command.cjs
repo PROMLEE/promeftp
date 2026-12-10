@@ -122,6 +122,156 @@ function runLoginShell(command, { shell = process.env.SHELL || '/bin/zsh', env =
   });
 }
 
+// Answers for many prompts at once. Each OTP entry has one state object (kept in memory only):
+//   mode: 'unknown' | 'allowed' | 'rejected'. 'unknown' and 'allowed' answer with the current code at once, even when
+//     another connection already used it. 'rejected' (the server refused a reused code) answers each prompt with a code
+//     no connection used within USED_MS, one prompt at a time.
+//   used: recent codes PromeFTP answered for this entry, with the time they were answered.
+//   line: prompts in order. Each one runs only when the ones before it are done, so no two read the same code.
+const USED_MS = 90_000;
+
+function createOtpState() {
+  return { mode: 'unknown', used: [], line: [], running: false };
+}
+
+function recentlyUsed(state, code, at) {
+  return state.used.some(item => item.code === code && at - item.at < USED_MS);
+}
+
+function markUsed(state, code, at) {
+  state.used = state.used.filter(item => at - item.at < USED_MS);
+  state.used.push({ code, at });
+}
+
+// Runs the queue of one entry. Each ticket starts after the one before it has finished.
+async function drain(state) {
+  if (state.running) return;
+  state.running = true;
+  try {
+    while (state.line.length) {
+      await state.line[0].start();
+      state.line.shift();
+    }
+  } finally {
+    state.running = false;
+  }
+}
+
+// One prompt's fetch and answer for an entry. Results:
+//   { ok: true, code, reused }        reused: another answer already used this code recently
+//   { ok: false, reason: 'failed' }   the command failed, timed out, or its last line is not a code
+//   { ok: false, reason: 'unchanged' } in 'rejected' mode, no fresh code came within the wait limit
+//   { ok: false, reason: 'cancelled' } the prompt closed or was answered elsewhere
+//   { ok: false, reason: 'not-answered' } the connection did not take the code
+// `deliver(code, reused)` sends the code to the connection and returns true when it was taken.
+// `onQueued(ahead)` runs when the prompt joins behind others in 'rejected' mode; `onWait()` before each new try.
+function answerOtp(state, { run, command, cancelled = () => false, deliver, onQueued = () => {}, onWait = () => {},
+  now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+  return new Promise((resolve, reject) => {
+    const ticket = {
+      start: async () => {
+        try { resolve(await fetchAndDeliver(state, { run, command, cancelled, deliver, onWait, now, sleep })); }
+        catch (error) { reject(error); }
+      },
+    };
+    const ahead = state.line.length;
+    state.line.push(ticket);
+    if (ahead > 0 && state.mode === 'rejected') onQueued(ahead);
+    drain(state);
+  });
+}
+
+async function fetchAndDeliver(state, { run, command, cancelled, deliver, onWait, now, sleep }) {
+  const fresh = state.mode === 'rejected';
+  const deadline = now() + MAX_WAIT_MS;
+  for (;;) {
+    if (cancelled()) return { ok: false, reason: 'cancelled' };
+    let output;
+    try { output = await run(command); }
+    catch { return { ok: false, reason: 'failed' }; }
+    if (cancelled()) return { ok: false, reason: 'cancelled' };
+    const code = codeFrom(output);
+    if (!code) return { ok: false, reason: 'failed' };
+    const at = now();
+    const reused = recentlyUsed(state, code, at);
+    if (!fresh || !reused) {
+      if (!(await deliver(code, reused))) return { ok: false, reason: 'not-answered' };
+      markUsed(state, code, now());
+      return { ok: true, code, reused };
+    }
+    if (now() + POLL_MS > deadline) return { ok: false, reason: 'unchanged' };
+    onWait();
+    await sleep(POLL_MS);
+  }
+}
+
+// The server refused a code PromeFTP had answered with a reused code, and asked the same question on this connection.
+// In that case the entry switches to 'rejected' and the question is answered once more (`retried` tracks the connection).
+// Returns true when the question should be answered again with a fresh code.
+function retryRejectedReuse(state, previous, retried) {
+  if (!previous?.reused || retried) return false;
+  state.mode = 'rejected';
+  return true;
+}
+
+// A connection that answered with a reused code reached the connected state: the server accepts reuse.
+function learnAllowed(state, reused) {
+  if (reused && state.mode === 'unknown') state.mode = 'allowed';
+}
+
+// The OTP answers on this connection that used a reused code: [question, { entryId, reused }] pairs.
+function reusedAnswers(record) {
+  return [...record.otpAnswers].filter(([, previous]) => previous.reused);
+}
+
+// The server may restart the whole PAM sequence after a refused code: password, choices, then OTP again. When a
+// question that was already answered on this connection comes back before ready, and the connection answered OTP with a
+// reused code, the server refused that code. The entry becomes 'rejected' and the connection's answered set is cleared
+// once, so the normal order answers the sequence again with a fresh code. Returns true when the restart applied.
+// `stateFor(entryId)` returns the entry's state.
+function restartAfterRefusal(record, question, stateFor) {
+  if (record.ready || record.otpRestarted || !record.autoAnswered.has(question)) return false;
+  const reused = reusedAnswers(record);
+  if (!reused.length) return false;
+  for (const [, previous] of reused) stateFor(previous.entryId).mode = 'rejected';
+  record.otpRestarted = true;
+  record.autoAnswered.clear();
+  return true;
+}
+
+// A connection that answered with a reused code closed or failed before it was ready: the server refused the code, so
+// the entries it used become 'rejected' and later prompts and reconnects use fresh codes.
+function refusedBeforeReady(record, stateFor) {
+  if (record.ready) return;
+  for (const [, previous] of reusedAnswers(record)) stateFor(previous.entryId).mode = 'rejected';
+}
+
+// Answers one OTP question on one connection. `record` is this connection's record: `prompts` (Map of open prompt ids),
+// `autoAnswered` (Set of questions answered automatically), `otpAnswers` (Map: question -> { entryId, reused }) and
+// `otpRetried` (Set of questions already answered again). Returns the answerOtp result, or { ok: false, reason: 'repeated' }
+// when the question was answered and the reuse retry does not apply.
+async function answerQuestion({ state, record, question, promptId, entryId, connection, command, isCurrent = () => true,
+  run = runLoginShell, now, sleep, onQueued, onWait, onAnswered = () => {} }) {
+  const previous = record.otpAnswers.get(question);
+  const repeated = record.autoAnswered.has(question);
+  const retry = repeated && previous?.entryId === entryId && retryRejectedReuse(state, previous, record.otpRetried.has(question));
+  if (repeated && !retry) return { ok: false, reason: 'repeated' };
+  if (retry) record.otpRetried.add(question);
+  return answerOtp(state, {
+    run, command, now, sleep, onQueued, onWait,
+    cancelled: () => !isCurrent() || !record.prompts.has(promptId) || (!retry && record.autoAnswered.has(question)),
+    deliver: (code, reused) => {
+      if (!connection.answer(promptId, code)) return false;
+      record.otpAnswers.set(question, { entryId, reused });
+      record.autoAnswered.add(question);
+      record.prompts.delete(promptId);
+      onAnswered(code, reused);
+      return true;
+    },
+  });
+}
+
 module.exports = {
-  REUSE_MS, POLL_MS, MAX_WAIT_MS, validCommand, validName, validEntry, codeFrom, selectOtpEntry, otpMatches, fetchCode, runLoginShell,
+  REUSE_MS, POLL_MS, MAX_WAIT_MS, USED_MS, validCommand, validName, validEntry, codeFrom, selectOtpEntry, otpMatches, fetchCode, runLoginShell,
+  createOtpState, answerOtp, answerQuestion, retryRejectedReuse, learnAllowed, restartAfterRefusal, refusedBeforeReady,
 };

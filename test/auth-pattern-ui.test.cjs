@@ -210,7 +210,11 @@ test('the helper reads correctly in dark mode too', t => withPreferences(t, { co
   await openOtp(page);
   await sampleField(page, OTP_FIELD).fill('Verification code: ');
   await page.click('#otp-regex-slot .regex-make');
-  const color = await page.evaluate(() => getComputedStyle(document.querySelector('#otp-regex-slot .regex-result')).color);
-  // The dark theme's --success token (#7fd19a).
+  await waitResult(page, OTP_FIELD, '✓ Matches');
+  // The dark theme's --success token (#7fd19a). The color can still be transitioning when the text changes, so wait for it.
+  const resultSelector = '#otp-regex-slot .regex-result';
+  await page.waitForFunction(selector => getComputedStyle(document.querySelector(selector)).color === 'rgb(127, 209, 154)',
+    resultSelector, { timeout: 2000 }).catch(() => {});
+  const color = await page.evaluate(selector => getComputedStyle(document.querySelector(selector)).color, resultSelector);
   assert.equal(color, 'rgb(127, 209, 154)');
 }));

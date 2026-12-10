@@ -849,8 +849,12 @@ handle('move-auth-reply-to-global', async id => {
 // OTP commands: named shell commands that print the current one-time code. Entries live in state.otpCommands. A bookmark
 // picks one with its otp field ('' = the global entry, an entry id, or 'off'). Commands run in an interactive login shell.
 // Neither the output nor the code is logged, put in an event, or shown in a status line; only the reply goes to the
-// connection. The reuse guard's last code per entry is kept in memory only.
-const otpLast = new Map();
+// connection. The per-entry answer state (mode and recent codes) is kept in memory only; see auth-command.cjs answerOtp.
+const otpStates = new Map();
+function otpStateFor(entryId) {
+  if (!otpStates.has(entryId)) otpStates.set(entryId, authCommand.createOtpState());
+  return otpStates.get(entryId);
+}
 function localizedFailure(run) {
   try { return run(); }
   catch (error) { throw Error(localized(error.message)); }
@@ -882,7 +886,7 @@ handle('save-otp-command', async input => {
 handle('remove-otp-command', id => updateState(next => {
   next.otpCommands = (next.otpCommands || []).filter(entry => entry.id !== id);
   if (next.globalOtpId === id) next.globalOtpId = '';
-  otpLast.delete(id);
+  otpStates.delete(id);
 }));
 handle('set-global-otp', id => updateState(next => {
   if (id && !(next.otpCommands || []).some(entry => entry.id === id)) throw Error(localized('OTP command no longer exists.'));
@@ -903,22 +907,26 @@ handle('use-otp-for-prompt', async (id, promptId, choice) => {
     : localizedFailure(() => authCommand.validEntry(choice?.create, { entries: state.otpCommands || [] }));
   const entry = created ? { id: randomUUID(), ...created } : (state.otpCommands || []).find(item => item.id === choice?.entryId);
   if (!entry) throw Error(localized('OTP command no longer exists.'));
-  const last = otpLast.get(entry.id);
-  const result = await authCommand.fetchCode({ run: authCommand.runLoginShell, command: entry.command, lastCode: last?.code, lastCodeAt: last?.at });
-  if (!result.ok) throw otpFailure(result);
-  await updateState(next => {
-    if (created) (next.otpCommands ??= []).push(entry);
-    else if (!(next.otpCommands || []).some(item => item.id === entry.id)) throw Error(localized('OTP command no longer exists.'));
-    const bookmark = record.bookmarkId && next.profiles?.find(item => item.id === record.bookmarkId);
-    if (bookmark) bookmark.otp = entry.id;
+  const result = await authCommand.answerOtp(otpStateFor(entry.id), {
+    run: authCommand.runLoginShell, command: entry.command,
+    cancelled: () => sessions.get(id) !== record || !record.prompts.has(promptId),
+    deliver: async (code, reused) => {
+      await updateState(next => {
+        if (created) (next.otpCommands ??= []).push(entry);
+        else if (!(next.otpCommands || []).some(item => item.id === entry.id)) throw Error(localized('OTP command no longer exists.'));
+        const bookmark = record.bookmarkId && next.profiles?.find(item => item.id === record.bookmarkId);
+        if (bookmark) bookmark.otp = entry.id;
+      });
+      if (sessions.get(id) !== record || !record.prompts.has(promptId) || !record.connection?.answer(promptId, code)) return false;
+      record.otpAnswers.set(question, { entryId: entry.id, reused });
+      record.autoAnswered.add(question);
+      record.prompts.delete(promptId);
+      tell(id, 'auto-answer', { question, source: 'OTP command' });
+      return true;
+    },
   });
-  if (sessions.get(id) !== record || !record.prompts.has(promptId) || !record.connection?.answer(promptId, result.code)) {
-    throw Error(localized('This question is no longer waiting for an answer.'));
-  }
-  otpLast.set(entry.id, { code: result.code, at: Date.now() });
-  record.autoAnswered.add(question);
-  record.prompts.delete(promptId);
-  tell(id, 'auto-answer', { question, source: 'OTP command' });
+  if (result.reason === 'failed' || result.reason === 'unchanged') throw otpFailure(result);
+  if (!result.ok) throw Error(localized('This question is no longer waiting for an answer.'));
 });
 
 // The regex helper in Preferences: the live result for a pattern and a sample, and a pattern built from a sample.
@@ -968,7 +976,8 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
     throw Error('Enter a single-line password up to 1023 bytes.');
   }
   const record = { owner: requestWindow(), input: config, bookmarkId: typeof input?.id === 'string' ? input.id : '', mode, generation: randomUUID(), triggerScope: mode !== 'sftp' ? snippetScope({ mode, input }) : undefined,
-    prompts: new Map(), remembered: new Map(), autoAnswered: new Set(), hostKeyDialogs: new Map() };
+    prompts: new Map(), remembered: new Map(), autoAnswered: new Set(), hostKeyDialogs: new Map(),
+    otpAnswers: new Map(), otpRetried: new Set(), otpRestarted: false };
   sessions.set(id, record);
   syncUpdateBusy();
   try {
@@ -1023,7 +1032,10 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
       }
       if (event === 'auto-answer' && value) record.autoAnswered.add(value.question);
       if (event === 'password-used') { record.passwordUsed = true; return; }
-      if (event === 'ready') record.ready = true;
+      if (event === 'ready') {
+        record.ready = true;
+        for (const previous of record.otpAnswers.values()) authCommand.learnAllowed(otpStateFor(previous.entryId), previous.reused);
+      }
       if (event === 'data' && record.ready && mode !== 'sftp') scanSessionOutput(record, id, value);
       if (event === 'ready' && config && !record.historyRecorded) {
         record.historyRecorded = true;
@@ -1042,6 +1054,7 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
         }).catch(() => tell(id, 'auth-storage-error', 'Could not save the authentication answer.'));
       }
       if (event === 'closed') {
+        authCommand.refusedBeforeReady(record, otpStateFor);
         for (const dialog of record.hostKeyDialogs.values()) dialog.abort();
         sessions.delete(id);
         syncUpdateBusy();
@@ -1138,27 +1151,24 @@ async function showHostKeyPrompt(id, record, config, value) {
 }
 
 // Answers a question with the OTP command chosen for this bookmark. Returns true when it answered.
-// A command that failed or was unchanged leaves the question to the user, with the reason in the tab.
+// Prompts for one entry run in order (auth-command.cjs answerOtp). A command that failed, or gave no fresh code in
+// time, leaves the question to the user, with the reason in the tab.
 async function answerWithOtp(id, record, value, config) {
-  const question = normalizedAuthQuestion(value.prompt);
-  if (record.autoAnswered.has(question)) return false;
   const entry = authCommand.selectOtpEntry({ entries: state.otpCommands || [], globalId: state.globalOtpId, value: config.otp });
   if (!entry || !authCommand.otpMatches(entry, value.prompt, matchesGlobalPattern)) return false;
-  const last = otpLast.get(entry.id);
-  const result = await authCommand.fetchCode({
-    run: authCommand.runLoginShell, command: entry.command, lastCode: last?.code, lastCodeAt: last?.at,
+  const result = await authCommand.answerQuestion({
+    state: otpStateFor(entry.id), record, question: normalizedAuthQuestion(value.prompt), promptId: value.id, entryId: entry.id,
+    connection: record.connection ?? { answer: () => false }, command: entry.command,
+    isCurrent: () => sessions.get(id) === record,
+    onQueued: ahead => tell(id, 'auth-info', localized('Waiting for a new authenticator code… (%s ahead)').replace('%s', String(ahead))),
     onWait: () => tell(id, 'auth-info', localized('Waiting for a new authenticator code…')),
+    onAnswered: () => tell(id, 'auto-answer', { question: normalizedAuthQuestion(value.prompt), source: 'OTP command' }),
   });
-  if (sessions.get(id) !== record || !record.prompts.has(value.id) || record.autoAnswered.has(question)) return false;
+  if (['repeated', 'cancelled', 'not-answered'].includes(result.reason)) return false;
   if (!result.ok) {
     tell(id, 'auth-storage-error', otpFailure(result).message);
     return false;
   }
-  if (!record.connection?.answer(value.id, result.code)) return false;
-  otpLast.set(entry.id, { code: result.code, at: Date.now() });
-  record.autoAnswered.add(question);
-  record.prompts.delete(value.id);
-  tell(id, 'auto-answer', { question, source: 'OTP command' });
   return true;
 }
 
@@ -1169,6 +1179,8 @@ async function showAuthPrompt(id, record, config, value) {
   let globalRule;
   let globalAnswer;
   const question = normalizedAuthQuestion(value.prompt);
+  // A refused reused OTP code can restart the PAM sequence: the answered set is cleared once, then answered again in order.
+  authCommand.restartAfterRefusal(record, question, otpStateFor);
   if (config && value.canRemember && value.prompt) {
     try {
       record.authEndpoint ??= openssh.effective(config);

@@ -890,6 +890,7 @@ This question can no longer use an authenticator command.|이 질문에는 더 �
 This question is no longer waiting for an answer.|이 질문은 더 이상 응답을 기다리지 않습니다.|この質問はもう応答を待っていません。|此问题已不再等待回答。
 Authenticator command no longer exists.|인증 명령이 더 이상 없습니다.|認証コマンドはもうありません。|验证命令已不存在。
 Waiting for a new authenticator code…|새 인증 코드를 기다리는 중…|新しい認証コードを待っています…|正在等待新的验证码…
+Waiting for a new authenticator code… (%s ahead)|새 인증 코드를 기다리는 중… (앞에 %s명)|新しい認証コードを待っています…（前に%s件）|正在等待新的验证码…（前面还有%s个）
 Could not save the authenticator state.|인증 상태를 저장하지 못했습니다.|認証の状態を保存できませんでした。|无法保存验证状态。
 Enter a single-line command.|한 줄짜리 명령을 입력하세요.|1行のコマンドを入力してください。|请输入单行命令。
 Code|코드|コード|代码

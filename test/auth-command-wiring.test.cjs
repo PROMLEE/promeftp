@@ -39,16 +39,19 @@ test('an entry is chosen per bookmark, the question must match it, and a code is
   const answer = block('async function answerWithOtp(');
   assert.match(answer, /authCommand\.selectOtpEntry\(\{ entries: state\.otpCommands \|\| \[\], globalId: state\.globalOtpId, value: config\.otp \}\)/);
   assert.match(answer, /authCommand\.otpMatches\(entry, value\.prompt, matchesGlobalPattern\)/);
-  assert.match(answer, /record\.autoAnswered\.has\(question\)/);
-  assert.match(answer, /lastCode: last\?\.code, lastCodeAt: last\?\.at/);
+  // The repeat check and the one retry per connection live in auth-command.cjs answerQuestion, where they are tested.
+  assert.match(answer, /authCommand\.answerQuestion\(\{/);
+  const queue = fs.readFileSync(path.join(root, 'auth-command.cjs'), 'utf8');
+  assert.match(queue, /if \(repeated && !retry\) return \{ ok: false, reason: 'repeated' \};/);
+  assert.match(queue, /record\.autoAnswered\.has\(question\)/);
   // Agents never reach showAuthPrompt: they have their own transport and no connection record here.
   assert.doesNotMatch(answer, /agent/i);
 });
 
-test('the last code per entry is kept in memory only and never saved to profiles or shared state', () => {
-  assert.match(main, /const otpLast = new Map\(\);/);
+test('the answer state per entry is kept in memory only and never saved to profiles or shared state', () => {
+  assert.match(main, /const otpStates = new Map\(\);/);
   assert.doesNotMatch(sharedKeys, /otp/i);
-  assert.doesNotMatch(main, /state\.otpLast|otpLast\s*:/);
+  assert.doesNotMatch(main, /state\.otpLast|otpLast\s*:|otpLast/);
 });
 
 test('the OTP output and the code are never logged, sent as events, or stored in shared lists', () => {
@@ -89,4 +92,11 @@ test('the renderer shows the code only in the OTP dialog, never in a tab status'
 
 test('the Use OTP button is only offered for app prompts that can be remembered', () => {
   assert.match(renderer, /if \(value\.canRemember && !session\.agent\) \{\s*controls\.append\(button\(t\('Use OTP…'\), \(\) => openOtpDialog\(id, session, value, form\)\)\);/);
+});
+
+test('a refused reused code restarts the PAM sequence once, and a reused connection closing before ready refuses it', () => {
+  const showAuth = block('async function showAuthPrompt(');
+  assert.match(showAuth, /authCommand\.restartAfterRefusal\(record, question, otpStateFor\);/);
+  assert.ok(showAuth.indexOf('restartAfterRefusal') < showAuth.indexOf('if (config && value.canRemember && value.prompt) {'), 'restart runs before the saved answers');
+  assert.match(main, /if \(event === 'closed'\) \{\s*authCommand\.refusedBeforeReady\(record, otpStateFor\);/);
 });
