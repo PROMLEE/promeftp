@@ -1,0 +1,11 @@
+{
+  "heading": "Agent OTP answers from the bookmark's command",
+  "summary": "Agent connections answer OTP questions with the bookmark's OTP command, the same way app tabs do.",
+  "changes": [
+    [
+      "OTP for agents",
+      "Agent connections now answer OTP questions with the bookmark's OTP command, the same way app tabs do. The order matches the app: saved answer, then the OTP command, then All-Host rules. App tabs and agents share codes, so they do not collide. The code never reaches the agent; the activity history only records that the OTP command answered. If the command cannot answer, the question goes to you as before. The agent skill is updated to match."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
