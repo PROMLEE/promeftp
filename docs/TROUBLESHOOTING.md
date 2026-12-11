@@ -77,6 +77,12 @@ When an agent reaches an authentication prompt that PromeFTP did not answer, the
 | `already_used` | The same question was already answered on this connection. The saved answer may be wrong. |
 | `read_failed` | The saved answer could not be read or checked. |
 
+## Agent commands refused by a server gateway
+
+Some servers use an access-control gateway that refuses commands sent over a non-interactive SSH channel, and prints a message such as `406E Commands Access Control is enforced`. PromeFTP detects that refusal, reruns the same command once through an interactive shell on the same connection, and keeps using the shell for that host until the app quits. The refused command was not run, so the rerun is safe. The activity log shows `exec.mode` with `shell` once for the host.
+
+In shell mode, stdout and stderr are merged, so `stderr` is empty. Interactive full-screen programs such as `vi` or `top` are not supported. A command that reads from standard input waits for input, as it would in a terminal. If a command never finishes, cancel the session or the command. PromeFTP sends Ctrl-C and then closes the shell.
+
 ## An agent session ends while waiting for an OTP
 
 When the bookmark has a matching OTP command, PromeFTP answers the OTP without the user. This section applies when no command answers: there is no matching command, the command failed, or it printed no new code in time. A closed session reports `reason` and a `next` list. `AUTH_TIMEOUT` means the authentication window passed without an answer. The window is two minutes from open, and each question extends it by three minutes, up to ten minutes from open. Answer the prompt in PromeFTP, or ask the agent to open one new session. `USER_CANCELLED` means you cancelled the prompt. `IDLE_TIMEOUT` means the session had no requests for ten minutes, and the next session may ask for an OTP again. `TIMEOUT` means one request ran longer than 30 seconds, and the session was closed to stop it.

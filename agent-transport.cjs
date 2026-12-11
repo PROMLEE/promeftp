@@ -10,6 +10,11 @@ const { compileTrigger, scanTriggers } = require('./terminal-triggers.cjs');
 const { problem, downloadLimits, downloadLimitsOf } = require('./agent-service.cjs');
 const { normalizedAuthQuestion } = require('./auth-rules.cjs');
 const { authScope, savedAuthDecision } = require('./saved-auth.cjs');
+const { createPtyRunner } = require('./pty-exec.cjs');
+
+// Text a server access-control gateway prints when it refuses a non-interactive command. The gateway refuses before the
+// command runs, so re-running the same command through a shell is safe. Keep every pattern here.
+const GATEWAY_REFUSAL = /access control is enforced|command(s)? access control|not allowed to execute|exec(ution)? (is )?(denied|not permitted)/i;
 
 // Maps OpenSSH's own failure lines to a stable code. A server banner is printed by the same OpenSSH process, so only
 // lines in OpenSSH's own message forms count.
@@ -364,29 +369,70 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
     return connection;
   }
 
-  function run(s, value, notify, mirror = () => {}) {
-    const child = s.connection.exec(value, s.controller.signal);
+  // Trigger matches are reported once per command. The scan keeps a short tail per stream, so a pattern split across
+  // chunks still matches.
+  function outputTracker(s, notify) {
     const scope = snippetScope({ mode: 'ssh', input: state().profiles.find(p => p.id === s.profile) });
     const matches = new Set();
     const rules = (state().terminalTriggers || []).filter(rule =>
       s.grant.triggers.includes(rule.id) && rule.enabled !== false && (!rule.scope || rule.scope === scope))
       .flatMap(rule => { try { return [{ id: rule.id, name: rule.name, regex: compileTrigger(rule.pattern) }]; } catch { return []; } });
-    const output = { stdout: '', stderr: '' };
     const tails = { stdout: '', stderr: '' };
+    return {
+      scan(key, chunk) {
+        if (!rules.length) return;
+        const hit = scanTriggers(tails[key], chunk, rules);
+        tails[key] = hit.tail;
+        for (const rule of hit.matches) if (!matches.has(rule.id)) {
+          matches.add(rule.id);
+          notify('trigger.match', JSON.stringify({ id: rule.id, name: rule.name }));
+        }
+      },
+    };
+  }
+  // One pty runner per agent session. Its shell is the session's own connection shell, so it reuses the same socket.
+  const ptyRunners = new WeakMap();
+  function ptyFor(s) {
+    let runner = ptyRunners.get(s);
+    if (!runner) {
+      runner = createPtyRunner({ open: (onData, onExit) => s.connection.shell({ cols: 240, rows: 50 }, onData, onExit) });
+      ptyRunners.set(s, runner);
+    }
+    return runner;
+  }
+  // Hosts where the gateway refused exec. Kept for this app run only, keyed by profile id. Commands go straight to the shell.
+  const ptyOnly = new Set();
+  function runPty(s, value, notify, mirror) {
+    const tracker = outputTracker(s, notify);
+    return ptyFor(s).run(value, { signal: s.controller.signal, onText(text) {
+      tracker.scan('stdout', text);
+      try { mirror('stdout', text); } catch {}
+    } }).then(result => ({ stdout: result.text, stderr: '', exitCode: result.exitCode, signal: result.signal, truncated: result.truncated }));
+  }
+  // Default is exec. A non-zero exit whose output is a gateway refusal re-runs the same command once in the shell, and
+  // the host stays on the shell path. Any other failure is returned as it is.
+  function run(s, value, notify, mirror = () => {}) {
+    if (ptyOnly.has(s.profile)) return runPty(s, value, notify, mirror);
+    return runExec(s, value, notify, mirror).then(result => {
+      const refused = Number.isInteger(result.exitCode) && result.exitCode !== 0 && !result.truncated &&
+        GATEWAY_REFUSAL.test(result.stdout + result.stderr);
+      if (!refused) return result;
+      ptyOnly.add(s.profile);
+      notify('exec.mode', 'shell');
+      return runPty(s, value, notify, mirror);
+    });
+  }
+  function runExec(s, value, notify, mirror) {
+    const child = s.connection.exec(value, s.controller.signal);
+    const tracker = outputTracker(s, notify);
+    const output = { stdout: '', stderr: '' };
     // The most output one command may produce. Beyond it the command is stopped and the result is truncated.
     let remaining = 1024 * 1024;
     let truncated = false;
     for (const key of Object.keys(output)) {
       child[key].setEncoding('utf8');
       child[key].on('data', chunk => {
-        if (rules.length) {
-          const hit = scanTriggers(tails[key], chunk, rules);
-          tails[key] = hit.tail;
-          for (const rule of hit.matches) if (!matches.has(rule.id)) {
-            matches.add(rule.id);
-            notify('trigger.match', JSON.stringify({ id: rule.id, name: rule.name }));
-          }
-        }
+        tracker.scan(key, chunk);
         const bytes = Buffer.from(chunk);
         const count = Math.min(remaining, bytes.length);
         const kept = bytes.subarray(0, count).toString();
@@ -446,4 +492,4 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
   }
   return { eligible, eligibilityReason, resolve, command, catalog, validateGrant, connect, approve, run, download, nextFor };
 }
-module.exports = { createTransport, classifySshFailure, scrubLines, nextSteps, classifyHostKey, autoTrustAllowed };
+module.exports = { createTransport, classifySshFailure, scrubLines, nextSteps, classifyHostKey, autoTrustAllowed, GATEWAY_REFUSAL };
