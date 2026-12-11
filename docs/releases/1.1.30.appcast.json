@@ -1,0 +1,11 @@
+{
+  "heading": "Agent commands through a gateway shell",
+  "summary": "Agent commands that a gateway refuses without a shell now run through an interactive shell on the same connection.",
+  "changes": [
+    [
+      "Agents behind an access-control gateway",
+      "Some servers sit behind an access-control gateway that refuses commands sent without an interactive shell, with a message such as Commands Access Control is enforced. When that happens, PromeFTP runs the agent's command again through an interactive shell on the same connection, the same way you type in a tab, and keeps using the shell for that host until the app quits. On this path stderr is merged into stdout, and full-screen programs are not supported. Commands that fail for other reasons are not run again."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
