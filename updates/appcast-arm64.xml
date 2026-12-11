@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.29</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.29</link>
-      <pubDate>Thu, 10 Dec 2026 04:55:19 +0000</pubDate>
-      <sparkle:version>1.1.29</sparkle:version>
-      <sparkle:shortVersionString>1.1.29</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.30</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.30</link>
+      <pubDate>Fri, 11 Dec 2026 05:55:06 +0000</pubDate>
+      <sparkle:version>1.1.30</sparkle:version>
+      <sparkle:shortVersionString>1.1.30</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Agent OTP answers from the bookmark&amp;#x27;s command&lt;/h2&gt;
-&lt;p&gt;Agent connections answer OTP questions with the bookmark&amp;#x27;s OTP command, the same way app tabs do.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;OTP for agents&lt;/strong&gt;&lt;br&gt;Agent connections now answer OTP questions with the bookmark&amp;#x27;s OTP command, the same way app tabs do. The order matches the app: saved answer, then the OTP command, then All-Host rules. App tabs and agents share codes, so they do not collide. The code never reaches the agent; the activity history only records that the OTP command answered. If the command cannot answer, the question goes to you as before. The agent skill is updated to match.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Agent commands through a gateway shell&lt;/h2&gt;
+&lt;p&gt;Agent commands that a gateway refuses without a shell now run through an interactive shell on the same connection.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Agents behind an access-control gateway&lt;/strong&gt;&lt;br&gt;Some servers sit behind an access-control gateway that refuses commands sent without an interactive shell, with a message such as Commands Access Control is enforced. When that happens, PromeFTP runs the agent&amp;#x27;s command again through an interactive shell on the same connection, the same way you type in a tab, and keeps using the shell for that host until the app quits. On this path stderr is merged into stdout, and full-screen programs are not supported. Commands that fail for other reasons are not run again.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.29"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.30"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.29/PromeFTP-1.1.29-macos-arm64.zip" length="141139922" type="application/octet-stream" sparkle:edSignature="7d3Ie1ytvNZl5vaeBgJ7emufAoXvZ/eT6xNhrtjjdZTQAUOjWFUkDy8VP/1jSaNCPsfBEiyH+dHleVuVcqgjDQ=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.30/PromeFTP-1.1.30-macos-arm64.zip" length="141144351" type="application/octet-stream" sparkle:edSignature="4moLWafm9VtAMiIr/oZb7rRqe2dBMAiXf/F/aP6FJARPvLXL89jaQMEZ3uRVRgbId51N/HLEv55+J1EQRoj8CA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Cx8k9ivG+Yq5DB47ytA0dajoKUFnjCyUNOg76fleyO9dIcIsT4CTTrti4JlHQM15foe+lESPleKXCcIFn2JfDw==
-length: 2691
+edSignature: FiVq4lJtxqOqgM9KVy1S82tMxxF4EXzELM3Wzn+lh5klDIMJz11fdde2s9Z+FirEVk0ph1ILVq7wcs9Cp/YmAw==
+length: 2778
 -->
