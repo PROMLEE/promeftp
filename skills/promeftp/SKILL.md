@@ -78,6 +78,7 @@ in PromeFTP → Settings → Agents.
    report the exit code and any truncated output. Output is cut at 64 KiB, so
    narrow large files with `head`, `tail`, `grep`, or `sed -n` instead of
    printing them whole.
+   On hosts behind a server access-control gateway, PromeFTP runs the command in an interactive shell, so `stderr` is empty and stderr is merged into stdout.
 6. Inspect rule activity with `promeftp events list --session ID --after 0 --json`.
    Host key events are `hostkey.pinned` (a key the user already trusted) and
    `hostkey.autotrusted` (a key PromeFTP trusted without asking, under the

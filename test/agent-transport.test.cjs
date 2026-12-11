@@ -922,3 +922,113 @@ test('agent OTP before All-Host rules: when the OTP command fails, the broad reg
   assert.deepEqual(eventsNamed(s, 'auth.rule').map(entry => entry.value), ['g2']);
   assert.equal(eventsNamed(s, 'prompt').length, 0);
 });
+
+// Shell path for agent commands. A fake exec channel and a fake interactive shell on the same connection; no ssh runs.
+const { EventEmitter } = require('node:events');
+const { PassThrough } = require('node:stream');
+const { GATEWAY_REFUSAL } = require('../agent-transport.cjs');
+
+function execChild({ out = '', err = '', code = 0 }) {
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill() {} });
+  setImmediate(() => { child.stdout.end(out); child.stderr.end(err); child.emit('close', code, null); });
+  return child;
+}
+// The shell answers each command with `reply(payload)`. The setup line is answered at once.
+function gatewayConnection({ reply = () => ({ body: 'shell output\n', code: 0 }) } = {}) {
+  const execs = [];
+  const shells = [];
+  return {
+    execs, shells,
+    exec(command, signal) { execs.push(command); return execChild(this.execReply(command)); },
+    execReply: () => ({ code: 1, out: '406E Commands Access Control is enforced\n' }),
+    shell() {
+      const [, onData, onExit] = arguments;
+      const shell = { writes: [], input(data) {
+        this.writes.push(data);
+        const found = /__PFTP_B_([0-9a-f]+)__/.exec(data);
+        if (!found || data === '\x03') return;
+        const answer = data.includes('stty -echo') ? { body: '', code: 0 } : reply(data);
+        setImmediate(() => onData(`\n__PFTP_B_${found[1]}__\n${answer.body}\n__PFTP_E_${found[1]}__:${answer.code}\n`));
+      }, resize() {}, close() { this.closed = true; onExit(null); } };
+      shells.push(shell);
+      return shell;
+    },
+  };
+}
+function gatewayTransport() {
+  const mirrored = [];
+  const transport = createTransport({ state: () => ({ profiles: [], terminalTriggers: [] }), snippetScope: () => '',
+    directory: tmp, readAnswer: async () => '', validAuthAnswer: () => true, matchesGlobalPattern, approve: async () => true });
+  return { transport, mirrored };
+}
+const gatewaySession = (connection, profile = 'p1') => ({ profile, connection, controller: new AbortController(), grant: { triggers: [] } });
+
+test('a gateway refusal of exec re-runs the same command once in the shell and returns that result', async () => {
+  const connection = gatewayConnection({ reply: () => ({ body: 'hello\n', code: 0 }) });
+  const { transport } = gatewayTransport();
+  const session = gatewaySession(connection, 'gw-host-1');
+  const events = [];
+  const mirrored = [];
+  const result = await transport.run(session, 'uname -a', (event, detail) => events.push([event, detail]), (key, text) => mirrored.push([key, text]));
+  assert.deepEqual(result, { stdout: 'hello\n', stderr: '', exitCode: 0, signal: null, truncated: false });
+  assert.deepEqual(connection.execs, ['uname -a']);
+  assert.equal(connection.shells.length, 1);
+  assert.equal(connection.shells[0].writes.some(line => line.includes('uname -a')), true);
+  assert.deepEqual(events.filter(([event]) => event === 'exec.mode'), [['exec.mode', 'shell']]);
+  // The live view shows the exec attempt as it arrived (the refusal), then the shell output. The result holds only the shell run.
+  assert.deepEqual(mirrored, [['stdout', '406E Commands Access Control is enforced\n'], ['stdout', 'hello\n']]);
+});
+
+test('after a refusal the host stays on the shell path: the next command does not call exec', async () => {
+  const connection = gatewayConnection();
+  const { transport } = gatewayTransport();
+  const session = gatewaySession(connection, 'gw-host-2');
+  await transport.run(session, 'first', () => {});
+  const events = [];
+  const second = await transport.run(session, 'second', (event, detail) => events.push([event, detail]));
+  assert.equal(second.stdout, 'shell output\n');
+  assert.deepEqual(connection.execs, ['first']);
+  assert.equal(events.some(([event]) => event === 'exec.mode'), false);
+  assert.equal(connection.shells.length, 1);
+});
+
+test('the host mark is per profile: another host still starts with exec', async () => {
+  const connection = gatewayConnection();
+  const { transport } = gatewayTransport();
+  await transport.run(gatewaySession(connection, 'gw-host-3'), 'one', () => {});
+  const other = gatewayConnection({ reply: () => ({ body: '', code: 0 }) });
+  other.execReply = () => ({ code: 0, out: 'plain\n' });
+  await transport.run(gatewaySession(other, 'other-host'), 'two', () => {});
+  assert.deepEqual(other.execs, ['two']);
+  assert.equal(other.shells.length, 0);
+});
+
+test('a non-zero exit without a refusal is returned as it is and is not re-run in the shell', async () => {
+  const connection = gatewayConnection();
+  connection.execReply = () => ({ code: 2, err: 'grep: no such file\n' });
+  const { transport } = gatewayTransport();
+  const events = [];
+  const result = await transport.run(gatewaySession(connection, 'plain-host'), 'cat missing', (event) => events.push(event));
+  assert.deepEqual(result, { stdout: '', stderr: 'grep: no such file\n', exitCode: 2, signal: null, truncated: false });
+  assert.equal(connection.shells.length, 0);
+  assert.equal(events.includes('exec.mode'), false);
+});
+
+test('a refusal-like text with exit 0 is not a refusal and is not re-run', async () => {
+  const connection = gatewayConnection();
+  connection.execReply = () => ({ code: 0, out: 'docs: command access control is enforced by the vendor\n' });
+  const { transport } = gatewayTransport();
+  const result = await transport.run(gatewaySession(connection, 'zero-host'), 'echo doc', () => {});
+  assert.equal(result.exitCode, 0);
+  assert.equal(connection.shells.length, 0);
+});
+
+test('the refusal pattern matches the gateway messages and not ordinary failures', () => {
+  for (const text of ['406E Commands Access Control is enforced', 'Command access control denied', 'You are not allowed to execute this command',
+    'exec denied', 'Exec is not permitted', 'execution not permitted']) {
+    assert.equal(GATEWAY_REFUSAL.test(text), true, text);
+  }
+  for (const text of ['No such file or directory', 'Permission denied', 'command not found', 'exit status 1', 'access granted']) {
+    assert.equal(GATEWAY_REFUSAL.test(text), false, text);
+  }
+});

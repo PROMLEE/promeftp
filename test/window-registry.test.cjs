@@ -106,3 +106,12 @@ test('the macOS build copies every local module main.cjs requires', () => {
   const required = [...main.matchAll(/require\('\.\/([^']+)'\)/g)].map(match => match[1]);
   assert.deepEqual(required.filter(name => !copied.has(name)), []);
 });
+
+test('the macOS build copies every local module the agent transport requires', () => {
+  const build = fs.readFileSync(path.join(root, 'build-macos.sh'), 'utf8');
+  const copied = new Set(build.split('\n').find(line => line.startsWith('cp main.cjs ')).split(/\s+/));
+  const transport = fs.readFileSync(path.join(root, 'agent-transport.cjs'), 'utf8');
+  const required = [...transport.matchAll(/require\('\.\/([^']+)'\)/g)].map(match => match[1]);
+  assert.ok(required.includes('pty-exec.cjs'));
+  assert.deepEqual(required.filter(name => !copied.has(name)), []);
+});

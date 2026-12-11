@@ -101,6 +101,13 @@ commands with approval for the bookmark. Commands are single executions
 with stdout, stderr, exit code, and truncation status. An arbitrary command
 request has a 30-second budget including approval.
 
+Some servers sit behind an access-control gateway that refuses non-interactive
+commands, with the message "Commands Access Control is enforced". When that happens,
+PromeFTP runs the same command once through the bookmark's interactive shell on the
+existing connection, and keeps using the shell for that host during the app run.
+In that mode stdout and stderr are merged into stdout, and `stderr` is empty.
+Full-screen programs such as `vi` or `top` are not supported.
+
 The response contains `version`, `request`, and either `data` or an error
 code. Local CLI errors can occur before a request ID is assigned.
 Exit codes are 0 for success, 1 for API or transport errors, 2 for invalid
