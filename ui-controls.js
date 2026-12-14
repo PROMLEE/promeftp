@@ -72,6 +72,7 @@ const icons = {
   compare: 'M3 5h7v14H3z M14 5h7v14h-7z M10 9h4m-1.5-1.5L14 9l-1.5 1.5M14 15h-4m1.5-1.5L10 15l1.5 1.5',
   play: 'M7 5l11 7-11 7z',
   check: 'm5 12.5 4.5 4.5L19 7.5',
+  copy: 'M8 8h12v12H8z M16 8V4H4v12h4',
   alert: 'M12 3 2.5 20h19zM12 10v4.5m0 3h.01',
 };
 const svgNS = 'http://www.w3.org/2000/svg';

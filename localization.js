@@ -773,6 +773,8 @@ Edit…|편집…|編集…|编辑…
 Download|다운로드|ダウンロード|下载
 Copy|복사|コピー|复制
 Copy Path|경로 복사|パスをコピー|复制路径
+Copy Screen|화면 복사|画面をコピー|复制屏幕
+Copy All Output|전체 출력 복사|すべての出力をコピー|复制全部输出
 Copy Bookmark Name|북마크 이름 복사|ブックマーク名をコピー|复制书签名称
 Reveal in Finder|Finder에서 보기|Finderで表示|在 Finder 中显示
 Move to Trash|휴지통으로 이동|ゴミ箱に入れる|移到废纸篓

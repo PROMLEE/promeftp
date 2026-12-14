@@ -96,6 +96,7 @@ input[type=checkbox] { accent-color: var(--accent); }
   padding: 0; color: var(--icon-color, var(--muted)); flex: none;
 }
 .icon-button:hover, .icon-button[aria-pressed=true] { color: var(--ink); }
+.icon-button.copied, .icon-button.copied:hover, .icon-button.copied svg { color: var(--success); }
 .icon-button svg, .tab svg, .file-name svg { color: var(--icon-color, currentColor); }
 @media (prefers-color-scheme: dark) {
   .icon-button:hover, .icon-button[aria-pressed=true] { color: #fff; }
