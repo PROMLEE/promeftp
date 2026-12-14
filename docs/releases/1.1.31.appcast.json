@@ -1,0 +1,15 @@
+{
+  "heading": "Copy the terminal screen",
+  "summary": "Every terminal pane has a Copy Screen button, and the right-click menu can copy all of the scrollback output.",
+  "changes": [
+    [
+      "Copy Screen button",
+      "Every terminal pane has a Copy Screen button next to Search. It copies the rows you can see right now, including the scrolled-back view, to the clipboard. Lines that only wrapped because of the pane width are joined, and a check mark shows briefly after copying."
+    ],
+    [
+      "Copy All Output",
+      "The terminal right-click menu has Copy Screen and Copy All Output under Copy. Copy All Output copies everything in the scrollback, not only the visible rows."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
