@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.30</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.30</link>
-      <pubDate>Fri, 11 Dec 2026 05:55:06 +0000</pubDate>
-      <sparkle:version>1.1.30</sparkle:version>
-      <sparkle:shortVersionString>1.1.30</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.31</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.31</link>
+      <pubDate>Mon, 14 Dec 2026 07:10:27 +0000</pubDate>
+      <sparkle:version>1.1.31</sparkle:version>
+      <sparkle:shortVersionString>1.1.31</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Agent commands through a gateway shell&lt;/h2&gt;
-&lt;p&gt;Agent commands that a gateway refuses without a shell now run through an interactive shell on the same connection.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Agents behind an access-control gateway&lt;/strong&gt;&lt;br&gt;Some servers sit behind an access-control gateway that refuses commands sent without an interactive shell, with a message such as Commands Access Control is enforced. When that happens, PromeFTP runs the agent&amp;#x27;s command again through an interactive shell on the same connection, the same way you type in a tab, and keeps using the shell for that host until the app quits. On this path stderr is merged into stdout, and full-screen programs are not supported. Commands that fail for other reasons are not run again.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Copy the terminal screen&lt;/h2&gt;
+&lt;p&gt;Every terminal pane has a Copy Screen button, and the right-click menu can copy all of the scrollback output.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Copy Screen button&lt;/strong&gt;&lt;br&gt;Every terminal pane has a Copy Screen button next to Search. It copies the rows you can see right now, including the scrolled-back view, to the clipboard. Lines that only wrapped because of the pane width are joined, and a check mark shows briefly after copying.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Copy All Output&lt;/strong&gt;&lt;br&gt;The terminal right-click menu has Copy Screen and Copy All Output under Copy. Copy All Output copies everything in the scrollback, not only the visible rows.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.30"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.31"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.30/PromeFTP-1.1.30-macos-arm64.zip" length="141144351" type="application/octet-stream" sparkle:edSignature="4moLWafm9VtAMiIr/oZb7rRqe2dBMAiXf/F/aP6FJARPvLXL89jaQMEZ3uRVRgbId51N/HLEv55+J1EQRoj8CA=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.31/PromeFTP-1.1.31-macos-arm64.zip" length="141145983" type="application/octet-stream" sparkle:edSignature="0yXVVrm817R9vXA+n1M5l+ojVpQavKYmg7vqDj3o+Zj9SADc5/Tr92ohaXQP9+eoTaddWsWO56RgxtN2+LLGBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: FiVq4lJtxqOqgM9KVy1S82tMxxF4EXzELM3Wzn+lh5klDIMJz11fdde2s9Z+FirEVk0ph1ILVq7wcs9Cp/YmAw==
-length: 2778
+edSignature: FVyth7MiVyN0TgLxtQLXnhe00Nn6P/0SWvjKJQbnDq8H83p5ieOR9zPNI8eUfzes2PQ16Ro26Tyy8/BjqOHVAg==
+length: 2709
 -->
