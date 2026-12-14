@@ -2518,6 +2518,22 @@ darkAppearance.addEventListener('change', () => {
   }
 });
 
+// Copies terminal text. The Copy Screen button shows a check for a moment, so the menu copy gets the same feedback.
+// Empty text copies nothing.
+const copyCheckTimers = new WeakMap();
+function copyTerminalText(session, text, button) {
+  if (!text) return Promise.resolve();
+  return api['write-clipboard'](text).then(() => {
+    clearTimeout(copyCheckTimers.get(button));
+    button.replaceChildren(icon('check'));
+    button.classList.add('copied');
+    copyCheckTimers.set(button, setTimeout(() => {
+      button.replaceChildren(icon('copy'));
+      button.classList.remove('copied');
+    }, 1200));
+  }).catch(error => status(session, error.message, true));
+}
+
 function setupTerminal(session, label) {
   const { id, pane, mode } = session;
   const openLink = (event, uri) => {
@@ -2556,6 +2572,7 @@ function setupTerminal(session, label) {
     if (marker) terminal.scrollToLine(marker.line);
     else if (direction > 0) terminal.scrollToBottom();
   }
+  const copyScreenButton = iconButton('copy', 'Copy Screen', () => copyTerminalText(session, visibleScreenText(terminal.buffer.active, terminal.rows), copyScreenButton));
   const find = document.createElement('form');
   find.className = 'terminal-find';
   find.hidden = true;
@@ -2614,7 +2631,7 @@ function setupTerminal(session, label) {
     actions.className = 'session-tools-actions';
     if (!session.agent) actions.append(iconButton('splitRight', 'Split right (⌘D)', () => splitSession(session, 'row')),
       iconButton('splitDown', 'Split down (⌘⇧D)', () => splitSession(session, 'column')));
-    actions.append(iconButton('search', 'Find (⌘F)', showSearch),
+    actions.append(iconButton('search', 'Find (⌘F)', showSearch), copyScreenButton,
       iconButton('code', 'Snippets (⌘P)', () => showSnippets(session)), iconButton('trigger', 'Terminal Triggers', () => showTriggers(session)),
     iconButton('download', 'Export session log', async () => {
       try { await api['export-log'](label, session.log || ''); }
@@ -2642,6 +2659,8 @@ function setupTerminal(session, label) {
       const selectedText = terminal.getSelection();
       chooseMenu([
         ['Copy', () => api['write-clipboard'](terminal.getSelection()), terminal.hasSelection()],
+        ['Copy Screen', () => copyTerminalText(session, visibleScreenText(terminal.buffer.active, terminal.rows), copyScreenButton), true],
+        ['Copy All Output', () => copyTerminalText(session, allOutputText(terminal.buffer.active), copyScreenButton), true],
         ['Paste', async () => terminal.paste(await api['read-clipboard']()), !session.closed],
         ['Select All', () => terminal.selectAll()],
         [selectedText.trim() ? t('Create Trigger from Selection…') : t('Terminal Triggers…'), () => showTriggers(session, selectedText)],
