@@ -115,3 +115,13 @@ test('the macOS build copies every local module the agent transport requires', (
   assert.ok(required.includes('pty-exec.cjs'));
   assert.deepEqual(required.filter(name => !copied.has(name)), []);
 });
+
+test('the macOS build copies every local script the HTML pages load', () => {
+  const build = fs.readFileSync(path.join(root, 'build-macos.sh'), 'utf8');
+  const copied = new Set(build.split('\n').filter(line => /^cp .*"\$resource\/"$/.test(line)).flatMap(line => line.split(/\s+/)));
+  for (const page of ['index.html', 'preferences.html']) {
+    const html = fs.readFileSync(path.join(root, page), 'utf8');
+    const local = [...html.matchAll(/<script[^>]*\ssrc="([^"/:]+\.js)"/g)].map(match => match[1]);
+    assert.deepEqual(local.filter(name => !copied.has(name)), [], page);
+  }
+});
