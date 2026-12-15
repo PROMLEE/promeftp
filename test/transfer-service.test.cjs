@@ -330,3 +330,23 @@ test('a publish that rejects still frees the worker so the next job runs', async
   await service.enqueue({ operation: 'upload', label: 'second.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
   await waitFor(() => service.list().length === 0, 'second job runs after the first publish rejected');
 });
+
+// R14: a worker stuck in a server call must not hold quit. stop() waits at most stopTimeoutMs, then marks the job interrupted.
+test('stop gives up on a stuck worker and records its job as interrupted', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'promeftp-transfer-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const service = createTransferService({
+    file: path.join(dir, 'transfers.json'), execute: () => new Promise(() => {}), emit: () => {}, stopTimeoutMs: 100,
+  });
+  await service.start();
+  await service.enqueue({ operation: 'upload', label: 'stuck.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+  await waitFor(() => service.list()[0]?.state === 'running', 'the stuck job starts');
+  const started = Date.now();
+  await service.stop();
+  assert.ok(Date.now() - started < 1000, 'stop returns after the timeout, not after the stuck worker');
+  const [job] = service.list();
+  assert.equal(job.state, 'interrupted');
+  assert.equal(job.error, 'PromeFTP quit before this transfer finished.');
+  const saved = JSON.parse(await fs.readFile(path.join(dir, 'transfers.json'), 'utf8'));
+  assert.equal(saved.jobs[0].state, 'interrupted');
+});

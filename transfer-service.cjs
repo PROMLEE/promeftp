@@ -12,7 +12,7 @@ const historyDays = 30;
 function canResend(entry) {
   return ['upload', 'download'].includes(entry?.operation) && Boolean(entry.connectionIdentity || entry.connectionScope);
 }
-function createTransferService({ file, historyFile, execute, emit, onBusy = () => {} }) {
+function createTransferService({ file, historyFile, execute, emit, onBusy = () => {}, stopTimeoutMs = 3000 }) {
   const jobs = new Map();
   const controllers = new Map();
   const workers = new Map();
@@ -206,7 +206,22 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
       if (!job.active && finishedStates.has(job.state)) settle(job);
       await publish(job); void pump(); return snapshot();
     },
-    async stop() { stopping = true; for (const job of jobs.values()) if (job.active) { job.shutdown = true; controllers.get(job.id)?.abort(); } await Promise.allSettled([...workers.values()]); await writes; await historyWrites; },
+    // Quit waits at most stopTimeoutMs for workers. A worker still stuck in a server call is recorded as interrupted.
+    async stop() {
+      stopping = true;
+      for (const job of jobs.values()) if (job.active) { job.shutdown = true; controllers.get(job.id)?.abort(); }
+      let timer;
+      const timeout = new Promise(resolve => { timer = setTimeout(resolve, stopTimeoutMs); });
+      await Promise.race([Promise.allSettled([...workers.values()]), timeout]);
+      clearTimeout(timer);
+      for (const job of jobs.values()) {
+        if (!job.active) continue;
+        job.state = 'interrupted'; job.active = false; job.finishedAt = Date.now();
+        job.error = 'PromeFTP quit before this transfer finished.';
+        controllers.delete(job.id);
+      }
+      await persist(); await writes; await historyWrites;
+    },
   };
 }
 module.exports = { createTransferService, canResend };

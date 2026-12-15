@@ -1354,17 +1354,22 @@ handle('context-menu', entries => new Promise(resolve => {
 // A request on a stuck connection never gets an answer. The limit keeps the pane's busy flag from staying set,
 // which would leave its toolbar buttons unresponsive until the session is reconnected.
 const sftpRequestTimeout = 60_000;
+// An AbortSignal passed as the last argument lets the caller stop waiting; the server request itself is not cancelled.
 function sftpCall(channel, method, ...args) {
+  const signal = args.at(-1) instanceof AbortSignal ? args.pop() : undefined;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Object.assign(Error('The server did not answer in time. Reconnect and try again.'), { code: 'ETIMEDOUT' })), sftpRequestTimeout);
+    if (signal?.aborted) { reject(Error('Transfer cancelled.')); return; }
+    const abort = () => { clearTimeout(timer); reject(Error('Transfer cancelled.')); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); reject(Object.assign(Error('The server did not answer in time. Reconnect and try again.'), { code: 'ETIMEDOUT' })); }, sftpRequestTimeout);
+    signal?.addEventListener('abort', abort, { once: true });
     try {
       channel[method](...args, (error, value) => {
-        clearTimeout(timer);
+        clearTimeout(timer); signal?.removeEventListener('abort', abort);
         if (error) reject(error);
         else resolve(value);
       });
     } catch (error) {
-      clearTimeout(timer);
+      clearTimeout(timer); signal?.removeEventListener('abort', abort);
       reject(error);
     }
   });
@@ -1384,9 +1389,9 @@ async function upload(channel, local, remote, depth = 0, signal, progress = () =
   const attributes = await fs.lstat(local);
   verifySource(attributes, expectedSource, false, local);
   if (attributes.isDirectory()) {
-    const existing = await sftpCall(channel, 'lstat', remote).catch(error => error.code === 2 ? null : Promise.reject(error));
+    const existing = await sftpCall(channel, 'lstat', remote, signal).catch(error => error.code === 2 ? null : Promise.reject(error));
     if (existing && !existing.isDirectory()) throw Error('Destination is not a folder. ' + remote);
-    if (!existing) await sftpCall(channel, 'mkdir', remote);
+    if (!existing) await sftpCall(channel, 'mkdir', remote, signal);
     let skippedCount = 0;
     for (const name of (await fs.readdir(local)).sort((a, b) => a.localeCompare(b))) {
       // Links and special files inside a folder are skipped and counted, so the rest of the folder still transfers.
@@ -1401,7 +1406,7 @@ async function upload(channel, local, remote, depth = 0, signal, progress = () =
   if (!attributes.isFile()) throw Error('Only regular files and folders can be uploaded. ' + local);
   const comparedRemote = remote;
   let keepBoth = false;
-  const existing = await sftpCall(channel, 'lstat', remote).catch(error => {
+  const existing = await sftpCall(channel, 'lstat', remote, signal).catch(error => {
     if (error.code !== 2) throw error;
     return null;
   });
@@ -1519,12 +1524,12 @@ async function download(channel, remote, local, replace = false, depth = 0, sign
   await signal?.pausePoint?.();
   if (depth > 50) throw Error('Folder nesting is too deep.');
   if (signal?.aborted) throw Error('Transfer cancelled.');
-  const attributes = await sftpCall(channel, 'lstat', remote);
+  const attributes = await sftpCall(channel, 'lstat', remote, signal);
   verifySource(attributes, expectedSource, true, remote);
   if (attributes.isDirectory()) {
     await fs.mkdir(local, { mode: 0o700, recursive: true });
     let skippedCount = 0;
-    for (const entry of (await sftpCall(channel, 'readdir', remote)).sort((a, b) => a.filename.localeCompare(b.filename))) {
+    for (const entry of (await sftpCall(channel, 'readdir', remote, signal)).sort((a, b) => a.filename.localeCompare(b.filename))) {
       const name = entry.filename;
       if (!validName(name)) {
         if (['.', '..'].includes(name)) continue;
