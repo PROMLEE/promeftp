@@ -485,8 +485,8 @@ handle('confirm-remove-workspace', async id => {
   const saved = state.workspaces.find(item => item.id === id);
   if (!saved) return false;
   const { response } = await dialog.showMessageBox(dialogParent(), {
-    type: 'warning', message: 'Remove saved workspace?', detail: saved.name,
-    buttons: ['Cancel', 'Remove'], defaultId: 0, cancelId: 0,
+    type: 'warning', message: localized('Remove saved workspace?'), detail: saved.name,
+    buttons: [localized('Cancel'), localized('Remove')], defaultId: 0, cancelId: 0,
   });
   if (response !== 1) return false;
   await updateState(next => {
@@ -1964,8 +1964,8 @@ async function localItemsAction(action, directory, names) {
     clipboard.writeBuffer('public.file-url', Buffer.from(require('node:url').pathToFileURL(targets[0]).href));
   } else if (action === 'trash') {
     const result = await dialog.showMessageBox(dialogParent(), {
-      type: 'warning', message: `Move ${targets.length} items to Trash?`, detail: targets.join('\n'),
-      buttons: ['Cancel', 'Move to Trash'], defaultId: 0, cancelId: 0,
+      type: 'warning', message: localized('Move {count} items to Trash?').replace('{count}', String(targets.length)), detail: targets.join('\n'),
+      buttons: [localized('Cancel'), localized('Move to Trash')], defaultId: 0, cancelId: 0,
     });
     if (result.response !== 1) return;
     const failed = [];
@@ -2010,16 +2010,16 @@ handle('local-action', async (action, directory, name, nextName) => {
     await fs.rename(target, destination);
   } else if (action === 'trash') {
     const result = await dialog.showMessageBox(dialogParent(), {
-      type: 'warning', message: 'Move item to Trash?', detail: target,
-      buttons: ['Cancel', 'Move to Trash'], defaultId: 0, cancelId: 0,
+      type: 'warning', message: localized('Move item to Trash?'), detail: target,
+      buttons: [localized('Cancel'), localized('Move to Trash')], defaultId: 0, cancelId: 0,
     });
     if (result.response === 1) await shell.trashItem(target);
   } else if (action === 'info') {
-    const kind = attributes.isDirectory() ? 'Folder' : attributes.isFile() ? 'File' : 'Other';
+    const kind = attributes.isDirectory() ? localized('Folder') : attributes.isFile() ? localized('File') : localized('Other');
     await dialog.showMessageBox(dialogParent(), {
       type: 'info', message: name,
-      detail: `${kind}\n${attributes.isFile() ? `Size: ${attributes.size} bytes\n` : ''}Permissions: ${(attributes.mode & 0o777).toString(8).padStart(3, '0')}\nModified: ${attributes.mtime.toLocaleString()}\nPath: ${target}`,
-      buttons: ['OK'],
+      detail: `${kind}\n${attributes.isFile() ? `${localized('Size')}: ${attributes.size} ${localized('bytes')}\n` : ''}${localized('Permissions')}: ${(attributes.mode & 0o777).toString(8).padStart(3, '0')}\n${localized('Modified')}: ${attributes.mtime.toLocaleString()}\n${localized('Path')}: ${target}`,
+      buttons: [localized('OK')],
     });
   } else throw Error('Unsupported local file action.');
 });
@@ -2137,9 +2137,9 @@ handle('sftp', async (id, action, target, name) => {
       preserve = true;
       await promisify(execFile)('/usr/bin/open', ['-t', local]);
       const decision = await dialog.showMessageBox(dialogParent(), {
-        type: 'question', message: 'Save your changes in the editor before uploading.',
+        type: 'question', message: localized('Save your changes in the editor before uploading.'),
         detail: path.posix.basename(target),
-        buttons: ['Keep Local Copy', 'Upload'], defaultId: 0, cancelId: 0,
+        buttons: [localized('Keep Local Copy'), localized('Upload')], defaultId: 0, cancelId: 0,
       });
       if (decision.response !== 1) {
         shell.showItemInFolder(local);
@@ -2154,9 +2154,9 @@ handle('sftp', async (id, action, target, name) => {
     } catch (error) {
       if (!preserve) throw error;
       await dialog.showMessageBox(dialogParent(), {
-        type: 'warning', message: 'The remote file was not updated.',
-        detail: `${error.message}\n\nYour edited copy is saved at:\n${local}`,
-        buttons: ['Reveal Copy'],
+        type: 'warning', message: localized('The remote file was not updated.'),
+        detail: `${error.message}\n\n${localized('Your edited copy is saved at:')}\n${local}`,
+        buttons: [localized('Reveal Copy')],
       }).then(() => shell.showItemInFolder(local)).catch(() => {});
       throw error;
     } finally {
@@ -2164,11 +2164,11 @@ handle('sftp', async (id, action, target, name) => {
     }
   } else if (action === 'info') {
     const attributes = await sftpCall(channel, 'lstat', target);
-    const kind = attributes.isDirectory() ? 'Folder' : attributes.isSymbolicLink() ? 'Link' : 'File';
+    const kind = attributes.isDirectory() ? localized('Folder') : attributes.isSymbolicLink() ? localized('Link') : localized('File');
     await dialog.showMessageBox(dialogParent(), {
       type: 'info', message: path.posix.basename(target),
-      detail: `${kind}\n${attributes.size !== undefined ? `Size: ${attributes.size} bytes\n` : ''}Permissions: ${(attributes.mode & 0o777).toString(8).padStart(3, '0')}\n${attributes.uid !== undefined ? `Owner: ${attributes.uid}:${attributes.gid}\n` : ''}Modified: ${attributes.mtime ? new Date(attributes.mtime * 1000).toLocaleString() : '—'}\nPath: ${target}`,
-      buttons: ['OK'],
+      detail: `${kind}\n${attributes.size !== undefined ? `${localized('Size')}: ${attributes.size} ${localized('bytes')}\n` : ''}${localized('Permissions')}: ${(attributes.mode & 0o777).toString(8).padStart(3, '0')}\n${attributes.uid !== undefined ? `${localized('Owner')}: ${attributes.uid}:${attributes.gid}\n` : ''}${localized('Modified')}: ${attributes.mtime ? new Date(attributes.mtime * 1000).toLocaleString() : '—'}\n${localized('Path')}: ${target}`,
+      buttons: [localized('OK')],
     });
   } else if (action === 'mkdir' || action === 'rename') {
     if (!validName(name) || !name.trim()) throw Error('Invalid name.');
@@ -2177,8 +2177,8 @@ handle('sftp', async (id, action, target, name) => {
   } else if (action === 'delete') {
     const attributes = await sftpCall(channel, 'lstat', target);
     const result = await dialog.showMessageBox(dialogParent(), {
-      type: 'warning', message: 'Delete remote item?', detail: target,
-      buttons: ['Cancel', 'Delete'], defaultId: 0, cancelId: 0,
+      type: 'warning', message: localized('Delete remote item?'), detail: target,
+      buttons: [localized('Cancel'), localized('Delete')], defaultId: 0, cancelId: 0,
     });
     if (result.response === 1) await sftpCall(channel, attributes.isDirectory() ? 'rmdir' : 'unlink', target);
   } else if (action === 'delete-many') {
@@ -2186,8 +2186,8 @@ handle('sftp', async (id, action, target, name) => {
     if (!Array.isArray(name) || !name.length || !name.every(item => validName(item))) throw Error('Invalid name.');
     const targets = name.map(item => path.posix.join(target, item));
     const result = await dialog.showMessageBox(dialogParent(), {
-      type: 'warning', message: `Delete ${targets.length} remote items?`, detail: targets.join('\n'),
-      buttons: ['Cancel', 'Delete'], defaultId: 0, cancelId: 0,
+      type: 'warning', message: localized('Delete {count} remote items?').replace('{count}', String(targets.length)), detail: targets.join('\n'),
+      buttons: [localized('Cancel'), localized('Delete')], defaultId: 0, cancelId: 0,
     });
     if (result.response !== 1) return;
     const failed = [];

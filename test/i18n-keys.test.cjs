@@ -123,3 +123,27 @@ test('every UI label, info tip and placeholder has ko, ja and zh translations', 
   }
   assert.deepEqual(missing, [], `missing translations:\n${missing.join('\n')}`);
 });
+
+// Dialog text in main.cjs must go through localized() too (review R13). A literal message: or buttons: value in a
+// dialog.showMessageBox call is not translated, so it is reported with its line.
+test('R13: no literal message or buttons text in dialog.showMessageBox calls in main.cjs', () => {
+  const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+  const literal = /^['"`]/;
+  const found = [];
+  for (const call of main.matchAll(/showMessageBox\(/g)) {
+    const open = main.indexOf('{', call.index);
+    let depth = 0;
+    let end = open;
+    for (; end < main.length; end++) {
+      if (main[end] === '{') depth++;
+      else if (main[end] === '}' && --depth === 0) break;
+    }
+    const options = main.slice(open, end + 1);
+    const line = main.slice(0, call.index).split('\n').length;
+    const message = /\bmessage:\s*([^,\n]+)/.exec(options);
+    if (message && literal.test(message[1].trim())) found.push(`line ${line}: message ${message[1].trim()}`);
+    const buttons = /\bbuttons:\s*\[([^\]]*)\]/.exec(options);
+    if (buttons && buttons[1].split(',').some(item => literal.test(item.trim()))) found.push(`line ${line}: buttons ${buttons[1].trim()}`);
+  }
+  assert.deepEqual(found, [], `literal dialog text (use localized()):\n${found.join('\n')}`);
+});
