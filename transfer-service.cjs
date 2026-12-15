@@ -120,6 +120,7 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
     job.state = 'running'; job.startedAt = Date.now(); job.active = true;
     const controller = new AbortController(); controllers.set(job.id, controller);
     controller.signal.isHeld = () => held;
+    let reacquiring = null;
     controller.signal.waitForDecision = async request => {
       job.state = 'waiting-conflict'; occupied.delete(job.id);
       await publish(job); pump();
@@ -144,14 +145,18 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
         }
         if (!held) {
           // Resumed without a slot: show it as queued and wait until pump() gives it a slot and free endpoints.
-          job.state = 'queued'; await publish(job);
-          await new Promise((resolve, reject) => {
-            const abort = () => { ready.delete(job.id); readyNeeds.delete(job.id); reject(Error('Transfer cancelled.')); };
-            controller.signal.addEventListener('abort', abort, { once: true });
-            ready.set(job.id, () => { controller.signal.removeEventListener('abort', abort); hold(); resolve(); });
-            readyNeeds.set(job.id, keys);
-            pump();
-          });
+          // Chunks run in parallel and call pausePoint together, so they share one wait.
+          reacquiring ??= (async () => {
+            job.state = 'queued'; await publish(job);
+            await new Promise((resolve, reject) => {
+              const abort = () => { ready.delete(job.id); readyNeeds.delete(job.id); reject(Error('Transfer cancelled.')); };
+              controller.signal.addEventListener('abort', abort, { once: true });
+              ready.set(job.id, () => { controller.signal.removeEventListener('abort', abort); hold(); resolve(); });
+              readyNeeds.set(job.id, keys);
+              pump();
+            });
+          })().finally(() => { reacquiring = null; });
+          await reacquiring;
           continue;
         }
         if (job.state !== 'running') { job.state = 'running'; await publish(job); }
