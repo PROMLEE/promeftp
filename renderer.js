@@ -1268,6 +1268,24 @@ function status(session, value, failed = false) {
   session.status.hidden = value === 'Connected' && !failed;
   session.status.classList.toggle('error', failed);
 }
+// The session log keeps the last sessionLogLimit characters of output as chunks, with a running length, so an append never re-slices
+// the whole log. The text is joined only when the log is exported.
+const sessionLogLimit = 2_000_000;
+function appendSessionLog(session, value) {
+  const log = session.log ??= { chunks: [], length: 0, cut: false };
+  log.chunks.push(value);
+  log.length += value.length;
+  while (log.length > sessionLogLimit) {
+    const excess = log.length - sessionLogLimit;
+    const head = log.chunks[0];
+    log.cut = true;
+    if (head.length <= excess) { log.chunks.shift(); log.length -= head.length; }
+    else { log.chunks[0] = head.slice(excess); log.length -= excess; }
+  }
+}
+function sessionLogText(session) {
+  return session.log ? session.log.chunks.join('') : '';
+}
 function sshConfigHostForSession(session) {
   const input = session.input || {};
   return input.usesAlias ? input.host : String(input.hostname || input.host || '').split('@').at(-1);
@@ -2243,7 +2261,7 @@ api.onSession(({ id, event, value }) => {
   }
   if (event === 'data') {
     session.terminal?.write(value);
-    if (session.ready && session.mode !== 'sftp') session.log = ((session.log || '') + value).slice(-2_000_000);
+    if (session.ready && session.mode !== 'sftp') appendSessionLog(session, value);
     if (!session.kexNotice && session.mode !== 'local') {
       session.kexTail = ((session.kexTail || '') + value).slice(-4096);
       const visible = session.kexTail.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '');
@@ -2691,7 +2709,9 @@ function setupTerminal(session, label) {
     actions.append(iconButton('search', 'Find (⌘F)', showSearch), copyScreenButton,
       iconButton('code', 'Snippets (⌘P)', () => showSnippets(session)), iconButton('trigger', 'Terminal Triggers', () => showTriggers(session)),
     iconButton('download', 'Export session log', async () => {
-      try { await api['export-log'](label, session.log || ''); }
+      // Only the last 2 MB of output is kept, so a longer log exports from partway in. Say so before it is saved.
+      if (session.log?.cut) status(session, 'Only the last part of this session\'s output was kept, so the export is cut.');
+      try { await api['export-log'](label, sessionLogText(session)); }
       catch (error) { status(session, error.message, true); }
     }));
     actions.append(iconButton('close', 'Close pane', () => closePane(session)));

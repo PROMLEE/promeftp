@@ -575,6 +575,7 @@ Previous match|이전 결과|前の一致項目|上一匹配项
 Next match|다음 결과|次の一致項目|下一匹配项
 Close find|검색 닫기|検索を閉じる|关闭查找
 Export session log|세션 로그 내보내기|セッションログを出力|导出会话日志
+Only the last part of this session's output was kept, so the export is cut.|이 세션 출력은 뒷부분만 보관되어 내보내기 내용이 잘렸습니다.|このセッションの出力は末尾の部分だけを保持しているため、エクスポートは途中から始まります。|此会话的输出只保留了最后一部分，因此导出内容已被截断。
 Waiting for connection|연결 대기 중|接続を待機中|正在等待连接
 Folder unavailable|폴더에 접근할 수 없습니다|フォルダを開けません|无法访问文件夹
 Empty folder|빈 폴더|空のフォルダ|空文件夹
