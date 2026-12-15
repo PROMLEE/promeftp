@@ -37,6 +37,8 @@ const stampFields = p => ({ host: p.host, hostname: p.hostname || '', port: p.po
 const stamp = p => hash(JSON.stringify(stampFields(p)));
 const legacyStamp = p => hash(JSON.stringify(p));
 const clean = value => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 512);
+// How long a person has to answer the approval of an arbitrary command. The request budget starts after the answer.
+const APPROVAL_TIMEOUT_MS = 2 * 60_000;
 // What the bookmark's grant allows, as the agent tab shows it: the enabled parts and counts only.
 const accessOf = grant => ({ sftp: grant.sftp !== false, root: clean(grant.root), download: grant.download === true,
   commandApproval: grant.commandApproval === true, commandAutoApprove: grant.commandAutoApprove === true,
@@ -317,6 +319,14 @@ async function createAgentService({ directory, state, save, profiles, transport,
     current(s);
     return { channel, attrs, target };
   }
+  // Run right before the file is listed or read. The path is looked at again: a link put in place after the check is refused,
+  // and so is a file whose type, size or modified time changed. SFTP attributes have no inode number, so these stand in for it.
+  async function recheck(channel, target, attrs) {
+    const now = await lstatOrReason(channel, target);
+    if (now.isSymbolicLink()) throw problem('PATH_NOT_ALLOWED', 'PATH_SYMLINK');
+    if (now.isDirectory() !== attrs.isDirectory() || now.isFile() !== attrs.isFile() || now.size !== attrs.size ||
+        Number(now.mtime) !== Number(attrs.mtime)) throw problem('PATH_NOT_ALLOWED', 'PATH_CHANGED');
+  }
 
   // The classification of a session's failure, for clients: code, stage, hint and exit status only.
   function failureOf(id, client) {
@@ -371,6 +381,10 @@ async function createAgentService({ directory, state, save, profiles, transport,
     // The SFTP operation this request performs, set before its checks so a denied path still shows in the agent tab.
     let fileOp = null;
     let timeout;
+    // The 30 second request budget. An arbitrary command starts it after its approval, so the time the user takes to answer
+    // does not count (see armBudget below).
+    let awaitsApproval = false;
+    let armBudget = () => {};
     try {
       if (!operations.has(method) || !params || typeof params !== 'object' || Array.isArray(params)) throw problem('INVALID_REQUEST');
       const allowed = {
@@ -433,6 +447,7 @@ async function createAgentService({ directory, state, save, profiles, transport,
             activeSession = s;
             if (method === 'ssh.run' || method === 'ssh.command') {
               const arbitrary = method === 'ssh.command';
+              awaitsApproval = arbitrary;
               if (s.mode !== 'ssh') throw problem('ACCESS_DENIED', 'SESSION_NOT_SSH');
               if (arbitrary ? !grant.commandApproval : !grant.task || params.task !== grant.task.name) throw problem('ACCESS_DENIED', arbitrary ? 'COMMAND_APPROVAL_OFF' : 'TASK_NOT_ALLOWED');
               const command = arbitrary ? transport.command(params.command) : grant.task.command;
@@ -452,8 +467,23 @@ async function createAgentService({ directory, state, save, profiles, transport,
                   } else {
                     audit(base(s, 'ssh.approval', 'waiting_for_user', null, approval, request));
                     view(s, 'approval', { command });
-                    // 'session' allows this command and later commands of this session. true allows only this one.
-                    const decision = await transport.approve(s, command, profileFor(s.profile), client.name);
+                    // The approval has its own limit. When it runs out the dialog closes, the request ends with
+                    // APPROVAL_TIMEOUT, and the session stays open.
+                    const ask = new AbortController();
+                    const limit = setTimeout(() => ask.abort(), APPROVAL_TIMEOUT_MS);
+                    let decision;
+                    try {
+                      // 'session' allows this command and later commands of this session. true allows only this one.
+                      decision = await transport.approve(s, command, profileFor(s.profile), client.name, ask.signal);
+                    } catch (error) {
+                      if (!ask.signal.aborted) throw error;
+                    } finally {
+                      clearTimeout(limit);
+                    }
+                    if (ask.signal.aborted && decision !== true && decision !== 'session') {
+                      audit(base(s, 'ssh.approval', 'denied', 'APPROVAL_TIMEOUT', approval, request));
+                      throw problem('APPROVAL_TIMEOUT');
+                    }
                     current(s);
                     const approved = decision === true || decision === 'session';
                     if (decision === 'session') s.commandAlwaysAllowed = true;
@@ -462,6 +492,7 @@ async function createAgentService({ directory, state, save, profiles, transport,
                     how = 'approved';
                   }
                 }
+                armBudget();
                 view(s, 'command', { command, how, ...(!arbitrary && { task: grant.task.name }) });
                 const result = await transport.run(s, command, (kind, detail) => {
                   try { audit(base(s, kind, 'success', null, clean(detail), request)); }
@@ -484,13 +515,14 @@ async function createAgentService({ directory, state, save, profiles, transport,
                 if (method === 'sftp.stat') return stat(attrs);
                 if (method === 'sftp.list') {
                   if (!attrs.isDirectory()) throw problem('INVALID_PATH');
+                  await recheck(channel, target, attrs);
                   const list = await sftpCall(channel, 'readdir', target);
                   current(s);
                   return { entries: list.filter(x => x.filename && !/[\/\x00-\x1f\x7f]/.test(x.filename) && !['.','..'].includes(x.filename))
                     .slice(0, 500).map(x => ({ name: x.filename, ...stat(x.attrs) })), truncated: list.length > 500 };
                 }
                 if (!attrs.isFile()) throw problem('FILE_LIMIT');
-                const result = await transport.download(s, target, channel, attrs.size);
+                const result = await transport.download(s, target, channel, attrs.size, () => recheck(channel, target, attrs));
                 event.detail = JSON.stringify({ path: target, bytes: result.bytes });
                 return result;
               };
@@ -502,13 +534,17 @@ async function createAgentService({ directory, state, save, profiles, transport,
       begin(event);
       started = true;
       if (activeSession) activeSession.inFlight = true;
-      const data = await Promise.race([Promise.resolve().then(work), new Promise((_, reject) => {
-        timeout = setTimeout(() => {
-          if (viewing) { view(viewing, 'failed', { code: 'TIMEOUT' }); viewing = null; }
-          if (activeSession) end(activeSession, 'TIMEOUT');
-          reject(problem('TIMEOUT'));
-        }, 30_000);
-      })]);
+      const budgetExpired = new Promise((_, reject) => {
+        armBudget = () => {
+          timeout = setTimeout(() => {
+            if (viewing) { view(viewing, 'failed', { code: 'TIMEOUT' }); viewing = null; }
+            if (activeSession) end(activeSession, 'TIMEOUT');
+            reject(problem('TIMEOUT'));
+          }, 30_000);
+        };
+      });
+      if (!awaitsApproval) armBudget();
+      const data = await Promise.race([Promise.resolve().then(work), budgetExpired]);
       if (activeSession) current(activeSession);
       if (fileOp) view(fileOp.session, 'sftp', { operation: fileOp.operation, path: fileOp.path, ok: true,
         count: Array.isArray(data?.entries) ? data.entries.length : undefined, truncated: data?.truncated === true,

@@ -10,7 +10,7 @@ const { compileTrigger, scanTriggers } = require('./terminal-triggers.cjs');
 const { problem, downloadLimits, downloadLimitsOf } = require('./agent-service.cjs');
 const { normalizedAuthQuestion } = require('./auth-rules.cjs');
 const { authScope, savedAuthDecision } = require('./saved-auth.cjs');
-const { createPtyRunner } = require('./pty-exec.cjs');
+const { createPtyRunner, OUTPUT_LIMIT } = require('./pty-exec.cjs');
 
 // Text a server access-control gateway prints when it refuses a non-interactive command. The gateway refuses before the
 // command runs, so re-running the same command through a shell is safe. Keep every pattern here.
@@ -116,6 +116,14 @@ function eligibilityReason(p) {
 }
 function eligible(p) {
   return !eligibilityReason(p);
+}
+// A refusal is the whole output: after trimming, at most 3 non-empty lines, under 500 characters, and one line matches.
+// The exit code does not matter, so a refusal that exits 0 is a refusal too.
+function isGatewayRefusal(result) {
+  if (result.truncated) return false;
+  const text = (result.stdout + result.stderr).trim();
+  const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
+  return lines.length > 0 && lines.length <= 3 && text.length < 500 && lines.some(line => GATEWAY_REFUSAL.test(line));
 }
 function command(value) {
   if (typeof value !== 'string' || !value.trim() || Buffer.byteLength(value) > 1024 ||
@@ -407,18 +415,17 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
     return ptyFor(s).run(value, { signal: s.controller.signal, onText(text) {
       tracker.scan('stdout', text);
       try { mirror('stdout', text); } catch {}
-    } }).then(result => ({ stdout: result.text, stderr: '', exitCode: result.exitCode, signal: result.signal, truncated: result.truncated }));
+    } }).then(result => ({ stdout: result.text, stderr: '', exitCode: result.exitCode, signal: result.signal, truncated: result.truncated,
+      ...(result.reason && { reason: result.reason }) }));
   }
-  // Default is exec. A non-zero exit whose output is a gateway refusal re-runs the same command once in the shell, and
-  // the host stays on the shell path. Any other failure is returned as it is.
+  // Default is exec. A result that is only a gateway refusal re-runs the same command once in the shell, and the host stays
+  // on the shell path. Any other result, including output that merely contains a refusal phrase, is returned as it is.
   function run(s, value, notify, mirror = () => {}) {
     if (ptyOnly.has(s.profile)) return runPty(s, value, notify, mirror);
     return runExec(s, value, notify, mirror).then(result => {
-      const refused = Number.isInteger(result.exitCode) && result.exitCode !== 0 && !result.truncated &&
-        GATEWAY_REFUSAL.test(result.stdout + result.stderr);
-      if (!refused) return result;
+      if (!isGatewayRefusal(result)) return result;
       ptyOnly.add(s.profile);
-      notify('exec.mode', 'shell');
+      notify('exec.mode', JSON.stringify({ mode: 'shell', firstExitCode: result.exitCode }));
       return runPty(s, value, notify, mirror);
     });
   }
@@ -427,7 +434,7 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
     const tracker = outputTracker(s, notify);
     const output = { stdout: '', stderr: '' };
     // The most output one command may produce. Beyond it the command is stopped and the result is truncated.
-    let remaining = 1024 * 1024;
+    let remaining = OUTPUT_LIMIT;
     let truncated = false;
     for (const key of Object.keys(output)) {
       child[key].setEncoding('utf8');
@@ -459,7 +466,8 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
 
   // size is the remote file's size from stat. A larger file is refused before anything is staged; the byte count below
   // still stops a file that grows while it is read.
-  async function download(s, remote, channel, size = 0) {
+  // verify() runs right before the file is opened, so a path changed since its check is refused (see agent-service recheck).
+  async function download(s, remote, channel, size = 0, verify = async () => {}) {
     const { maxMiB, stagedFiles } = downloadLimitsOf(s.grant);
     const maxBytes = maxMiB * 1024 * 1024;
     if (size > maxBytes) throw problem('FILE_LIMIT');
@@ -482,6 +490,7 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
       else callback(null, chunk);
     } });
     try {
+      await verify();
       await pipeline(channel.createReadStream(remote), counter, createWriteStream(localPath, { flags: 'wx', mode: 0o600 }),
         { signal: s.controller.signal });
       return { path: localPath, bytes };
@@ -492,4 +501,5 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
   }
   return { eligible, eligibilityReason, resolve, command, catalog, validateGrant, connect, approve, run, download, nextFor };
 }
-module.exports = { createTransport, classifySshFailure, scrubLines, nextSteps, classifyHostKey, autoTrustAllowed, GATEWAY_REFUSAL };
+module.exports = { createTransport, classifySshFailure, scrubLines, nextSteps, classifyHostKey, autoTrustAllowed, GATEWAY_REFUSAL,
+  isGatewayRefusal, OUTPUT_LIMIT };

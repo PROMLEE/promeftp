@@ -56,7 +56,8 @@ async function start(t, { profiles = [p1], permission = p => grant(p), onView } 
   await fs.mkdir(dir, { mode: 0o700 });
   const st = { agent: { enabled: true, clients: [{ id: 'c1', name: 'test', digest: hash(token),
     grants: Object.fromEntries(profiles.map(p => [p.id, permission(p)])) }] } };
-  const fake = { notify: null, connection: null, answers: [], downloads: 0, approvals: [], approved: true, runs: 0, mirror: null, shells: [] };
+  const fake = { notify: null, connection: null, answers: [], downloads: 0, approvals: [], approved: true, runs: 0, mirror: null, shells: [],
+    holdApproval: false, answerApproval: null, hang: false, finishDownload: false, changedAfterCheck: null };
   const transport = {
     eligible: () => true,
     nextFor: () => [{ action: 'ask_user', message: 'Check PromeFTP.' }],
@@ -66,14 +67,30 @@ async function start(t, { profiles = [p1], permission = p => grant(p), onView } 
       return Promise.resolve(fake.connection);
     },
     // Never resolves, so a request holds the active slot until the 30 second limit.
-    download() { fake.downloads++; return new Promise(() => {}); },
+    // With finishDownload, the read runs the verify step the service passes, then finishes. Otherwise it never ends.
+    download(s, remote, channel, size, verify) {
+      fake.downloads++;
+      if (fake.finishDownload) return Promise.resolve().then(() => verify?.()).then(() => ({ path: '/x', bytes: 1 }));
+      return new Promise(() => {});
+    },
     command: value => value,
-    approve: async (...args) => { fake.approvals.push(args); return fake.approved; },
+    // With holdApproval, the approval waits for answerApproval(value), or for its signal to abort (the dialog closes).
+    approve: async (...args) => {
+      fake.approvals.push(args);
+      if (fake.holdApproval) {
+        return new Promise(resolve => {
+          fake.answerApproval = resolve;
+          args[4]?.addEventListener('abort', () => resolve(false), { once: true });
+        });
+      }
+      return fake.approved;
+    },
     run: async (s, command, notify, mirror) => { fake.runs++; if (fake.hang) return new Promise(() => {}); fake.mirror?.(mirror); return { exitCode: 0, truncated: false }; },
   };
   const sftpCall = async (channel, op, arg) => {
     if (op === 'realpath') return arg;
-    if (op === 'lstat') return file;
+    // The first lstat is the check. From the second on, the path is what the test put there (after the check, before the read).
+    if (op === 'lstat') { fake.lstats = (fake.lstats || 0) + 1; return fake.changedAfterCheck && fake.lstats > 1 ? fake.changedAfterCheck : file; }
     throw Object.assign(new Error('no such file'), { code: 2 });
   };
   // Applies each change to the in-memory settings, as the app's save does before the service reads them again.
@@ -265,6 +282,36 @@ test('a request that runs past 30 seconds ends the session with TIMEOUT and a re
   assert.deepEqual(data.next.map(step => step.action), ['retry']);
 });
 
+// A5: a path checked as a regular file and then replaced (a link, or a file that changed) is refused before it is read.
+test('A5: a file replaced by a symbolic link after the check is refused before it is read', async t => {
+  const ctx = await start(t);
+  const session = await ctx.open();
+  ctx.fake.notify('ready', { endpoint: '' });
+  ctx.fake.finishDownload = true;
+  ctx.fake.changedAfterCheck = { ...file, isSymbolicLink: () => true, isFile: () => false };
+  const res = await ctx.call({ method: 'sftp.download', params: { session, path: '/x' } });
+  assert.equal(res.error, 'PATH_NOT_ALLOWED');
+  assert.equal(ctx.fake.lstats, 2);
+  assert.equal(ctx.fake.downloads, 1);
+  assert.equal(res.data, undefined);
+});
+
+test('A5: a file whose size or modified time changed after the check is refused; an unchanged file is read', async t => {
+  const ctx = await start(t);
+  const session = await ctx.open();
+  ctx.fake.notify('ready', { endpoint: '' });
+  ctx.fake.finishDownload = true;
+  const download = () => { ctx.fake.lstats = 0; return ctx.call({ method: 'sftp.download', params: { session, path: '/x' } }); };
+  ctx.fake.changedAfterCheck = { ...file, size: 5000 };
+  assert.equal((await download()).error, 'PATH_NOT_ALLOWED');
+  ctx.fake.changedAfterCheck = { ...file, mtime: new Date(1000) };
+  assert.equal((await download()).error, 'PATH_NOT_ALLOWED');
+  ctx.fake.changedAfterCheck = null;
+  const ok = await download();
+  assert.equal(ok.error, undefined);
+  assert.deepEqual(ok.data.bytes, 1);
+});
+
 test('session.wait returns at once when the session is already ready', async t => {
   const ctx = await start(t);
   const session = await ctx.open();
@@ -411,6 +458,59 @@ test('T3: with commandAutoApprove, ssh.command runs without asking and the activ
   const finished = commandRows.at(-1);
   assert.equal(finished.result, 'success');
   assert.equal(JSON.parse(finished.detail).target, 'auto-approved command');
+});
+
+// A3: the 30 second request budget starts after the approval, so a late answer does not end the session.
+test('A3: an approval answered after 40 seconds runs the command, and the session stays open', async t => {
+  const ctx = await start(t, { permission: p => ({ ...grant(p), commandApproval: true }) });
+  ctx.fake.holdApproval = true;
+  const session = await openSsh(ctx);
+  const pending = ctx.call({ method: 'ssh.command', params: { session, command: 'uptime' } });
+  await until(() => ctx.fake.approvals.length === 1);
+  t.mock.timers.tick(40_000);
+  ctx.fake.answerApproval(true);
+  assert.deepEqual((await pending).data, { exitCode: 0, truncated: false });
+  assert.equal(ctx.fake.runs, 1);
+  assert.equal((await ctx.status(session)).data.status, 'ready');
+});
+
+// A3: the budget still applies to the command itself, counted from the approval.
+test('A3: after the approval the command has the 30 second budget, counted from the answer', async t => {
+  const ctx = await start(t, { permission: p => ({ ...grant(p), commandApproval: true }) });
+  ctx.fake.holdApproval = true;
+  const session = await openSsh(ctx);
+  const pending = ctx.call({ method: 'ssh.command', params: { session, command: 'sleep 999' } });
+  await until(() => ctx.fake.approvals.length === 1);
+  t.mock.timers.tick(60_000);
+  ctx.fake.hang = true;
+  ctx.fake.answerApproval(true);
+  await until(() => ctx.fake.runs === 1);
+  t.mock.timers.tick(29_000);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(1_000);
+  assert.equal((await pending).error, 'TIMEOUT');
+  assert.equal((await ctx.status(session)).data.reason, 'TIMEOUT');
+});
+
+// A3: an approval nobody answers within 2 minutes closes the dialog, ends that request with APPROVAL_TIMEOUT, and keeps the session.
+test('A3: an approval not answered in 2 minutes returns APPROVAL_TIMEOUT, closes the dialog, and keeps the session open', async t => {
+  const ctx = await start(t, { permission: p => ({ ...grant(p), commandApproval: true }) });
+  ctx.fake.holdApproval = true;
+  const session = await openSsh(ctx);
+  const pending = ctx.call({ method: 'ssh.command', params: { session, command: 'uptime' } });
+  await until(() => ctx.fake.approvals.length === 1);
+  t.mock.timers.tick(119_000);
+  assert.equal(ctx.fake.approvals[0][4].aborted, false);
+  t.mock.timers.tick(1_000);
+  assert.equal((await pending).error, 'APPROVAL_TIMEOUT');
+  assert.equal(ctx.fake.approvals[0][4].aborted, true);
+  assert.equal(ctx.fake.runs, 0);
+  assert.equal((await ctx.status(session)).data.status, 'ready');
+  const rows = ctx.service.history({ session, operation: 'ssh.approval' });
+  assert.deepEqual([rows.at(-1).result, rows.at(-1).reason], ['denied', 'APPROVAL_TIMEOUT']);
+  // The session can run another command afterwards.
+  ctx.fake.holdApproval = false;
+  assert.deepEqual((await ctx.call({ method: 'ssh.command', params: { session, command: 'date' } })).data, { exitCode: 0, truncated: false });
 });
 
 test('T4: approving with "session" lets later commands of that session run without asking, recorded as SESSION_APPROVED', async t => {

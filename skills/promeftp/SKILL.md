@@ -43,7 +43,7 @@ in PromeFTP → Settings → Agents.
    | `USER_CANCELLED` | The user cancelled authentication | Ask the user; do not retry |
    | `IDLE_TIMEOUT` | No requests for 10 minutes | Open a new session if still needed |
    | `CLIENT_CLOSED` | You closed the session | None |
-   | `TIMEOUT` | One request ran longer than 30 seconds | Open a new session and use smaller requests |
+   | `TIMEOUT` | One request ran longer than 30 seconds after its approval | Open a new session and use smaller requests |
    | `CONNECT_FAILED` | Connection, authentication, or host key failed | Follow `error.next` |
    | `REMOTE_CLOSED` | The server closed the connection | Retry once |
    | `PERMISSION_CHANGED` | The user changed this client's permissions | Ask the user |
@@ -75,15 +75,21 @@ in PromeFTP → Settings → Agents.
    permits interactive approval, use
    `promeftp ssh command --session ID --command 'COMMAND' --json`.
    The user must approve that exact command in PromeFTP. Respect denial and
-   report the exit code and any truncated output. Output is cut at 64 KiB, so
+   report the exit code and any truncated output. Output is cut at 1 MiB, so
    narrow large files with `head`, `tail`, `grep`, or `sed -n` instead of
    printing them whole.
-   On hosts behind a server access-control gateway, PromeFTP runs the command in an interactive shell, so `stderr` is empty and stderr is merged into stdout.
+   The user has 2 minutes to answer the approval. The 30-second request limit
+   starts after the answer. If no answer comes in 2 minutes, the request fails
+   with `APPROVAL_TIMEOUT` and the session stays open: ask the user to approve
+   again, then retry once.
+   On hosts behind a server access-control gateway, PromeFTP runs the command with `/bin/sh` on the same connection, so `stderr` is empty and stderr is merged into stdout. `cd` carries over between commands; shell variables do not. A command there that runs longer than 25 seconds returns `exitCode` null with `reason` `TIMEOUT`, and the session stays open.
 6. Inspect rule activity with `promeftp events list --session ID --after 0 --json`.
    Host key events are `hostkey.pinned` (a key the user already trusted) and
-   `hostkey.autotrusted` (a key PromeFTP trusted without asking, under the
-   bookmark's host key trust setting). You cannot change that setting. If a
-   task needs it, ask the user to change it in PromeFTP → Settings → Agents.
+   `hostkey.autotrusted` (a key PromeFTP trusted without asking). Its `mode`
+   says which setting did it. `dont-ask` means the user marked this server
+   Don't ask again in PromeFTP, which also accepts a changed key. Any other mode
+   follows the bookmark's host key trust setting. You cannot change either one.
+   If a task needs it, ask the user to change it in PromeFTP → Settings → Agents.
    Close the connection with `promeftp session close --session ID --json`.
 
 Do not use another tool or SSH connection to bypass a denied operation. Do not

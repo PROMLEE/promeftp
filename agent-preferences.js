@@ -177,7 +177,7 @@ function confirmMaximumGrant(bookmarkCount) {
     const save = byId('agent-maximum-save');
     ack.checked = false;
     save.disabled = true;
-    byId('agent-maximum-detail').textContent = t('This client gets browsing, downloads, commands that run without asking, automatic trust of new host keys, saved authentication and every rule and trigger, for') + ' ' + (bookmarkCount || 1) + ' ' + t('bookmark(s).');
+    byId('agent-maximum-detail').textContent = t('This client gets browsing, downloads, commands that run without asking, automatic trust of new host keys, saved authentication and every rule and trigger, for %s bookmark(s).').replace('%s', String(bookmarkCount || 1));
     ack.onchange = () => { save.disabled = !ack.checked; };
     byId('agent-maximum-cancel').onclick = () => { dialog.close(); resolve(false); };
     save.onclick = () => { dialog.close(); resolve(true); };

@@ -3,7 +3,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
-const { createOutputParser, createCleaner, payloadFor, createPtyRunner, SETUP, OUTPUT_LIMIT } = require('../pty-exec.cjs');
+const { execFileSync } = require('node:child_process');
+const { createOutputParser, createCleaner, payloadFor, scriptFor, createPtyRunner, SETUP, OUTPUT_LIMIT, LINE_LIMIT } = require('../pty-exec.cjs');
+
+// The login shell gets `/usr/bin/printf '<encoded script>' | /bin/sh`. Decodes that line to the script /bin/sh runs, the way
+// printf does. Any other line (the setup line) is returned as it is.
+function decode(line) {
+  const encoded = /^\/usr\/bin\/printf '(.*)' \| \/bin\/sh\n$/s.exec(line);
+  return encoded ? execFileSync('/usr/bin/printf', [encoded[1]]).toString() : line;
+}
 
 const ID = 'a1b2';
 const B = `\n__PFTP_B_${ID}__\n`;
@@ -82,10 +90,22 @@ test('cleaner: an escape sequence split across two chunks is joined and removed'
   assert.equal(clean('x\x1b') + clean('[0my'), 'xy');
 });
 
-test('payloadFor: a fixed begin line, a group around the command, and an end line that prints the exit status', () => {
-  const line = payloadFor('nonce1', 'echo hi');
-  assert.equal(line, "printf '\\n%s\\n' '__PFTP_B_nonce1__'; {\necho hi\n}; printf '\\n%s:%s\\n' '__PFTP_E_nonce1__' \"$?\"\n");
-  assert.equal(SETUP.includes('stty -echo'), true);
+test('payloadFor: the login shell line holds no quote, $ or ! of the command, and /bin/sh runs the script that prints the markers', () => {
+  const line = payloadFor('nonce1', `echo "it's" $HOME !x`);
+  assert.match(line, /^\/usr\/bin\/printf '[^']*' \| \/bin\/sh\n$/);
+  assert.equal(/["$!`]/.test(line), false);
+  assert.equal(decode(line), scriptFor('nonce1', `echo "it's" $HOME !x`));
+  const script = decode(line);
+  assert.match(script, /printf '\\n%s\\n' '__PFTP_B_nonce1__'/);
+  assert.match(script, /__PFTP_E_nonce1__:%s:%s/);
+  assert.equal(SETUP, 'stty -echo');
+});
+
+// The command is data: its quotes, backticks, $ and newline reach /bin/sh unchanged, and the markers wrap its output.
+test('payloadFor: a command with quotes, backticks, $ and a newline runs as data in /bin/sh', () => {
+  const command = "echo \"a'b\" `echo x` $((2+3))\necho done";
+  const out = execFileSync('/bin/sh', [], { input: decode(payloadFor('n2', command)) }).toString();
+  assert.match(out, /__PFTP_B_n2__\na'b x 5\ndone\n\n__PFTP_E_n2__:0:[^\n]*\n$/);
 });
 
 // A scripted fake shell. The setup line is answered at once. Other payloads get the reply `respond` returns, or none when
@@ -96,9 +116,9 @@ function fakePty({ respond = () => ({ body: 'ok\n', code: 0 }) } = {}) {
     const shell = { writes: [], closed: 0, emit: onData, exit: onExit,
       input(data) {
         this.writes.push(data);
-        const found = /__PFTP_B_([0-9a-f]+)__/.exec(data);
+        const found = /__PFTP_B_([0-9a-f]+)__/.exec(decode(data));
         if (!found || data === '\x03') return;
-        const reply = data.includes('stty -echo') ? { body: '', code: 0 } : respond(found[1], data, shell);
+        const reply = respond(found[1], data, shell);
         if (reply === null) return;
         setImmediate(() => onData(`\n__PFTP_B_${found[1]}__\n${reply.body}\n__PFTP_E_${found[1]}__:${reply.code}\n`));
       },
@@ -110,8 +130,9 @@ function fakePty({ respond = () => ({ body: 'ok\n', code: 0 }) } = {}) {
   return { open, shells };
 }
 const counter = () => { let n = 0; return () => `a${(n += 1).toString(16)}`; };
+// The fake shell never answers the exec-shell probe, so these runners use the per-line path unless a test says otherwise.
 const runnerWith = (fake, options = {}) => createPtyRunner({ open: fake.open, settleMs: 1, settleMaxMs: 5,
-  interruptMs: 20, setupTimeoutMs: 50, nonce: counter(), ...options });
+  interruptMs: 20, setupTimeoutMs: 50, nonce: counter(), useExecShell: false, ...options });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // Waits until check() is true, so tests do not depend on fixed delays.
 async function until(check, ms = 2000) {
@@ -121,7 +142,7 @@ async function until(check, ms = 2000) {
     await wait(2);
   }
 }
-const nonceOf = line => /__PFTP_B_([0-9a-f]+)__/.exec(line)[1];
+const nonceOf = line => /__PFTP_B_([0-9a-f]+)__/.exec(decode(line))[1];
 
 test('runner: the setup line is sent once per shell, before the first command, and the shell is reused', async () => {
   const fake = fakePty();
@@ -131,8 +152,8 @@ test('runner: the setup line is sent once per shell, before the first command, a
   assert.equal(fake.shells.length, 1);
   const writes = fake.shells[0].writes;
   assert.equal(writes.length, 3);
-  assert.match(writes[0], /stty -echo/);
-  assert.equal(writes.filter(line => line.includes('stty -echo')).length, 1);
+  assert.equal(writes[0], SETUP + '\n');
+  assert.equal(writes.filter(line => line === SETUP + '\n').length, 1);
 });
 
 test('runner: commands are serialized, so the second is written only after the first has ended', async () => {
@@ -144,12 +165,12 @@ test('runner: commands are serialized, so the second is written only after the f
   await wait(10);
   const shell = fake.shells[0];
   assert.equal(shell.writes.length, 2);
-  assert.match(shell.writes[1], /sleep 1/);
+  assert.match(decode(shell.writes[1]), /sleep 1/);
   const firstNonce = nonceOf(shell.writes[1]);
   shell.emit(`\n__PFTP_B_${firstNonce}__\n\n__PFTP_E_${firstNonce}__:0\n`);
   assert.equal((await first).text, '');
   await until(() => shell.writes.length >= 3);
-  assert.match(shell.writes[2], /echo two/);
+  assert.match(decode(shell.writes[2]), /echo two/);
   const secondNonce = nonceOf(shell.writes[2]);
   shell.emit(`\n__PFTP_B_${secondNonce}__\ntwo\n\n__PFTP_E_${secondNonce}__:0\n`);
   assert.deepEqual(await second, { text: 'two\n', exitCode: 0, signal: null, truncated: false });
@@ -198,7 +219,7 @@ test('runner: when the end marker does not come after Ctrl-C, the shell is kille
   stuck = false;
   assert.equal((await runner.run('ls')).text, 'fresh\n');
   assert.equal(fake.shells.length, 2);
-  assert.equal(fake.shells[1].writes.filter(line => line.includes('stty -echo')).length, 1);
+  assert.equal(fake.shells[1].writes.filter(line => line === SETUP + '\n').length, 1);
 });
 
 test('runner: a command aborted before it starts is never sent to the shell', async () => {
@@ -216,7 +237,7 @@ test('runner: when the shell exits, the pending command ends, and the next comma
   const running = runner.run('exit');
   await until(() => fake.shells[0]?.writes.length >= 2);
   fake.shells[0].exit(0);
-  assert.deepEqual(await running, { text: '', exitCode: null, signal: null, truncated: false });
+  assert.deepEqual(await running, { text: '', exitCode: null, signal: 'SHELL_EXITED', truncated: false });
   const after = fakePty();
   const runner2 = runnerWith(after);
   await runner2.run('a');
@@ -228,7 +249,7 @@ test('runner: when the shell exits, the pending command ends, and the next comma
   again.shells[0].exit(1);
   await runner3.run('second');
   assert.equal(again.shells.length, 2);
-  assert.equal(again.shells[1].writes.filter(line => line.includes('stty -echo')).length, 1);
+  assert.equal(again.shells[1].writes.filter(line => line === SETUP + '\n').length, 1);
 });
 
 test('runner: output with a marker of another nonce does not end the command', async () => {
@@ -253,28 +274,229 @@ test('runner: output over the limit is cut, reported as truncated, and the comma
   assert.equal(shell.writes.includes('\x03'), true);
 });
 
-test('runner, real pty: a local /bin/sh runs commands through the markers, keeps cd, and reports exit codes', async t => {
+// A real pty with the given login shell. Skipped when node-pty cannot spawn it or the shell is not installed.
+function realRunner(t, shell, options = {}) {
   let pty;
-  try { pty = require('node-pty'); pty.spawn('/bin/sh', ['-c', 'exit 0'], { cols: 80, rows: 24 }).kill(); }
-  catch (error) { t.skip(`node-pty cannot spawn here: ${error.message}`); return; }
+  try { pty = require('node-pty'); pty.spawn(shell, ['-c', 'exit 0'], { cols: 80, rows: 24 }).kill(); }
+  catch (error) { t.skip(`node-pty cannot spawn ${shell}: ${error.message}`); return null; }
   const open = (onData, onExit) => {
-    const proc = pty.spawn('/bin/sh', [], { name: 'xterm-256color', cols: 240, rows: 50, cwd: os.tmpdir(),
+    const proc = pty.spawn(shell, [], { name: 'xterm-256color', cols: 240, rows: 50, cwd: os.tmpdir(),
       env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: os.homedir(), TERM: 'xterm-256color' } });
     proc.onData(onData);
     proc.onExit(({ exitCode }) => onExit(exitCode));
-    return { input: data => proc.write(data), close: () => { try { proc.kill(); } catch {} } };
+    return { input: data => { options.record?.push(data); proc.write(data); }, close: () => { try { proc.kill(); } catch {} } };
   };
-  const runner = createPtyRunner({ open, settleMs: 100, settleMaxMs: 2000, interruptMs: 1000, setupTimeoutMs: 5000 });
-  try {
-    assert.deepEqual(await runner.run('echo hello'), { text: 'hello\n', exitCode: 0, signal: null, truncated: false });
-    assert.equal((await runner.run('cd /tmp && pwd')).text.trim().endsWith('tmp'), true);
-    assert.equal((await runner.run('pwd')).text.trim().endsWith('tmp'), true);
-    assert.equal((await runner.run('false')).exitCode, 1);
-    assert.equal((await runner.run('printf "a\\n\\nb"')).text, 'a\n\nb');
-    assert.equal((await runner.run('echo one\necho two')).text, 'one\ntwo\n');
-    assert.equal((await runner.run('echo $((1+1)); true')).text, '2\n');
-    assert.equal((await runner.run('ls /nonexistent-pftp-path 2>&1; true')).exitCode, 0);
-  } finally {
-    runner.close();
-  }
+  return createPtyRunner({ open, settleMs: 100, settleMaxMs: 2000, interruptMs: 1000, setupTimeoutMs: 5000, ...options });
+}
+const REAL_SHELLS = ['/bin/sh', '/bin/tcsh', '/bin/zsh'];
+
+for (const shell of REAL_SHELLS) {
+  test(`runner, real pty (${shell}): commands run through the markers, cd is kept, and exit codes are reported`, async t => {
+    const runner = realRunner(t, shell);
+    if (!runner) return;
+    try {
+      assert.deepEqual(await runner.run('echo hello'), { text: 'hello\n', exitCode: 0, signal: null, truncated: false });
+      assert.equal((await runner.run('cd /tmp && pwd')).text.trim().endsWith('tmp'), true);
+      assert.equal((await runner.run('pwd')).text.trim().endsWith('tmp'), true);
+      assert.equal((await runner.run('false')).exitCode, 1);
+      assert.equal((await runner.run('printf "a\\n\\nb"')).text, 'a\n\nb');
+      assert.equal((await runner.run('echo one\necho two')).text, 'one\ntwo\n');
+      assert.equal((await runner.run('echo $((1+1)); true')).text, '2\n');
+      assert.equal((await runner.run('ls /nonexistent-pftp-path 2>&1; true')).exitCode, 0);
+      // Quotes, $, ! and a backtick reach sh as data, whatever the login shell does with them.
+      assert.equal((await runner.run("echo 'it''s' \"$HOME\" !x `echo tick`")).text.trim(), `its ${os.homedir()} !x tick`);
+    } finally {
+      runner.close();
+    }
+  });
+
+  test(`runner, real pty (${shell}): an unterminated quote or a trailing backslash returns at once with sh exit 2 and its error`, async t => {
+    const runner = realRunner(t, shell);
+    if (!runner) return;
+    try {
+      const started = Date.now();
+      const quoted = await runner.run('echo "abc');
+      assert.equal(quoted.exitCode, 2);
+      assert.match(quoted.text, /unterminated|unexpected|syntax error|EOF/i);
+      assert.equal(quoted.signal, null);
+      const slash = await runner.run('echo a \\');
+      assert.equal(slash.exitCode, 2);
+      assert.match(slash.text, /backslash/);
+      assert.ok(Date.now() - started < 5000, 'returns promptly');
+      // The shell is still usable after both.
+      assert.deepEqual(await runner.run('echo after'), { text: 'after\n', exitCode: 0, signal: null, truncated: false });
+    } finally {
+      runner.close();
+    }
+  });
+
+  test(`runner, real pty (${shell}): exit ends only the command, with its real code, and the shell stays usable`, async t => {
+    const runner = realRunner(t, shell);
+    if (!runner) return;
+    try {
+      assert.deepEqual(await runner.run('echo before; exit 3'), { text: 'before\n', exitCode: 3, signal: null, truncated: false });
+      assert.equal((await runner.run('echo still here')).text, 'still here\n');
+    } finally {
+      runner.close();
+    }
+  });
+}
+
+for (const shell of REAL_SHELLS) {
+  test(`runner, real pty (${shell}): Ctrl-C ends a running command with 130 and the shell is kept`, async t => {
+    const runner = realRunner(t, shell);
+    if (!runner) return;
+    try {
+      const controller = new AbortController();
+      // Interrupt once the long part is running: the first output shows the command started, and a short wait lets sleep begin.
+      const running = runner.run('echo start; sleep 30', { signal: controller.signal,
+        onText: text => { if (text.includes('start')) setTimeout(() => controller.abort(), 300); } });
+      const result = await running;
+      assert.equal(result.exitCode, 130);
+      assert.equal(result.signal, 'SIGINT');
+      assert.equal(result.text, 'start\n');
+      assert.equal((await runner.run('echo next')).text, 'next\n');
+    } finally {
+      runner.close();
+    }
+  });
+}
+
+// The exec-shell path: the login shell becomes /bin/sh, and each command is one short line. The per-line fallback is used
+// when the probe fails, and must still work.
+for (const shell of REAL_SHELLS) {
+  test(`runner, real pty (${shell}): a 1000-byte plain command and a 605-byte command of quotes, $ and ! both run`, async t => {
+    const record = [];
+    const runner = realRunner(t, shell, { record });
+    if (!runner) return;
+    try {
+      const plain = 'a'.repeat(900);
+      assert.deepEqual(await runner.run(`echo ${plain}; true #${'p'.repeat(90)}`), { text: `${plain}\n`, exitCode: 0, signal: null, truncated: false });
+      // Each unit is "'$!", which sh reads as one quote (the $! of no job is empty): 120 units, a 605-byte command.
+      const quotes = `echo ${'"\'$!"'.repeat(120)}`;
+      assert.equal(quotes.length, 605);
+      assert.equal((await runner.run(quotes)).text, `${"'".repeat(120)}\n`);
+      assert.equal(record.some(line => line.includes('__pftp_run')), true, 'the exec-shell path is used');
+    } finally {
+      runner.close();
+    }
+  });
+
+  test(`runner, real pty (${shell}): a command over the exec-shell limit is refused before anything is typed`, async t => {
+    const record = [];
+    const runner = realRunner(t, shell, { record });
+    if (!runner) return;
+    try {
+      assert.deepEqual(await runner.run('echo ' + 'b'.repeat(3900)), { text: `${'b'.repeat(3900)}\n`, exitCode: 0, signal: null, truncated: false });
+      const typed = record.length;
+      const refused = await runner.run('echo ' + 'c'.repeat(4100));
+      assert.equal(refused.reason, 'COMMAND_TOO_LONG');
+      assert.equal(record.length, typed, 'nothing is typed for a refused command');
+    } finally {
+      runner.close();
+    }
+  });
+
+  test(`runner, real pty (${shell}): when the exec-shell probe fails, the per-line fallback runs commands and keeps cd`, async t => {
+    const record = [];
+    const runner = realRunner(t, shell, { record, useExecShell: false });
+    if (!runner) return;
+    try {
+      assert.equal((await runner.run('cd /tmp && pwd')).text.trim().endsWith('tmp'), true);
+      assert.equal((await runner.run('pwd')).text.trim().endsWith('tmp'), true);
+      assert.deepEqual(await runner.run('echo fallback; exit 5'), { text: 'fallback\n', exitCode: 5, signal: null, truncated: false });
+      assert.equal(record.some(line => line.includes('__pftp_run')), false, 'the exec-shell path is not used');
+      assert.equal(record.some(line => line.includes('/bin/sh')), true);
+    } finally {
+      runner.close();
+    }
+  });
+
+  test(`runner, real pty (${shell}): an unterminated quote returns sh exit 2 at once, on the exec-shell path too`, async t => {
+    const runner = realRunner(t, shell);
+    if (!runner) return;
+    try {
+      const started = Date.now();
+      const quoted = await runner.run('echo "abc');
+      assert.equal(quoted.exitCode, 2);
+      assert.ok(Date.now() - started < 5000, 'returns promptly');
+      assert.equal((await runner.run('echo after')).text, 'after\n');
+    } finally {
+      runner.close();
+    }
+  });
+}
+
+test('runner: an exec-shell probe that is not answered in time keeps the per-line path for the session', async () => {
+  const fake = fakePty();
+  const runner = runnerWith(fake, { useExecShell: true, probeTimeoutMs: 30 });
+  assert.equal((await runner.run('echo one')).text, 'ok\n');
+  assert.equal((await runner.run('echo two')).text, 'ok\n');
+  const writes = fake.shells[0].writes;
+  assert.equal(writes.some(line => line === 'exec /bin/sh\n'), true);
+  // The startup line carries the wrapper definition; no command line may call it.
+  assert.equal(writes.some(line => line.includes('| __pftp_run')), false);
+  assert.equal(fake.shells.length, 1);
+});
+
+test('runner: a command over the 1000-byte fallback limit is refused on the per-line path', async () => {
+  const fake = fakePty();
+  const runner = runnerWith(fake, { useExecShell: true, probeTimeoutMs: 30 });
+  const result = await runner.run('x'.repeat(LINE_LIMIT));
+  assert.equal(result.reason, 'COMMAND_TOO_LONG');
+});
+
+test('runner: a command that runs past the command timeout is interrupted, and returns exitCode null with reason TIMEOUT', async () => {
+  const fake = fakePty({ respond: () => null });
+  const runner = runnerWith(fake, { commandTimeoutMs: 30 });
+  const started = Date.now();
+  const result = await runner.run('sleep 100');
+  assert.equal(result.exitCode, null);
+  assert.equal(result.reason, 'TIMEOUT');
+  assert.equal(result.signal, 'SIGINT');
+  assert.ok(Date.now() - started < 1000, 'the request budget is not reached');
+  assert.equal(fake.shells[0].closed, 1);
+  assert.equal(fake.shells[0].writes.includes('\x03'), true);
+});
+
+test('runner: a command line longer than the login shell takes is refused before it is typed, with reason COMMAND_TOO_LONG', async () => {
+  const fake = fakePty();
+  const result = await runnerWith(fake).run('x'.repeat(LINE_LIMIT));
+  assert.deepEqual(result, { text: '', exitCode: null, signal: null, truncated: false, reason: 'COMMAND_TOO_LONG' });
+  assert.equal(fake.shells[0].writes.some(line => decode(line).includes('__PFTP_B_')), false);
+});
+
+test('runner: a trailing backslash is refused with sh exit 2 and never sent; an escaped backslash is sent', async () => {
+  const fake = fakePty();
+  const runner = runnerWith(fake);
+  const refused = await runner.run('echo a \\');
+  assert.equal(refused.exitCode, 2);
+  assert.match(refused.text, /backslash/);
+  assert.equal(fake.shells.length, 0);
+  assert.equal((await runner.run('echo a \\\\')).text, 'ok\n');
+});
+
+test('runner: when the shell exits during a command, SHELL_EXITED is returned, its own exit line is not output, and its code is kept', async () => {
+  const fake = fakePty({ respond: () => null });
+  const runner = runnerWith(fake);
+  const running = runner.run('echo before; exit 4');
+  await until(() => fake.shells[0]?.writes.length >= 2);
+  const shell = fake.shells[0];
+  const nonce = nonceOf(shell.writes[1]);
+  const seen = [];
+  shell.emit(`\n__PFTP_B_${nonce}__\nbefore\nexit 4`);
+  shell.exit(0);
+  assert.deepEqual(await running, { text: 'before', exitCode: 4, signal: 'SHELL_EXITED', truncated: false });
+  assert.deepEqual(seen, []);
+});
+
+test('runner: when the shell exits with no exit line, the output so far is kept and the code is null', async () => {
+  const fake = fakePty({ respond: () => null });
+  const runner = runnerWith(fake);
+  const running = runner.run('cat');
+  await until(() => fake.shells[0]?.writes.length >= 2);
+  const shell = fake.shells[0];
+  shell.emit(`\n__PFTP_B_${nonceOf(shell.writes[1])}__\nline one\nline two`);
+  shell.exit(1);
+  assert.deepEqual(await running, { text: 'line one\nline two', exitCode: null, signal: 'SHELL_EXITED', truncated: false });
 });
