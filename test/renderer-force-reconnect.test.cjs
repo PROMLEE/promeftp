@@ -200,3 +200,37 @@ test('the SFTP remote pane menu leads with Force Reconnect and the local pane me
   assert.equal(result.remote[0], 'Force Reconnect');
   assert.notEqual(result.local?.[0], 'Force Reconnect');
 }));
+
+test('a blocking dialog keeps Force Reconnect and Close Tab from acting on the pane behind it', t => withPage(t, async page => {
+  const result = await page.evaluate(async splitSshSource => {
+    const splitSsh = eval('(' + splitSshSource + ')');
+    const [, second] = splitSsh(['ready', 'ready']);
+    activate(second);
+    const blocker = document.createElement('dialog');
+    blocker.dataset.blocking = '';
+    document.body.append(blocker);
+    blocker.showModal();
+    window.__command('force-reconnect');
+    window.__command('close-tab');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const out = { kept: sessions.has(second), confirm: Boolean(document.querySelector('.force-reconnect-dialog')),
+      disconnects: __calls.filter(call => call.name === 'disconnect').length };
+    blocker.close();
+    blocker.remove();
+    return out;
+  }, splitSsh.toString());
+  assert.deepEqual(result, { kept: true, confirm: false, disconnects: 0 });
+}));
+
+test('reconnect does nothing for a session that has already closed, so no connection starts in a detached pane', t => withPage(t, async page => {
+  const result = await page.evaluate(() => {
+    const id = start({ label: 'one', host: 'one' }, 'ssh', {});
+    __emit({ id, event: 'ready' });
+    const session = sessions.get(id);
+    closeSession(session);
+    const connectsBefore = __calls.filter(call => call.name === 'connect').length;
+    reconnect(session, { force: true });
+    return { sessions: sessions.size, newConnects: __calls.filter(call => call.name === 'connect').length - connectsBefore };
+  });
+  assert.deepEqual(result, { sessions: 0, newConnects: 0 });
+}));

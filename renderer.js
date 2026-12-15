@@ -1288,6 +1288,8 @@ function showReconnect(session) {
 // (any other state) first ends the old connection: the main process closes it and bounds the close, so the new one always starts.
 function reconnect(session, { force = false } = {}) {
   if (!session.input || (!session.closed && !force)) return;
+  // The session may have closed while a confirmation was open. Its pane is then detached, and a new connection would be unreachable.
+  if (!sessions.has(session.id) || !session.pane.isConnected) return;
   const { pane, tabRecord, mode, input, fileLayout, localDirectory, remoteDirectory } = session;
   api.disconnect(session.id).catch(() => {});
   // An OTP dialog opened from this pane's prompt would answer a session that no longer exists.
@@ -6187,8 +6189,10 @@ api.onCommand(command => {
   if (command === 'triggers') { showTriggers(session); return; }
   if (command === 'open-config') { byId('rail-config').click(); return; }
   if (command === 'preferences') { openPreferences(); return; }
-  if (command === 'close-tab') { if (session) requestCloseTab(session.tabRecord).catch(showError); return; }
-  if (command === 'force-reconnect') { if (session) forceReconnect(session).catch(showError); return; }
+  // A blocking dialog (a confirmation, the snippets list) keeps these two shortcuts from acting on the pane behind it.
+  const blocked = Boolean(document.querySelector('dialog[open][data-blocking]'));
+  if (command === 'close-tab') { if (session && !blocked) requestCloseTab(session.tabRecord).catch(showError); return; }
+  if (command === 'force-reconnect') { if (session && !blocked) forceReconnect(session).catch(showError); return; }
   if (session?.mode === 'sftp' && command === 'find') { session.showFileFilter?.(); return; }
   if (!session || session.mode === 'sftp') return;
   if (command === 'find') session.showSearch();
