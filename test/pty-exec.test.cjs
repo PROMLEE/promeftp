@@ -130,8 +130,9 @@ function fakePty({ respond = () => ({ body: 'ok\n', code: 0 }) } = {}) {
   return { open, shells };
 }
 const counter = () => { let n = 0; return () => `a${(n += 1).toString(16)}`; };
+// The fake shell never answers the exec-shell probe, so these runners use the per-line path unless a test says otherwise.
 const runnerWith = (fake, options = {}) => createPtyRunner({ open: fake.open, settleMs: 1, settleMaxMs: 5,
-  interruptMs: 20, setupTimeoutMs: 50, nonce: counter(), ...options });
+  interruptMs: 20, setupTimeoutMs: 50, nonce: counter(), useExecShell: false, ...options });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // Waits until check() is true, so tests do not depend on fixed delays.
 async function until(check, ms = 2000) {
@@ -283,7 +284,7 @@ function realRunner(t, shell, options = {}) {
       env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: os.homedir(), TERM: 'xterm-256color' } });
     proc.onData(onData);
     proc.onExit(({ exitCode }) => onExit(exitCode));
-    return { input: data => proc.write(data), close: () => { try { proc.kill(); } catch {} } };
+    return { input: data => { options.record?.push(data); proc.write(data); }, close: () => { try { proc.kill(); } catch {} } };
   };
   return createPtyRunner({ open, settleMs: 100, settleMaxMs: 2000, interruptMs: 1000, setupTimeoutMs: 5000, ...options });
 }
@@ -360,6 +361,90 @@ for (const shell of REAL_SHELLS) {
     }
   });
 }
+
+// The exec-shell path: the login shell becomes /bin/sh, and each command is one short line. The per-line fallback is used
+// when the probe fails, and must still work.
+for (const shell of REAL_SHELLS) {
+  test(`runner, real pty (${shell}): a 1000-byte plain command and a 605-byte command of quotes, $ and ! both run`, async t => {
+    const record = [];
+    const runner = realRunner(t, shell, { record });
+    if (!runner) return;
+    try {
+      const plain = 'a'.repeat(900);
+      assert.deepEqual(await runner.run(`echo ${plain}; true #${'p'.repeat(90)}`), { text: `${plain}\n`, exitCode: 0, signal: null, truncated: false });
+      // Each unit is "'$!", which sh reads as one quote (the $! of no job is empty): 120 units, a 605-byte command.
+      const quotes = `echo ${'"\'$!"'.repeat(120)}`;
+      assert.equal(quotes.length, 605);
+      assert.equal((await runner.run(quotes)).text, `${"'".repeat(120)}\n`);
+      assert.equal(record.some(line => line.includes('__pftp_run')), true, 'the exec-shell path is used');
+    } finally {
+      runner.close();
+    }
+  });
+
+  test(`runner, real pty (${shell}): a command over the exec-shell limit is refused before anything is typed`, async t => {
+    const record = [];
+    const runner = realRunner(t, shell, { record });
+    if (!runner) return;
+    try {
+      assert.deepEqual(await runner.run('echo ' + 'b'.repeat(3900)), { text: `${'b'.repeat(3900)}\n`, exitCode: 0, signal: null, truncated: false });
+      const typed = record.length;
+      const refused = await runner.run('echo ' + 'c'.repeat(4100));
+      assert.equal(refused.reason, 'COMMAND_TOO_LONG');
+      assert.equal(record.length, typed, 'nothing is typed for a refused command');
+    } finally {
+      runner.close();
+    }
+  });
+
+  test(`runner, real pty (${shell}): when the exec-shell probe fails, the per-line fallback runs commands and keeps cd`, async t => {
+    const record = [];
+    const runner = realRunner(t, shell, { record, useExecShell: false });
+    if (!runner) return;
+    try {
+      assert.equal((await runner.run('cd /tmp && pwd')).text.trim().endsWith('tmp'), true);
+      assert.equal((await runner.run('pwd')).text.trim().endsWith('tmp'), true);
+      assert.deepEqual(await runner.run('echo fallback; exit 5'), { text: 'fallback\n', exitCode: 5, signal: null, truncated: false });
+      assert.equal(record.some(line => line.includes('__pftp_run')), false, 'the exec-shell path is not used');
+      assert.equal(record.some(line => line.includes('/bin/sh')), true);
+    } finally {
+      runner.close();
+    }
+  });
+
+  test(`runner, real pty (${shell}): an unterminated quote returns sh exit 2 at once, on the exec-shell path too`, async t => {
+    const runner = realRunner(t, shell);
+    if (!runner) return;
+    try {
+      const started = Date.now();
+      const quoted = await runner.run('echo "abc');
+      assert.equal(quoted.exitCode, 2);
+      assert.ok(Date.now() - started < 5000, 'returns promptly');
+      assert.equal((await runner.run('echo after')).text, 'after\n');
+    } finally {
+      runner.close();
+    }
+  });
+}
+
+test('runner: an exec-shell probe that is not answered in time keeps the per-line path for the session', async () => {
+  const fake = fakePty();
+  const runner = runnerWith(fake, { useExecShell: true, probeTimeoutMs: 30 });
+  assert.equal((await runner.run('echo one')).text, 'ok\n');
+  assert.equal((await runner.run('echo two')).text, 'ok\n');
+  const writes = fake.shells[0].writes;
+  assert.equal(writes.some(line => line === 'exec /bin/sh\n'), true);
+  // The startup line carries the wrapper definition; no command line may call it.
+  assert.equal(writes.some(line => line.includes('| __pftp_run')), false);
+  assert.equal(fake.shells.length, 1);
+});
+
+test('runner: a command over the 1000-byte fallback limit is refused on the per-line path', async () => {
+  const fake = fakePty();
+  const runner = runnerWith(fake, { useExecShell: true, probeTimeoutMs: 30 });
+  const result = await runner.run('x'.repeat(LINE_LIMIT));
+  assert.equal(result.reason, 'COMMAND_TOO_LONG');
+});
 
 test('runner: a command that runs past the command timeout is interrupted, and returns exitCode null with reason TIMEOUT', async () => {
   const fake = fakePty({ respond: () => null });
