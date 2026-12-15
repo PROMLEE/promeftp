@@ -1286,6 +1286,16 @@ function appendSessionLog(session, value) {
 function sessionLogText(session) {
   return session.log ? session.log.chunks.join('') : '';
 }
+// Removes a favorites popover and the document listener that dismisses it. Every path that removes one goes through here.
+function removeFavoritePopover(popover) {
+  popover?.removeDismiss?.();
+  popover?.remove();
+}
+// A closed or reconnecting SFTP session lets go of its remote panel: the path bar observer and any open favorites popover.
+function releaseRemoteSide(session) {
+  session.remoteSide?.crumbObserver?.disconnect();
+  removeFavoritePopover(session.remoteSide?.element.querySelector('.favorite-popover'));
+}
 function sshConfigHostForSession(session) {
   const input = session.input || {};
   return input.usesAlias ? input.host : String(input.hostname || input.host || '').split('@').at(-1);
@@ -1314,6 +1324,7 @@ function reconnect(session, { force = false } = {}) {
   if (otpUseTarget?.session === session) byId('otp-use-dialog').close();
   session.fileLayout?.connections.delete(session);
   session.observer?.disconnect();
+  releaseRemoteSide(session);
   session.terminal?.dispose();
   sessions.delete(session.id);
   refreshTransferBanner();
@@ -1762,6 +1773,7 @@ function closeSession(session) {
   session.fileLayout?.connections.delete(session);
   session.fileLayout?.refreshLocalControls?.();
   session.observer?.disconnect();
+  releaseRemoteSide(session);
   session.terminal?.dispose();
   session.pane.remove();
 }
@@ -3335,6 +3347,8 @@ function setupFiles(session) {
   }
   const local = layout.locals[0];
   const remote = panel('Remote', 'remote');
+  // The remote panel belongs to this session alone, so closing or reconnecting the session can release its observer.
+  session.remoteSide = remote;
   const remoteHeading = remote.element.querySelector('h3');
   remoteHeading.classList.add('terminal-session-name');
   remoteHeading.textContent = session.input.label || session.input.host;
@@ -3432,7 +3446,7 @@ function setupFiles(session) {
       .catch(() => status(session, t('Could not save folder favorite.'), true));
   }
   function showFavorites(side) {
-    side.element.querySelector('.favorite-popover')?.remove();
+    removeFavoritePopover(side.element.querySelector('.favorite-popover'));
     const popover = document.createElement('div'); popover.className = 'favorite-popover';
     const heading = document.createElement('strong'); heading.textContent = t('Favorite folders'); popover.append(heading);
     let dragging = -1;
@@ -3445,7 +3459,7 @@ function setupFiles(session) {
         const location = document.createElement('small'); location.className = 'favorite-path'; location.textContent = item.path;
         const glyph = icon('folder'); glyph.style.color = favoriteColorValue(item.color);
         row.append(glyph, name, location);
-        row.addEventListener('click', () => { navigate(side, item.path); popover.remove(); });
+        row.addEventListener('click', () => { navigate(side, item.path); removeFavoritePopover(popover); });
         row.addEventListener('contextmenu', async event => {
           event.preventDefault(); event.stopPropagation();
           try {
@@ -3492,8 +3506,9 @@ function setupFiles(session) {
     const anchor = (side.favorites.offsetParent ? side.favorites : side.moreButton ?? side.favorites).getBoundingClientRect();
     popover.style.position = 'fixed'; popover.style.top = `${Math.min(anchor.bottom + 4, window.innerHeight - 300)}px`;
     popover.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - popover.offsetWidth - 8))}px`; popover.style.right = 'auto';
-    const dismiss = event => { if (!popover.contains(event.target) && !side.favorites.contains(event.target)) { popover.remove(); document.removeEventListener('pointerdown', dismiss, true); } };
-    setTimeout(() => document.addEventListener('pointerdown', dismiss, true), 0);
+    const dismiss = event => { if (!popover.contains(event.target) && !side.favorites.contains(event.target)) removeFavoritePopover(popover); };
+    popover.removeDismiss = () => document.removeEventListener('pointerdown', dismiss, true);
+    setTimeout(() => { if (popover.isConnected) document.addEventListener('pointerdown', dismiss, true); }, 0);
   }
   async function manageFavorites(side) {
     try { await refreshFavorites(side); } catch (error) { status(session, error.message, true); return; }
