@@ -240,9 +240,16 @@ handle('save-profile', async (input) => {
   });
   return entry;
 });
-handle('remove-profile', id => updateState(next => {
-  next.profiles = next.profiles.filter(item => item.id !== id);
-}));
+// Removing a bookmark also forgets the saved SSH password and saved replies for its scope, unless another bookmark uses it.
+handle('remove-profile', async id => {
+  const removed = state.profiles.find(item => item.id === id);
+  const removedScopes = removed ? [await sshPasswordScope(removed).catch(() => '')] : [];
+  const usedScopes = new Set(await Promise.all(state.profiles.filter(item => item.id !== id).map(item => sshPasswordScope(item).catch(() => ''))));
+  await updateState(next => {
+    next.profiles = next.profiles.filter(item => item.id !== id);
+    savedAuth.forgetRemovedScopes(next, removedScopes, usedScopes);
+  });
+});
 handle('choose-key', async () => {
   const result = await dialog.showOpenDialog(dialogParent(), { title: 'Choose SSH private key', defaultPath: path.join(app.getPath('home'), '.ssh'), properties: ['openFile', 'showHiddenFiles'] });
   return result.filePaths[0];

@@ -172,3 +172,31 @@ test('the trailing-space fallback does not apply to regex rules and still comes 
   const trimmed = { id: 't', prompt: 'Verification code:', match: 'exact', answer: 'x' };
   assert.equal(saved.findGlobalRule([trimmed, exact], 'Verification code: ')?.id, 'e', 'an untrimmed exact rule still wins');
 });
+
+// Removing a bookmark forgets the saved SSH password and saved replies of its scope (review R16), unless a remaining
+// bookmark still uses that scope.
+test('R16: removing the only bookmark of a scope forgets its password and replies, and keeps other scopes', () => {
+  const state = {
+    sshPasswords: { gone: { answer: 'pw-old' }, kept: { answer: 'pw-kept' } },
+    authReplies: {
+      k1: { scope: 'gone', answer: '111111' },
+      k2: { scope: 'kept', answer: '222222' },
+      k3: 'legacy-ciphertext',
+    },
+    globalAuthRules: [{ id: 'g', prompt: 'Password:', answer: 'x' }],
+  };
+  assert.equal(saved.forgetRemovedScopes(state, ['gone'], new Set(['kept'])), true);
+  assert.equal(state.sshPasswords.gone, undefined);
+  assert.deepEqual(state.sshPasswords.kept, { answer: 'pw-kept' });
+  assert.equal(state.authReplies.k1, undefined);
+  assert.deepEqual(state.authReplies.k2, { scope: 'kept', answer: '222222' });
+  assert.equal(state.authReplies.k3, 'legacy-ciphertext');
+  assert.equal(state.globalAuthRules.length, 1);
+});
+
+test('R16: a scope that a remaining bookmark still uses is kept when another bookmark is removed', () => {
+  const state = { sshPasswords: { shared: { answer: 'pw' } }, authReplies: { k1: { scope: 'shared', answer: '1' } } };
+  assert.equal(saved.forgetRemovedScopes(state, ['shared'], new Set(['shared'])), false);
+  assert.deepEqual(state.sshPasswords, { shared: { answer: 'pw' } });
+  assert.deepEqual(state.authReplies, { k1: { scope: 'shared', answer: '1' } });
+});

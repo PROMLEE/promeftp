@@ -79,4 +79,20 @@ function savedAuthDecision({ state, config, endpoint = '', scope = '', mismatch 
   return { reason };
 }
 
-module.exports = { SAVED_AUTH_REASONS, authIdentity, authScope, replyKey, autoSavedReply, findGlobalRule, savedAuthDecision };
+// Removing a bookmark forgets the saved SSH password and saved replies of the scopes it used, unless a remaining
+// bookmark still uses that scope (`usedScopes`, a Set). Mutates `state` (the caller saves it). Returns true when
+// anything was forgotten.
+function forgetRemovedScopes(state, removedScopes, usedScopes) {
+  const gone = new Set(removedScopes.filter(scope => scope && !usedScopes.has(scope)));
+  if (!gone.size) return false;
+  let changed = false;
+  for (const scope of gone) {
+    if (state.sshPasswords?.[scope]) { delete state.sshPasswords[scope]; changed = true; }
+  }
+  for (const [key, entry] of Object.entries(state.authReplies || {})) {
+    if (entry && typeof entry === 'object' && gone.has(entry.scope)) { delete state.authReplies[key]; changed = true; }
+  }
+  return changed;
+}
+
+module.exports = { SAVED_AUTH_REASONS, authIdentity, authScope, replyKey, autoSavedReply, findGlobalRule, savedAuthDecision, forgetRemovedScopes };
