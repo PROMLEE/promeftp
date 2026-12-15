@@ -10,7 +10,7 @@ const { compileTrigger, scanTriggers } = require('./terminal-triggers.cjs');
 const { problem, downloadLimits, downloadLimitsOf } = require('./agent-service.cjs');
 const { normalizedAuthQuestion } = require('./auth-rules.cjs');
 const { authScope, savedAuthDecision } = require('./saved-auth.cjs');
-const { createPtyRunner } = require('./pty-exec.cjs');
+const { createPtyRunner, OUTPUT_LIMIT } = require('./pty-exec.cjs');
 
 // Text a server access-control gateway prints when it refuses a non-interactive command. The gateway refuses before the
 // command runs, so re-running the same command through a shell is safe. Keep every pattern here.
@@ -415,7 +415,8 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
     return ptyFor(s).run(value, { signal: s.controller.signal, onText(text) {
       tracker.scan('stdout', text);
       try { mirror('stdout', text); } catch {}
-    } }).then(result => ({ stdout: result.text, stderr: '', exitCode: result.exitCode, signal: result.signal, truncated: result.truncated }));
+    } }).then(result => ({ stdout: result.text, stderr: '', exitCode: result.exitCode, signal: result.signal, truncated: result.truncated,
+      ...(result.reason && { reason: result.reason }) }));
   }
   // Default is exec. A result that is only a gateway refusal re-runs the same command once in the shell, and the host stays
   // on the shell path. Any other result, including output that merely contains a refusal phrase, is returned as it is.
@@ -433,7 +434,7 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
     const tracker = outputTracker(s, notify);
     const output = { stdout: '', stderr: '' };
     // The most output one command may produce. Beyond it the command is stopped and the result is truncated.
-    let remaining = 1024 * 1024;
+    let remaining = OUTPUT_LIMIT;
     let truncated = false;
     for (const key of Object.keys(output)) {
       child[key].setEncoding('utf8');

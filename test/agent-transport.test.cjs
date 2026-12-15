@@ -933,6 +933,11 @@ function execChild({ out = '', err = '', code = 0 }) {
   setImmediate(() => { child.stdout.end(out); child.stderr.end(err); child.emit('close', code, null); });
   return child;
 }
+// The login shell line is `/usr/bin/printf '<encoded script>' | /bin/sh`; this decodes it to the script /bin/sh runs.
+function decodeShellLine(line) {
+  const encoded = /^\/usr\/bin\/printf '(.*)' \| \/bin\/sh\n$/s.exec(line);
+  return encoded ? require('node:child_process').execFileSync('/usr/bin/printf', [encoded[1]]).toString() : line;
+}
 // The shell answers each command with `reply(payload)`. The setup line is answered at once.
 function gatewayConnection({ reply = () => ({ body: 'shell output\n', code: 0 }) } = {}) {
   const execs = [];
@@ -945,9 +950,9 @@ function gatewayConnection({ reply = () => ({ body: 'shell output\n', code: 0 })
       const [, onData, onExit] = arguments;
       const shell = { writes: [], input(data) {
         this.writes.push(data);
-        const found = /__PFTP_B_([0-9a-f]+)__/.exec(data);
+        const found = /__PFTP_B_([0-9a-f]+)__/.exec(decodeShellLine(data));
         if (!found || data === '\x03') return;
-        const answer = data.includes('stty -echo') ? { body: '', code: 0 } : reply(data);
+        const answer = reply(decodeShellLine(data));
         setImmediate(() => onData(`\n__PFTP_B_${found[1]}__\n${answer.body}\n__PFTP_E_${found[1]}__:${answer.code}\n`));
       }, resize() {}, close() { this.closed = true; onExit(null); } };
       shells.push(shell);
