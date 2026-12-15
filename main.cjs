@@ -1375,6 +1375,8 @@ function validName(name) {
 function verifySource(attrs, expected, remote, name) {
   if (expected && (!attrs.isFile() || attrs.size !== expected.size || (remote ? attrs.mtime * 1000 : attrs.mtimeMs) !== expected.modifiedAt)) throw Error(`Source changed since comparison: ${name}. Compare again.`);
 }
+// Shown on the job when a folder transfer left out links or special files.
+const skippedNote = count => (count ? localized('{count} symbolic links or special files skipped').replace('{count}', String(count)) : undefined);
 async function upload(channel, local, remote, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision) {
   await signal?.pausePoint?.();
   if (depth > 50) throw Error('Folder nesting is too deep.');
@@ -1387,10 +1389,14 @@ async function upload(channel, local, remote, depth = 0, signal, progress = () =
     if (!existing) await sftpCall(channel, 'mkdir', remote);
     let skippedCount = 0;
     for (const name of (await fs.readdir(local)).sort((a, b) => a.localeCompare(b))) {
-      const result = await upload(channel, path.join(local, name), path.posix.join(remote, name), depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision);
+      // Links and special files inside a folder are skipped and counted, so the rest of the folder still transfers.
+      const childLocal = path.join(local, name);
+      const childAttributes = await fs.lstat(childLocal);
+      if (!childAttributes.isFile() && !childAttributes.isDirectory()) { skippedCount += 1; continue; }
+      const result = await upload(channel, childLocal, path.posix.join(remote, name), depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision);
       skippedCount += result?.skippedCount || (result?.status === 'skipped' ? 1 : 0);
     }
-    return { status: 'completed', skippedCount };
+    return { status: 'completed', skippedCount, note: skippedNote(skippedCount) };
   }
   if (!attributes.isFile()) throw Error('Only regular files and folders can be uploaded. ' + local);
   const comparedRemote = remote;
@@ -1524,10 +1530,13 @@ async function download(channel, remote, local, replace = false, depth = 0, sign
         if (['.', '..'].includes(name)) continue;
         throw Error('Invalid remote name.');
       }
+      // Links and special files inside a folder are skipped and counted, so the rest of the folder still transfers.
+      const kind = entry.attrs;
+      if (kind?.mode !== undefined && !kind.isFile?.() && !kind.isDirectory?.()) { skippedCount += 1; continue; }
       const result = await download(channel, path.posix.join(remote, name), path.join(local, name), false, depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision);
       skippedCount += result?.skippedCount || (result?.status === 'skipped' ? 1 : 0);
     }
-    return { status: 'completed', skippedCount };
+    return { status: 'completed', skippedCount, note: skippedNote(skippedCount) };
   }
   if (!attributes.isFile()) throw Error('Only regular files and folders can be downloaded. ' + remote);
   const comparedLocal = local;
@@ -1939,9 +1948,11 @@ handle('local-directory', async directory => {
 handle('local-list', async directory => {
   const resolved = await fs.realpath(directory ? expandHome(directory) : app.getPath('home'));
   const entries = await fs.readdir(resolved, { withFileTypes: true });
-  return { directory: resolved, entries: await Promise.all(entries.filter(entry => entry.isFile() || entry.isDirectory()).map(async entry => {
-    const attributes = await fs.stat(path.join(resolved, entry.name));
-    return { name: entry.name, directory: entry.isDirectory(), size: entry.isFile() ? attributes.size : undefined, modifiedAt: attributes.mtimeMs };
+  return { directory: resolved, entries: await Promise.all(entries.filter(entry => entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()).map(async entry => {
+    const link = entry.isSymbolicLink();
+    // A link is followed with stat, so it shows its target's kind. A dangling link is still listed, without size or time.
+    const attributes = await fs.stat(path.join(resolved, entry.name)).catch(error => { if (link) return null; throw error; });
+    return { name: entry.name, directory: attributes ? attributes.isDirectory() : false, link, size: attributes?.isFile() ? attributes.size : undefined, modifiedAt: attributes?.mtimeMs };
   })) };
 });
 handle('local-mkdir', async (directory, name) => {
