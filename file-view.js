@@ -92,14 +92,29 @@ function setToolbarItemHidden(layout, id, hidden) {
 function foldFileName(value) {
   return String(value).normalize('NFC').toLocaleLowerCase();
 }
+// Whole-name glob match over code points. Greedy with one backtrack point (the last *), so it is
+// O(pattern * name) in the worst case; a regex built from the same pattern backtracks exponentially.
+function globMatcher(pattern) {
+  const pat = Array.from(pattern);
+  return name => {
+    const text = Array.from(name);
+    let p = 0, t = 0, starP = -1, starT = 0;
+    while (t < text.length) {
+      if (p < pat.length && pat[p] === '*') { starP = p++; starT = t; }
+      else if (p < pat.length && (pat[p] === '?' || pat[p] === text[t])) { p++; t++; }
+      else if (starP >= 0) { p = starP + 1; t = ++starT; }
+      else return false;
+    }
+    while (p < pat.length && pat[p] === '*') p++;
+    return p === pat.length;
+  };
+}
 function fileFilterMatcher(query) {
   const text = foldFileName(query).trim();
   if (!text) return () => true;
   if (/[*?]/.test(text)) {
-    const source = text.split(/(\*+|\?)/).map(part => part.startsWith('*') ? '.*' : part === '?' ? '.'
-      : part.replace(/[.+^${}()|[\]\\]/g, '\\$&')).join('');
-    const pattern = new RegExp('^' + source + '$', 'su');
-    return name => pattern.test(foldFileName(name));
+    const match = globMatcher(text);
+    return name => match(foldFileName(name));
   }
   const words = text.split(/\s+/);
   return name => {

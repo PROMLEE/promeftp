@@ -98,3 +98,46 @@ test('Stop on a running transfer reaches the bridge even when progress rebuilds 
   const calls = await callsFor(page, 'transfer-control');
   assert.equal(calls.filter(call => call[1] === 'job-run' && call[2] === 'cancel').length, 5, JSON.stringify(calls));
 }));
+
+// Counts replaceChildren calls on the queue list and on batch child lists while `run` executes.
+const countQueueRebuilds = `(run) => {
+  const list = byId('transfer-list');
+  let rebuilds = 0;
+  const original = Element.prototype.replaceChildren;
+  Element.prototype.replaceChildren = function (...nodes) {
+    if (this === list || this.classList.contains('transfer-children')) rebuilds += 1;
+    return original.apply(this, nodes);
+  };
+  try { run(); } finally { Element.prototype.replaceChildren = original; }
+  return rebuilds;
+}`;
+
+test('a progress tick that only moves the numbers keeps every row element in place', t => withPage(t, async page => {
+  const result = await page.evaluate(countQueueRebuildsSource => {
+    const countQueueRebuilds = eval('(' + countQueueRebuildsSource + ')');
+    showTransferDrawer();
+    renderTransferQueue(queueSnapshot(0));
+    const rowsBefore = [...byId('transfer-list').querySelectorAll('.transfer-row:not(.transfer-batch-row)')];
+    const rebuilds = countQueueRebuilds(() => renderTransferQueue(queueSnapshot(100_000)));
+    const rowsAfter = [...byId('transfer-list').querySelectorAll('.transfer-row:not(.transfer-batch-row)')];
+    return {
+      rebuilds,
+      sameRows: rowsBefore.length === rowsAfter.length && rowsBefore.every((row, index) => row === rowsAfter[index]),
+      shown: byId('transfer-list').querySelector('[data-transfer-focus="job:job-run:pause"]').closest('.transfer-row').querySelector('progress').value,
+    };
+  }, countQueueRebuilds);
+  assert.deepEqual(result, { rebuilds: 0, sameRows: true, shown: 100_000 });
+}));
+
+test('a queue change that removes a batch member re-attaches only the batch children', t => withPage(t, async page => {
+  const result = await page.evaluate(countQueueRebuildsSource => {
+    const countQueueRebuilds = eval('(' + countQueueRebuildsSource + ')');
+    showTransferDrawer();
+    renderTransferQueue(queueSnapshot(0));
+    const withoutB = queueSnapshot(0).filter(job => job.id !== 'batch-b');
+    const rebuilds = countQueueRebuilds(() => renderTransferQueue(withoutB));
+    const batchRows = byId('transfer-list').querySelectorAll('.transfer-batch .transfer-children > .transfer-row').length;
+    return { rebuilds, batchRows, topRows: byId('transfer-list').querySelectorAll(':scope > .transfer-row').length };
+  }, countQueueRebuilds);
+  assert.deepEqual(result, { rebuilds: 1, batchRows: 1, topRows: 1 });
+}));

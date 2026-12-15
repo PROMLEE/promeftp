@@ -200,3 +200,112 @@ test('the SFTP remote pane menu leads with Force Reconnect and the local pane me
   assert.equal(result.remote[0], 'Force Reconnect');
   assert.notEqual(result.local?.[0], 'Force Reconnect');
 }));
+
+test('a blocking dialog keeps Force Reconnect and Close Tab from acting on the pane behind it', t => withPage(t, async page => {
+  const result = await page.evaluate(async splitSshSource => {
+    const splitSsh = eval('(' + splitSshSource + ')');
+    const [, second] = splitSsh(['ready', 'ready']);
+    activate(second);
+    const blocker = document.createElement('dialog');
+    blocker.dataset.blocking = '';
+    document.body.append(blocker);
+    blocker.showModal();
+    window.__command('force-reconnect');
+    window.__command('close-tab');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const out = { kept: sessions.has(second), confirm: Boolean(document.querySelector('.force-reconnect-dialog')),
+      disconnects: __calls.filter(call => call.name === 'disconnect').length };
+    blocker.close();
+    blocker.remove();
+    return out;
+  }, splitSsh.toString());
+  assert.deepEqual(result, { kept: true, confirm: false, disconnects: 0 });
+}));
+
+test('reconnect does nothing for a session that has already closed, so no connection starts in a detached pane', t => withPage(t, async page => {
+  const result = await page.evaluate(() => {
+    const id = start({ label: 'one', host: 'one' }, 'ssh', {});
+    __emit({ id, event: 'ready' });
+    const session = sessions.get(id);
+    closeSession(session);
+    const connectsBefore = __calls.filter(call => call.name === 'connect').length;
+    reconnect(session, { force: true });
+    return { sessions: sessions.size, newConnects: __calls.filter(call => call.name === 'connect').length - connectsBefore };
+  });
+  assert.deepEqual(result, { sessions: 0, newConnects: 0 });
+}));
+
+test('Cancel at an SFTP auth prompt leaves a Reconnect control in the status line, and it reconnects the pane', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const id = start({ label: 'files', host: 'files' }, 'sftp', {});
+    __emit({ id, event: 'prompt', value: { id: 'p1', prompt: 'Password', hint: 'password' } });
+    const session = sessions.get(id);
+    [...session.auth.querySelectorAll('button')].find(item => item.textContent === 'Cancel').click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const control = [...session.status.querySelectorAll('button')].find(item => item.textContent === 'Reconnect');
+    const shown = { closed: session.closed, control: Boolean(control), visible: !session.status.hidden };
+    control.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return { ...shown, replaced: !sessions.has(id), sessions: sessions.size };
+  });
+  assert.deepEqual(result, { closed: true, control: true, visible: true, replaced: true, sessions: 1 });
+}));
+
+test('closing or reconnecting an SFTP pane disconnects its path bar observer', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const watch = session => {
+      const observer = session.remoteSide?.crumbObserver;
+      const out = { observed: Boolean(observer), disconnects: 0 };
+      if (observer) {
+        const original = observer.disconnect.bind(observer);
+        observer.disconnect = () => { out.disconnects += 1; original(); };
+      }
+      return out;
+    };
+    const first = start({ label: 'files', host: 'files' }, 'sftp', {});
+    __emit({ id: first, event: 'ready' });
+    await wait(50);
+    const closing = watch(sessions.get(first));
+    closeSession(sessions.get(first));
+    const second = start({ label: 'files', host: 'files' }, 'sftp', {});
+    __emit({ id: second, event: 'ready' });
+    await wait(50);
+    const reconnecting = watch(sessions.get(second));
+    await reconnect(sessions.get(second), { force: true });
+    return { closing, reconnecting };
+  });
+  assert.deepEqual(result, { closing: { observed: true, disconnects: 1 }, reconnecting: { observed: true, disconnects: 1 } });
+}));
+
+test('a favorites popover that is replaced or dismissed releases its document listener', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const id = start({ label: 'files', host: 'files' }, 'sftp', {});
+    __emit({ id, event: 'ready' });
+    await wait(50);
+    const session = sessions.get(id);
+    const live = new Set();
+    const addListener = document.addEventListener.bind(document);
+    const removeListener = document.removeEventListener.bind(document);
+    document.addEventListener = (type, listener, options) => { if (type === 'pointerdown') live.add(listener); return addListener(type, listener, options); };
+    document.removeEventListener = (type, listener, options) => { if (type === 'pointerdown') live.delete(listener); return removeListener(type, listener, options); };
+    try {
+      const favorites = () => [...session.pane.querySelectorAll('[aria-label="Favorite folders"]')].find(item => !item.closest('.local-file-panes'));
+      const popovers = () => session.pane.querySelectorAll('.favorite-popover').length;
+      favorites().click();
+      await wait(10);
+      favorites().click();
+      await wait(10);
+      const out = { open: popovers(), listeners: live.size };
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      await wait(10);
+      out.afterDismiss = { open: popovers(), listeners: live.size };
+      return out;
+    } finally {
+      document.addEventListener = addListener;
+      document.removeEventListener = removeListener;
+    }
+  });
+  assert.deepEqual(result, { open: 1, listeners: 1, afterDismiss: { open: 0, listeners: 0 } });
+}));

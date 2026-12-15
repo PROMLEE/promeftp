@@ -544,7 +544,7 @@ function renderTabs() {
           [t('Remove Tabs from Workspace'), () => { for (const tab of entries) tab.group = ''; groupWorkspaceIds.delete(name); if (selectedTabGroup === name) selectedTabGroup = '_'; renderTabs(); activate(active, false); }],
           null,
           [t('Move Workspace to New Window'), () => moveWorkspaceToNewWindow(name).catch(showError), entries.some(tab => !tab.agent)],
-          [t('Close Workspace'), () => closeWorkspace(name)],
+          [t('Close Workspace'), () => requestCloseWorkspace(name).catch(showError)],
         ]);
       });
       group.append(title);
@@ -1268,6 +1268,34 @@ function status(session, value, failed = false) {
   session.status.hidden = value === 'Connected' && !failed;
   session.status.classList.toggle('error', failed);
 }
+// The session log keeps the last sessionLogLimit characters of output as chunks, with a running length, so an append never re-slices
+// the whole log. The text is joined only when the log is exported.
+const sessionLogLimit = 2_000_000;
+function appendSessionLog(session, value) {
+  const log = session.log ??= { chunks: [], length: 0, cut: false };
+  log.chunks.push(value);
+  log.length += value.length;
+  while (log.length > sessionLogLimit) {
+    const excess = log.length - sessionLogLimit;
+    const head = log.chunks[0];
+    log.cut = true;
+    if (head.length <= excess) { log.chunks.shift(); log.length -= head.length; }
+    else { log.chunks[0] = head.slice(excess); log.length -= excess; }
+  }
+}
+function sessionLogText(session) {
+  return session.log ? session.log.chunks.join('') : '';
+}
+// Removes a favorites popover and the document listener that dismisses it. Every path that removes one goes through here.
+function removeFavoritePopover(popover) {
+  popover?.removeDismiss?.();
+  popover?.remove();
+}
+// A closed or reconnecting SFTP session lets go of its remote panel: the path bar observer and any open favorites popover.
+function releaseRemoteSide(session) {
+  session.remoteSide?.crumbObserver?.disconnect();
+  removeFavoritePopover(session.remoteSide?.element.querySelector('.favorite-popover'));
+}
 function sshConfigHostForSession(session) {
   const input = session.input || {};
   return input.usesAlias ? input.host : String(input.hostname || input.host || '').split('@').at(-1);
@@ -1288,12 +1316,15 @@ function showReconnect(session) {
 // (any other state) first ends the old connection: the main process closes it and bounds the close, so the new one always starts.
 function reconnect(session, { force = false } = {}) {
   if (!session.input || (!session.closed && !force)) return;
+  // The session may have closed while a confirmation was open. Its pane is then detached, and a new connection would be unreachable.
+  if (!sessions.has(session.id) || !session.pane.isConnected) return;
   const { pane, tabRecord, mode, input, fileLayout, localDirectory, remoteDirectory } = session;
   api.disconnect(session.id).catch(() => {});
   // An OTP dialog opened from this pane's prompt would answer a session that no longer exists.
   if (otpUseTarget?.session === session) byId('otp-use-dialog').close();
   session.fileLayout?.connections.delete(session);
   session.observer?.disconnect();
+  releaseRemoteSide(session);
   session.terminal?.dispose();
   sessions.delete(session.id);
   refreshTransferBanner();
@@ -1315,10 +1346,13 @@ async function forceReconnect(session) {
   if (!session || session.agent || !session.input || !['ssh', 'sftp'].includes(session.mode)) return;
   // One confirmation at a time, however many times the shortcut or menu is used while it is open.
   if (document.querySelector('.force-reconnect-dialog[open]')) return;
-  const busy = session.mode === 'ssh' ? session.ready && !session.closed
-    : transferJobs.some(job => [job.sessionId, job.targetSessionId].includes(session.id) && activeTransferStates.includes(job.state));
+  const busy = session.mode === 'ssh' ? session.ready && !session.closed : sessionHasActiveTransfer(session.id);
   if (busy && !(await confirmForceReconnect(session.mode))) return;
   reconnect(session, { force: true });
+}
+// True when a transfer in an interruptible state is bound to this session, as its source or its target.
+function sessionHasActiveTransfer(sessionId) {
+  return transferJobs.some(job => [job.sessionId, job.targetSessionId].includes(sessionId) && activeTransferStates.includes(job.state));
 }
 // Resolves to true when the user chooses Reconnect. Cancel and Escape resolve to false.
 function confirmForceReconnect(mode) {
@@ -1739,17 +1773,25 @@ function closeSession(session) {
   session.fileLayout?.connections.delete(session);
   session.fileLayout?.refreshLocalControls?.();
   session.observer?.disconnect();
+  releaseRemoteSide(session);
   session.terminal?.dispose();
   session.pane.remove();
 }
 
 function closeTab(record) {
   const wasActive = sessions.get(active)?.tabRecord === record;
+  // The tab that takes over is a neighbour in the strip the user sees. A group filter can hide the last tab overall.
+  const strip = visibleTabStrip();
+  const index = strip.indexOf(record);
+  const neighbour = index < 0 ? strip[0] : strip[index + 1] ?? strip[index - 1];
   for (const session of sessions.values()) if (session.tabRecord === record) closeSession(session);
   tabRecords.splice(tabRecords.indexOf(record), 1);
   record.root.remove();
   renderTabs();
-  if (wasActive) activate(tabRecords.at(-1)?.focus);
+  if (wasActive) activate((neighbour ?? tabRecords.find(tab => inTabGroupFilter(tab)))?.focus);
+}
+function inTabGroupFilter(tab) {
+  return selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup);
 }
 function closeTabs(records) {
   for (const record of records) closeTab(record);
@@ -1768,14 +1810,51 @@ function closeWorkspace(name) {
   releaseAutoUpdateFor(name);
   closeTabs(workspaceTabs(name));
 }
+// The workspace menu's Close Workspace. A workspace with a live session asks first, because closing it disconnects that session.
+async function requestCloseWorkspace(name) {
+  const live = [...sessions.values()].some(session => !session.closed && workspaceTabs(name).includes(session.tabRecord));
+  if (live && !(await confirmDanger(t('Close Workspace'), name + ' · ' + t('Closing this workspace disconnects its live sessions.'),
+    t('Close Entire Workspace')))) return;
+  closeWorkspace(name);
+}
+// A confirmation in the close-workspace dialog style. Resolves to true when the danger button is chosen; Cancel and Escape resolve to false.
+function confirmDanger(title, body, label) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'close-workspace-dialog';
+    dialog.dataset.blocking = '';
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const text = document.createElement('p');
+    text.className = 'close-workspace-body';
+    text.textContent = body;
+    const actions = document.createElement('div');
+    actions.className = 'close-workspace-actions';
+    let confirmed = false;
+    const danger = button(label, () => { confirmed = true; dialog.close(); });
+    danger.classList.add('danger');
+    actions.append(button(t('Cancel'), () => dialog.close()), danger);
+    form.append(heading, text, actions);
+    dialog.append(form);
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(confirmed); }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
 // Closing a tab from its close control or menu. A tab in a workspace with other open tabs asks first: this tab only,
 // the whole workspace, or cancel. A tab that is alone in its workspace closes without asking.
+// A tab whose session has a transfer in progress or queued asks before it closes, as Force Reconnect does.
 async function requestCloseTab(record) {
   const name = record.group;
-  if (!name || workspaceTabs(name).length < 2) { closeTab(record); return; }
-  const choice = await askCloseWorkspaceTab(name);
-  if (choice === 'tab') closeTab(record);
-  else if (choice === 'workspace') closeWorkspace(name);
+  const choice = !name || workspaceTabs(name).length < 2 ? 'tab' : await askCloseWorkspaceTab(name);
+  if (!choice) return;
+  const closing = choice === 'workspace' ? workspaceTabs(name) : [record];
+  const busy = closing.some(tab => [...sessions.values()].some(session => session.tabRecord === tab && sessionHasActiveTransfer(session.id)));
+  if (busy && !(await confirmDanger(t('Close Tab'), t('Closing this tab interrupts its running and queued transfers.'), t('Close Tab')))) return;
+  if (choice === 'workspace') closeWorkspace(name);
+  else closeTab(record);
 }
 // Resolves to 'tab', 'workspace', or null when cancelled.
 function askCloseWorkspaceTab(name) {
@@ -2144,7 +2223,8 @@ api.onSession(({ id, event, value }) => {
       session.closed = true;
       session.auth.replaceChildren();
       session.prompts.clear();
-      status(session, 'Canceled');
+      // Reconnect stays available here, so an SFTP tab can reconnect without the Force Reconnect shortcut.
+      showReconnect(session);
     }).catch(error => status(session, error.message, true))));
     controls.append(actions);
     form.append(label, value.hint === 'confirm' ? field : passwordField(field), controls);
@@ -2193,7 +2273,7 @@ api.onSession(({ id, event, value }) => {
   }
   if (event === 'data') {
     session.terminal?.write(value);
-    if (session.ready && session.mode !== 'sftp') session.log = ((session.log || '') + value).slice(-2_000_000);
+    if (session.ready && session.mode !== 'sftp') appendSessionLog(session, value);
     if (!session.kexNotice && session.mode !== 'local') {
       session.kexTail = ((session.kexTail || '') + value).slice(-4096);
       const visible = session.kexTail.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '');
@@ -2641,7 +2721,9 @@ function setupTerminal(session, label) {
     actions.append(iconButton('search', 'Find (⌘F)', showSearch), copyScreenButton,
       iconButton('code', 'Snippets (⌘P)', () => showSnippets(session)), iconButton('trigger', 'Terminal Triggers', () => showTriggers(session)),
     iconButton('download', 'Export session log', async () => {
-      try { await api['export-log'](label, session.log || ''); }
+      // Only the last 2 MB of output is kept, so a longer log exports from partway in. Say so before it is saved.
+      if (session.log?.cut) status(session, 'Only the last part of this session\'s output was kept, so the export is cut.');
+      try { await api['export-log'](label, sessionLogText(session)); }
       catch (error) { status(session, error.message, true); }
     }));
     actions.append(iconButton('close', 'Close pane', () => closePane(session)));
@@ -3265,6 +3347,8 @@ function setupFiles(session) {
   }
   const local = layout.locals[0];
   const remote = panel('Remote', 'remote');
+  // The remote panel belongs to this session alone, so closing or reconnecting the session can release its observer.
+  session.remoteSide = remote;
   const remoteHeading = remote.element.querySelector('h3');
   remoteHeading.classList.add('terminal-session-name');
   remoteHeading.textContent = session.input.label || session.input.host;
@@ -3362,7 +3446,7 @@ function setupFiles(session) {
       .catch(() => status(session, t('Could not save folder favorite.'), true));
   }
   function showFavorites(side) {
-    side.element.querySelector('.favorite-popover')?.remove();
+    removeFavoritePopover(side.element.querySelector('.favorite-popover'));
     const popover = document.createElement('div'); popover.className = 'favorite-popover';
     const heading = document.createElement('strong'); heading.textContent = t('Favorite folders'); popover.append(heading);
     let dragging = -1;
@@ -3375,7 +3459,7 @@ function setupFiles(session) {
         const location = document.createElement('small'); location.className = 'favorite-path'; location.textContent = item.path;
         const glyph = icon('folder'); glyph.style.color = favoriteColorValue(item.color);
         row.append(glyph, name, location);
-        row.addEventListener('click', () => { navigate(side, item.path); popover.remove(); });
+        row.addEventListener('click', () => { navigate(side, item.path); removeFavoritePopover(popover); });
         row.addEventListener('contextmenu', async event => {
           event.preventDefault(); event.stopPropagation();
           try {
@@ -3422,8 +3506,9 @@ function setupFiles(session) {
     const anchor = (side.favorites.offsetParent ? side.favorites : side.moreButton ?? side.favorites).getBoundingClientRect();
     popover.style.position = 'fixed'; popover.style.top = `${Math.min(anchor.bottom + 4, window.innerHeight - 300)}px`;
     popover.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - popover.offsetWidth - 8))}px`; popover.style.right = 'auto';
-    const dismiss = event => { if (!popover.contains(event.target) && !side.favorites.contains(event.target)) { popover.remove(); document.removeEventListener('pointerdown', dismiss, true); } };
-    setTimeout(() => document.addEventListener('pointerdown', dismiss, true), 0);
+    const dismiss = event => { if (!popover.contains(event.target) && !side.favorites.contains(event.target)) removeFavoritePopover(popover); };
+    popover.removeDismiss = () => document.removeEventListener('pointerdown', dismiss, true);
+    setTimeout(() => { if (popover.isConnected) document.addEventListener('pointerdown', dismiss, true); }, 0);
   }
   async function manageFavorites(side) {
     try { await refreshFavorites(side); } catch (error) { status(session, error.message, true); return; }
@@ -3738,16 +3823,27 @@ function setupFiles(session) {
     const remoteTarget = session.remoteDirectory;
     // One request, one decision group: "apply to the remaining" answers only the conflicts of this request.
     const decisionGroup = crypto.randomUUID();
-    for (const [index, entry] of entries.entries()) {
-      const localPath = localTarget.replace(/\/$/, '') + '/' + entry.name;
-      const remotePath = remoteTarget.replace(/\/$/, '') + '/' + entry.name;
-      const job = remoteSource
-        ? { operation: 'remote-copy', sessionId: remoteSource.id, sourcePath: remoteSource.directory.replace(/\/$/, '') + '/' + entry.name, targetSessionId: session.id, targetDirectory: remoteTarget, label: entry.name }
-        : receiving
-          ? { operation: 'download', sessionId: session.id, remotePath, localPath, label: entry.name }
-          : { operation: 'upload', sessionId: session.id, localPath, remotePath, label: entry.name };
-      // The total and this job's place let the first conflict know how many jobs follow, before they are queued.
-      await api['transfer-enqueue']({ ...job, decisionGroup, decisionTotal: entries.length, decisionIndex: index });
+    byId('transfer-message').hidden = true;
+    let queued = 0;
+    try {
+      for (const [index, entry] of entries.entries()) {
+        const localPath = localTarget.replace(/\/$/, '') + '/' + entry.name;
+        const remotePath = remoteTarget.replace(/\/$/, '') + '/' + entry.name;
+        const job = remoteSource
+          ? { operation: 'remote-copy', sessionId: remoteSource.id, sourcePath: remoteSource.directory.replace(/\/$/, '') + '/' + entry.name, targetSessionId: session.id, targetDirectory: remoteTarget, label: entry.name }
+          : receiving
+            ? { operation: 'download', sessionId: session.id, remotePath, localPath, label: entry.name }
+            : { operation: 'upload', sessionId: session.id, localPath, remotePath, label: entry.name };
+        // The total and this job's place let the first conflict know how many jobs follow, before they are queued.
+        await api['transfer-enqueue']({ ...job, decisionGroup, decisionTotal: entries.length, decisionIndex: index });
+        queued += 1;
+      }
+    } catch (error) {
+      // The first failure stops the batch. Jobs queued before it stay in the queue, and the message says how many they are.
+      const count = t('{queued} of {total} items were queued before the error.').replace('{queued}', queued).replace('{total}', entries.length);
+      showTransferError({ message: error.message + ' ' + count });
+      showTransferDrawer();
+      return;
     }
     status(session, `${entries.length} transfer job${entries.length === 1 ? '' : 's'} queued.`);
     showTransferDrawer();
@@ -4859,6 +4955,8 @@ function transferBatchRow(batchId, items) {
 }
 // Transfer rows are kept per job id. A kept row is patched in place while its structure (state, progress bar, error) is unchanged.
 const transferRowCache = new Map();
+// Batch containers are kept per batch id, so a queue update moves or patches them instead of building them again.
+const transferBatchCache = new Map();
 function transferDetailLines(job) {
   return [job.localPath, job.remotePath || job.sourcePath, job.progress?.total && `${formatFileSize(job.progress.bytes || 0)} / ${formatFileSize(job.progress.total)}`, job.error].filter(Boolean);
 }
@@ -4884,17 +4982,48 @@ function updateTransferRow(row, job) {
     return text;
   }));
 }
+// What updateTransferRow writes. A row whose values have not changed is left alone.
+function transferRowValues(job) {
+  return JSON.stringify([job.label || job.id, job.state === 'failed' && job.error ? job.error : transferRoute(job), job.progress?.total,
+    job.progress?.bytes, transferSpeedText(job.progress), transferDetailLines(job)]);
+}
 function transferRowFor(job) {
   const key = String(job.id);
   const structure = transferRowStructure(job);
+  const values = transferRowValues(job);
   const cached = transferRowCache.get(key);
   if (cached?.structure === structure) {
-    updateTransferRow(cached.element, job);
+    if (cached.values !== values) updateTransferRow(cached.element, job);
+    cached.values = values;
     return cached.element;
   }
   const element = transferRow(job);
-  transferRowCache.set(key, { structure, element });
+  transferRowCache.set(key, { structure, element, values });
   return element;
+}
+// The same element lists the same nodes in the same order, so there is nothing to re-attach.
+function sameChildren(parent, nodes) {
+  return parent.children.length === nodes.length && nodes.every((node, index) => parent.children[index] === node);
+}
+// A batch's container is reused. Its summary is rebuilt, and its child rows are re-attached only when their order changes.
+function transferBatchContainer(key, items, openBatches) {
+  const id = String(key);
+  let container = transferBatchCache.get(id);
+  if (!container) {
+    container = document.createElement('details');
+    container.className = 'transfer-batch';
+    container.dataset.batchId = id;
+    const children = document.createElement('div');
+    children.className = 'transfer-children';
+    container.append(document.createElement('summary'), children);
+    transferBatchCache.set(id, container);
+  }
+  container.open = openBatches.has(id) || items.some(transferIsActive);
+  container.firstElementChild.replaceWith(transferBatchRow(key, items));
+  const children = container.querySelector(':scope > .transfer-children');
+  const rows = items.map(transferRowFor);
+  if (!sameChildren(children, rows)) children.replaceChildren(...rows);
+  return container;
 }
 function renderTransferQueue(jobs) {
   if (transferPressActive) {
@@ -4920,19 +5049,10 @@ function renderTransferQueue(jobs) {
   }
   const liveIds = new Set(transferJobs.map(job => String(job.id)));
   for (const key of transferRowCache.keys()) if (!liveIds.has(key)) transferRowCache.delete(key);
-  list.replaceChildren();
-  for (const [key, items] of groups) {
-    if (!items[0].batchId) { list.append(transferRowFor(items[0])); continue; }
-    const container = document.createElement('details');
-    container.className = 'transfer-batch';
-    container.dataset.batchId = String(key);
-    container.open = openBatches.has(String(key)) || items.some(transferIsActive);
-    const children = document.createElement('div');
-    children.className = 'transfer-children';
-    children.append(...items.map(transferRowFor));
-    container.append(transferBatchRow(key, items), children);
-    list.append(container);
-  }
+  const groupIds = new Set([...groups.keys()].map(String));
+  for (const key of transferBatchCache.keys()) if (!groupIds.has(key)) transferBatchCache.delete(key);
+  const nodes = [...groups].map(([key, items]) => items[0].batchId ? transferBatchContainer(key, items, openBatches) : transferRowFor(items[0]));
+  if (!sameChildren(list, nodes)) list.replaceChildren(...nodes);
   spinTransferIcons();
   const activeCount = transferJobs.filter(transferIsActive).length;
   const failedCount = transferJobs.filter(job => job.state === 'failed').length;
@@ -6140,8 +6260,10 @@ api.onCommand(command => {
   if (command === 'triggers') { showTriggers(session); return; }
   if (command === 'open-config') { byId('rail-config').click(); return; }
   if (command === 'preferences') { openPreferences(); return; }
-  if (command === 'close-tab') { if (session) requestCloseTab(session.tabRecord).catch(showError); return; }
-  if (command === 'force-reconnect') { if (session) forceReconnect(session).catch(showError); return; }
+  // A blocking dialog (a confirmation, the snippets list) keeps these two shortcuts from acting on the pane behind it.
+  const blocked = Boolean(document.querySelector('dialog[open][data-blocking]'));
+  if (command === 'close-tab') { if (session && !blocked) requestCloseTab(session.tabRecord).catch(showError); return; }
+  if (command === 'force-reconnect') { if (session && !blocked) forceReconnect(session).catch(showError); return; }
   if (session?.mode === 'sftp' && command === 'find') { session.showFileFilter?.(); return; }
   if (!session || session.mode === 'sftp') return;
   if (command === 'find') session.showSearch();
