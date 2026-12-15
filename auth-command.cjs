@@ -1,7 +1,7 @@
 // OTP commands: a saved shell command prints the current one-time code (for example `otp code pam`). Entries are
 // chosen per bookmark (or the global one). The command is not a secret; it is stored as text. The runner and the clock
 // are injected so the decision logic can be tested without a shell. Electron is not needed.
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern } = require('./auth-rules.cjs');
 
 const TIMEOUT_MS = 10_000;
@@ -90,19 +90,48 @@ async function fetchCode({ run, command, lastCode, lastCodeAt, now = Date.now,
   }
 }
 
+// The pids under `pid` (children, grandchildren, ...), read from ps. Empty when ps is unavailable.
+function descendantPids(pid) {
+  let table = '';
+  try { table = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: 1000 }); }
+  catch { return []; }
+  const children = new Map();
+  for (const line of table.split('\n')) {
+    const [child, parent] = line.trim().split(/\s+/).map(Number);
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(child);
+  }
+  const found = [];
+  const queue = [pid];
+  while (queue.length) {
+    for (const child of children.get(queue.shift()) || []) { found.push(child); queue.push(child); }
+  }
+  return found;
+}
+
 // Runs the command in an interactive login shell (-ilc), so functions, aliases and PATH from .zshrc work as they do in
-// Terminal. Stdin is ignored, stderr is dropped, stdout is capped, and the process is killed after the timeout.
+// Terminal. Stdin is ignored, stderr is dropped, stdout is capped, and the process group is killed after the timeout.
 // Resolves stdout only.
 function runLoginShell(command, { shell = process.env.SHELL || '/bin/zsh', env = process.env, timeout = TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
     let output = '';
     let finished = false;
-    const child = spawn(shell, ['-ilc', command], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+    // detached: the shell leads its own process group, so a helper it started (op, oathtool) can be killed with it.
+    const child = spawn(shell, ['-ilc', command], { env, stdio: ['ignore', 'pipe', 'ignore'], detached: true });
+    // Job control in the login shell puts its jobs in their own groups, so the group alone can miss a helper. The
+    // processes under the shell are listed first (while the shell still holds them) and killed too.
+    const killGroup = () => {
+      if (!child.pid) return;
+      const descendants = descendantPids(child.pid);
+      try { process.kill(-child.pid, 'SIGKILL'); }
+      catch { try { child.kill('SIGKILL'); } catch { /* already gone */ } }
+      for (const pid of descendants) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+    };
     const fail = () => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      child.kill('SIGKILL');
+      killGroup();
       reject(Error('failed'));
     };
     const timer = setTimeout(fail, timeout);
