@@ -620,6 +620,7 @@ different|다름|異なる|不同
 probably-equal|같을 가능성이 높음|同じ可能性が高い|可能相同
 type-conflict|항목 유형 충돌|項目タイプが競合|类型冲突
 path-conflict|대소문자 또는 유니코드 이름 충돌|大文字小文字またはUnicode名の競合|大小写或 Unicode 名称冲突
+link|심볼릭 링크 (전송 안 함)|シンボリックリンク（転送しない）|符号链接（不传输）
 Folders are probably equal.|폴더가 같은 것으로 보입니다.|フォルダは同じようです。|文件夹可能相同。
 items selected|개 항목 선택|件選択|项已选
 Transfer progress|전송 진행률|転送の進行状況|传输进度

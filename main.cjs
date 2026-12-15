@@ -1807,8 +1807,9 @@ handle('compare-apply', async (id, selectedPaths, conflictPolicy = 'ask', reques
     });
     if (controller.signal.aborted) throw Error('Comparison cancelled.');
   } finally { if (requestId) comparisonControllers.delete(requestId); }
+  const checkByPath = new Map(check.map(item => [item.relativePath, item]));
   for (const row of entries) {
-    const current = check.find(item => item.relativePath === row.relativePath);
+    const current = checkByPath.get(row.relativePath);
     if (!current || current.reason !== row.reason || current.source?.size !== row.source?.size || current.source?.modifiedAt !== row.source?.modifiedAt || current.destination?.size !== row.destination?.size || current.destination?.modifiedAt !== row.destination?.modifiedAt) throw Error(`Folder changed since preview: ${row.relativePath}. Compare again.`);
   }
   const ids = [];
