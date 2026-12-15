@@ -64,7 +64,7 @@ test('File > Force Reconnect uses Cmd+Shift+R, which no other shortcut uses', ()
 
 test('the renderer offers Force Reconnect on SSH and SFTP panes only, never on agent or local panes', () => {
   const renderer = read('renderer.js');
-  assert.match(renderer, /\.\.\.\(session\.mode === 'ssh' && !session\.agent \? \[null, \['Force Reconnect'/);
+  assert.match(renderer, /\.\.\.\(session\.mode === 'ssh' && !session\.agent \? \[null, \[t\('Force Reconnect'\)/);
   assert.match(renderer, /const leading = isLocal\(side\) \? \[\] : \[\[t\('Force Reconnect'\)/);
   assert.match(renderer, /if \(command === 'force-reconnect'\)/);
 });
