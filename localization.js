@@ -100,7 +100,6 @@ Browse, download, and approved commands|둘러보기, 다운로드, 승인된 �
 Maximum allowed (review first)|최대 허용 (먼저 검토)|最大許可（先に確認）|最大允许（请先检查）
 Apply to All Eligible Bookmarks|사용 가능한 모든 북마크에 적용|対象となるすべてのブックマークに適用|应用到所有符合条件的书签
 Give this client every permission?|이 클라이언트에 모든 권한을 줄까요?|このクライアントにすべての権限を与えますか？|要授予此客户端所有权限吗？
-bookmark(s).|개의 북마크.|件のブックマーク。|个书签。
 bookmark(s)|북마크|ブックマーク|书签
 Skipped|건너뜀|スキップ|已跳过
 I understand the risks|위험을 이해했습니다|リスクを理解しました|我已了解风险
@@ -835,7 +834,7 @@ Access allowed|허용됨|許可済み|已允许
 Save again|다시 저장 필요|再保存が必要|需要重新保存
 Renew Access for Changed Bookmarks|변경된 북마크 권한 다시 저장|変更されたブックマークのアクセス権を再保存|为已更改的书签重新保存访问权限
 Turn on local agent access to change these settings.|이 설정을 바꾸려면 로컬 에이전트 접속을 켜세요.|これらの設定を変更するには、ローカルのエージェントアクセスをオンにしてください。|如需更改这些设置，请先开启本地智能体访问。
-This client gets browsing, downloads, commands that run without asking, automatic trust of new host keys, saved authentication and every rule and trigger, for|이 클라이언트는 탐색, 다운로드, 묻지 않는 명령 실행, 새 호스트 키 자동 신뢰, 저장된 인증, 모든 규칙과 트리거를 다음 북마크에 대해 받습니다:|このクライアントは、閲覧、ダウンロード、確認なしで実行されるコマンド、新しいホストキーの自動信頼、保存済み認証、すべてのルールとトリガーを次のブックマークに対して得ます：|此客户端将获得以下书签的浏览、下载、无需询问即可运行的命令、新主机密钥的自动信任、已保存认证以及所有规则和触发器：
+This client gets browsing, downloads, commands that run without asking, automatic trust of new host keys, saved authentication and every rule and trigger, for %s bookmark(s).|이 클라이언트는 탐색, 다운로드, 묻지 않는 명령 실행, 새 호스트 키 자동 신뢰, 저장된 인증, 모든 규칙과 트리거를 북마크 %s개에 대해 받습니다.|このクライアントは、閲覧、ダウンロード、確認なしで実行されるコマンド、新しいホストキーの自動信頼、保存済み認証、すべてのルールとトリガーを %s 件のブックマークに対して得ます。|此客户端将获得 %s 个书签的浏览、下载、无需询问即可运行的命令、新主机密钥的自动信任、已保存认证以及所有规则和触发器。
 Choose a bookmark.|북마크를 선택하세요.|ブックマークを選んでください。|请选择书签。
 Add an SSH bookmark first.|먼저 SSH 북마크를 추가하세요.|先に SSH ブックマークを追加してください。|请先添加 SSH 书签。
 Backup|백업|バックアップ|备份

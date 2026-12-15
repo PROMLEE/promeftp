@@ -232,3 +232,14 @@ test('R13: the trigger editor title set at runtime goes through t()', () => {
   const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
   assert.ok(!/'Edit Trigger' : 'Add Trigger'/.test(renderer), "renderer sets the trigger editor title as English literals; use t('Edit Trigger') : t('Add Trigger')");
 });
+
+// A10: the bookmark count is one placeholder in one translated sentence, not a number glued between translated fragments.
+test('A10: the agent maximum text is one template with %s for the count, in ko, ja and zh-Hans', () => {
+  const key = 'This client gets browsing, downloads, commands that run without asking, automatic trust of new host keys, saved authentication and every rule and trigger, for %s bookmark(s).';
+  const fields = rowByKey.get(key);
+  assert.ok(fields, 'the template has a row');
+  for (const index of [1, 2, 3]) assert.equal(fields[index].split('%s').length - 1, 1, `one %s in ${fields[index]}`);
+  const prefs = fs.readFileSync(path.join(root, 'agent-preferences.js'), 'utf8');
+  assert.ok(prefs.includes(`t('${key}').replace('%s', String(bookmarkCount || 1))`), 'the dialog fills the count into the template');
+  assert.equal(prefs.includes("t('bookmark(s).')"), false);
+});
