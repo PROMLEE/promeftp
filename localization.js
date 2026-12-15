@@ -895,7 +895,7 @@ Split right (⌘D)|오른쪽으로 분할 (⌘D)|右に分割 (⌘D)|向右拆�
 Trigger response|트리거 응답|トリガー応答|触发器回答
 Type a path and press Return|경로를 입력하고 Return을 누르세요|パスを入力して Return キーを押してください|输入路径后按 Return 键
 Use a regular expression|정규식 사용|正規表現を使用|使用正则表达式
-e.g. Password prompt|예: Password 프롬프트|例: Password プロンプト|例如：Password 提示
+e.g. Password prompt|예: 비밀번호 프롬프트|例: パスワードプロンプト|例如：密码提示
 Collapse {name}|{name} 접기|{name} を折りたたむ|折叠 {name}
 Expand {name}|{name} 펼치기|{name} を展開|展开 {name}
 Filter by name|이름으로 필터|名前で絞り込み|按名称筛选
