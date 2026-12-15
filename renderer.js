@@ -382,6 +382,7 @@ function activate(id, focus = true) {
     tab.element.classList.toggle('active', tab === selectedTab);
     tab.element.firstElementChild.setAttribute('aria-selected', String(tab === selectedTab));
   }
+  syncTabStops();
   for (const pane of sessions.values()) pane.pane.classList.toggle('focused', pane === session);
   if (session && !session.area.hidden) {
     session.fit.fit();
@@ -472,6 +473,8 @@ homeTab.className = 'home-tab';
 tabs.append(homeTab);
 const tabGroups = document.createElement('div');
 tabGroups.className = 'tab-groups';
+tabGroups.setAttribute('role', 'tablist');
+tabGroups.setAttribute('aria-label', t('Sessions'));
 tabs.append(tabGroups);
 const groupFilter = document.createElement('select');
 groupFilter.className = 'tab-group-filter';
@@ -512,8 +515,7 @@ function renderTabs() {
     const linked = groupWorkspaceIds.has(name);
     group.className = 'tab-group' + (name ? ' named' : '') + (linked ? ' linked' : '');
     if (name) {
-      group.setAttribute('role', 'group');
-      group.setAttribute('aria-label', name);
+      group.setAttribute('role', 'presentation');
       const title = document.createElement('span');
       title.className = 'tab-group-label';
       title.textContent = name;
@@ -555,7 +557,29 @@ function renderTabs() {
   const currentTab = sessions.get(active)?.tabRecord;
     const visibleTabs = tabRecords.filter(tab => selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup));
   if (currentTab && !visibleTabs.includes(currentTab)) activate(visibleTabs[0]?.focus, false);
+  syncTabStops();
 }
+// The tab strip is a tablist with roving focus (review R-10): one tab, the selected one or the first when none is selected,
+// is in the tab order. Left, Right, Home and End move focus between the tabs that are shown, and wrap at the ends.
+function stripTabs() {
+  return [...tabGroups.querySelectorAll('[role=tab]')];
+}
+function syncTabStops(focused) {
+  const buttons = stripTabs();
+  const stop = buttons.includes(focused) ? focused : buttons.find(button => button.getAttribute('aria-selected') === 'true') || buttons[0];
+  for (const button of buttons) button.tabIndex = button === stop ? 0 : -1;
+}
+tabGroups.addEventListener('keydown', event => {
+  const buttons = stripTabs();
+  const index = buttons.indexOf(event.target);
+  if (index < 0) return;
+  const moves = { ArrowRight: (index + 1) % buttons.length, ArrowLeft: (index - 1 + buttons.length) % buttons.length, Home: 0, End: buttons.length - 1 };
+  if (!Object.hasOwn(moves, event.key)) return;
+  event.preventDefault();
+  const next = buttons[moves[event.key]];
+  syncTabStops(next);
+  next.focus();
+});
 function keyboardChoices(dialog, search, list, selector = 'button') {
   dialog.addEventListener('keydown', event => {
     if (event.target !== search && (!list.contains(event.target) || !event.target.matches(selector))) return;
@@ -1670,6 +1694,7 @@ function makeTab(input, mode, options) {
   const element = document.createElement('div');
   element.className = 'tab';
   element.draggable = true;
+  element.setAttribute('role', 'presentation');
   const record = {
     element, mode, name: options.name || '',
     label: input.label || input.host, group: options.group || '', groupColor: options.groupColor || '', color: options.color || '',
