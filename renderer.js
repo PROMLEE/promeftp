@@ -2751,20 +2751,20 @@ function setupTerminal(session, label) {
       selectPane();
       const selectedText = terminal.getSelection();
       chooseMenu([
-        ['Copy', () => api['write-clipboard'](terminal.getSelection()), terminal.hasSelection()],
-        ['Copy Screen', () => copyTerminalText(session, visibleScreenText(terminal.buffer.active, terminal.rows), copyScreenButton), true],
-        ['Copy All Output', () => copyTerminalText(session, allOutputText(terminal.buffer.active), copyScreenButton), true],
-        ['Paste', async () => terminal.paste(await api['read-clipboard']()), !session.closed],
-        ['Select All', () => terminal.selectAll()],
+        [t('Copy'), () => api['write-clipboard'](terminal.getSelection()), terminal.hasSelection()],
+        [t('Copy Screen'), () => copyTerminalText(session, visibleScreenText(terminal.buffer.active, terminal.rows), copyScreenButton), true],
+        [t('Copy All Output'), () => copyTerminalText(session, allOutputText(terminal.buffer.active), copyScreenButton), true],
+        [t('Paste'), async () => terminal.paste(await api['read-clipboard']()), !session.closed],
+        [t('Select All'), () => terminal.selectAll()],
         [selectedText.trim() ? t('Create Trigger from Selection…') : t('Terminal Triggers…'), () => showTriggers(session, selectedText)],
         null,
-        ['Find…', showSearch, true, undefined, 'find'],
-        ['Clear Buffer', () => { search.clearDecorations(); terminal.clear(); terminal.focus(); }, true, undefined, 'clear'],
-        ['Clear Scrollback', () => { search.clearDecorations(); terminal.write('\x1b[3J'); terminal.focus(); }],
+        [t('Find…'), showSearch, true, undefined, 'find'],
+        [t('Clear Buffer'), () => { search.clearDecorations(); terminal.clear(); terminal.focus(); }, true, undefined, 'clear'],
+        [t('Clear Scrollback'), () => { search.clearDecorations(); terminal.write('\x1b[3J'); terminal.focus(); }],
         null,
-        ...(session.agent ? [] : [['Split Right', () => splitSession(session, 'row'), true, undefined, 'split'], ['Split Down', () => splitSession(session, 'column'), true, undefined, 'split-down']]),
-        ...(session.mode === 'ssh' && !session.agent ? [null, ['Force Reconnect', () => forceReconnect(session), true, undefined, 'force-reconnect']] : []),
-        ['Close Pane', () => closePane(session)],
+        ...(session.agent ? [] : [[t('Split Right'), () => splitSession(session, 'row'), true, undefined, 'split'], [t('Split Down'), () => splitSession(session, 'column'), true, undefined, 'split-down']]),
+        ...(session.mode === 'ssh' && !session.agent ? [null, [t('Force Reconnect'), () => forceReconnect(session), true, undefined, 'force-reconnect']] : []),
+        [t('Close Pane'), () => closePane(session)],
       ]).catch(error => status(session, error.message, true));
     });
   }

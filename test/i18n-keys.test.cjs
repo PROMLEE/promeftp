@@ -173,3 +173,23 @@ test('R11: queued-transfer status sentences use translated templates', () => {
   }
   assert.deepEqual(missing, [], `missing translations:\n${missing.join('\n')}`);
 });
+
+// R-12: every item of the terminal right-click menu goes through t(), so no label stays English in Korean, Japanese or Chinese.
+// The menu is the chooseMenu([...]) call in the terminal's contextmenu listener. Labels are written as ['Label', handler, ...].
+test('R12: terminal context menu labels go through t()', () => {
+  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const start = renderer.indexOf("area.addEventListener('contextmenu'");
+  const end = renderer.indexOf(']).catch', start);
+  assert.ok(start > 0 && end > start, 'terminal context menu not found');
+  const literalLabels = [...renderer.slice(start, end).matchAll(/\[\s*'([^'\\\n]+)'\s*,/g)].map(match => match[1]);
+  assert.deepEqual(literalLabels, [], `terminal menu labels not wrapped in t(): ${literalLabels.join(', ')}`);
+  const missing = [];
+  for (const key of ['Select All', 'Find…']) {
+    const fields = rowByKey.get(key);
+    if (!fields) { missing.push(`${key} (no row)`); continue; }
+    for (const [language, column] of languages) {
+      if (!fields[{ ko: 1, ja: 2, zh: 3 }[column]]?.trim()) missing.push(`${language}: ${key}`);
+    }
+  }
+  assert.deepEqual(missing, [], `missing translations:\n${missing.join('\n')}`);
+});

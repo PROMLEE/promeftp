@@ -406,6 +406,7 @@ New Host|새 호스트|新規ホスト|新建主机
 New Window|새 창|新規ウインドウ|新建窗口
 Local Shell|로컬 셸|ローカルシェル|本地 Shell
 Close Tab|탭 닫기|タブを閉じる|关闭标签页
+Close Pane|패널 닫기|ペインを閉じる|关闭窗格
 Close Tabs to the Right|오른쪽 탭 닫기|右側のタブを閉じる|关闭右侧标签页
 Close Tabs to the Left|왼쪽 탭 닫기|左側のタブを閉じる|关闭左侧标签页
 Close Other Tabs|다른 탭 모두 닫기|他のタブをすべて閉じる|关闭其他标签页
@@ -426,6 +427,7 @@ Find|찾기|検索|查找
 Split Right|오른쪽으로 분할|右に分割|向右拆分
 Split Down|아래로 분할|下に分割|向下拆分
 Clear Buffer|버퍼 지우기|バッファを消去|清除缓冲区
+Clear Scrollback|스크롤백 지우기|スクロールバックを消去|清除滚动缓冲区
 Increase Font Size|글꼴 키우기|フォントサイズを拡大|增大字号
 Decrease Font Size|글꼴 줄이기|フォントサイズを縮小|减小字号
 Reset Font Size|글꼴 크기 초기화|フォントサイズをリセット|重置字号
@@ -569,6 +571,7 @@ Drag pane|패널 끌기|ペインをドラッグ|拖动窗格
 Drag remote pane to rearrange|원격 패널을 끌어 재배치|リモートペインをドラッグして並べ替え|拖动远程窗格以重新排列
 Close pane|패널 닫기|ペインを閉じる|关闭窗格
 Find (⌘F)|찾기 (⌘F)|検索 (⌘F)|查找 (⌘F)
+Find…|찾기…|検索…|查找…
 Previous match|이전 결과|前の一致項目|上一匹配项
 Next match|다음 결과|次の一致項目|下一匹配项
 Close find|검색 닫기|検索を閉じる|关闭查找
@@ -791,6 +794,7 @@ Copy|복사|コピー|复制
 Copy Path|경로 복사|パスをコピー|复制路径
 Copy Screen|화면 복사|画面をコピー|复制屏幕
 Copy All Output|전체 출력 복사|すべての出力をコピー|复制全部输出
+Select All|모두 선택|すべてを選択|全选
 Copy Bookmark Name|북마크 이름 복사|ブックマーク名をコピー|复制书签名称
 Reveal in Finder|Finder에서 보기|Finderで表示|在 Finder 中显示
 Save your changes in the editor before uploading.|업로드하기 전에 편집기에서 변경 내용을 저장하세요.|アップロードする前に、エディタで変更を保存してください。|上传前请先在编辑器中保存更改。
