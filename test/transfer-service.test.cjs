@@ -290,3 +290,43 @@ test('the history list reloads when a transfer is logged and ignores a slower ea
   assert.match(renderer, /event === 'transfer-history-changed'\) \{ if \(transferView === 'history'\) refreshTransferHistory\(\)/);
   assert.match(renderer, /if \(request !== transferHistoryRequest\) return;/);
 });
+
+// R01: one failed queue-file write must not block later writes, and a publish that rejects must not hold a worker slot.
+test('a failed queue write is logged and later jobs still start', async t => {
+  const env = await setup(async () => {});
+  t.after(env.cleanup);
+  const realWriteFile = fs.writeFile;
+  const errors = [];
+  const realError = console.error;
+  console.error = (...args) => errors.push(args.join(' '));
+  let failNext = true;
+  fs.writeFile = async (file, ...rest) => {
+    if (failNext && String(file).endsWith('.tmp')) { failNext = false; throw Object.assign(Error('no space left'), { code: 'ENOSPC' }); }
+    return realWriteFile(file, ...rest);
+  };
+  try {
+    await env.service.enqueue({ operation: 'upload', label: 'first.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+    await env.service.enqueue({ operation: 'upload', label: 'second.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+  } finally {
+    fs.writeFile = realWriteFile;
+    console.error = realError;
+  }
+  await waitFor(() => env.service.list().length === 0, 'both queued jobs run after the failed write');
+  assert.deepEqual((await env.service.history()).map(entry => entry.label).sort(), ['first.txt', 'second.txt']);
+  assert.ok(errors.some(line => line.includes('no space left')), 'the write error is logged');
+});
+
+test('a publish that rejects still frees the worker so the next job runs', async t => {
+  let fail = true;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'promeftp-transfer-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const service = createTransferService({
+    file: path.join(dir, 'transfers.json'), execute: async () => {},
+    emit: (jobs, job) => { if (fail && job?.state === 'completed') { fail = false; throw Error('emit failed'); } },
+  });
+  await service.start();
+  t.after(() => service.stop());
+  await service.enqueue({ operation: 'upload', label: 'first.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+  await service.enqueue({ operation: 'upload', label: 'second.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+  await waitFor(() => service.list().length === 0, 'second job runs after the first publish rejected');
+});

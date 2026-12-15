@@ -26,11 +26,12 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
   let historyWrites = Promise.resolve();
   let historyAppends = 0;
   const persist = () => {
+    // A failed write is logged and the chain goes on, so one bad write does not block every later one.
     writes = writes.then(async () => {
       const temp = file + '.tmp';
       await fs.writeFile(temp, JSON.stringify({ version: 2, jobs: [...jobs.values()].map(({ cancel, active, progressSample, shutdown, ...job }) => job) }), { mode: 0o600 });
       await fs.rename(temp, file);
-    });
+    }).catch(error => console.error('Could not save transfer queue:', error.message));
     return writes;
   };
   const snapshot = () => [...jobs.values()].map(({ cancel, active, progressSample, shutdown, ...job }) => ({ ...job }));
@@ -151,7 +152,9 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
       occupied.delete(job.id); ready.delete(job.id);
       job.active = false; controllers.delete(job.id); keys.forEach(key => activeEndpoints.delete(key));
       settle(job);
-      await publish(job); workers.delete(job.id); onBusy(workers.size > 0); void pump();
+      // A rejected publish must not keep the worker or the queue stuck.
+      await publish(job).catch(error => console.error('Could not publish transfer state:', error.message));
+      workers.delete(job.id); onBusy(workers.size > 0); void pump();
     }
   }
   function pump() {
