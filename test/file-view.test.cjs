@@ -87,6 +87,26 @@ test('* and ? match a whole name, and other pattern characters are literal', () 
   assert.equal(fileFilterMatcher('(x)*')('(x) copy'), true);
 });
 
+test('a wildcard pattern with many stars finishes fast on a long name (linear match, no regex backtracking)', () => {
+  const match = fileFilterMatcher('*a*a*a*a*a*a*a*a*z');
+  const name = 'a'.repeat(60);
+  const started = performance.now();
+  assert.equal(match(name), false);
+  assert.equal(match(`${name}z`), true);
+  assert.ok(performance.now() - started < 50, 'the filter took more than 50 ms');
+});
+
+test('the glob matcher keeps the * ? and literal rules on edge cases', () => {
+  assert.equal(fileFilterMatcher('*')('anything'), true);
+  assert.equal(fileFilterMatcher('**')(''), true);
+  assert.equal(fileFilterMatcher('?')(''), false);
+  assert.equal(fileFilterMatcher('a*b*c')('abc'), true);
+  assert.equal(fileFilterMatcher('a*b*c')('acb'), false);
+  assert.equal(fileFilterMatcher('*ab')('aab'), true);
+  assert.equal(fileFilterMatcher('a?c')('a😀c'), true, 'a ? matches one code point');
+  assert.equal(fileFilterMatcher('*.md')('배포 노트.MD'), true);
+});
+
 test('the folder tree share is clamped, and a missing or broken value falls back to the default', () => {
   assert.equal(clampTreeRatio(0.5), 0.5);
   assert.equal(clampTreeRatio(0.01), 0.15);
