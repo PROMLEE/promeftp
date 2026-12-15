@@ -319,6 +319,14 @@ async function createAgentService({ directory, state, save, profiles, transport,
     current(s);
     return { channel, attrs, target };
   }
+  // Run right before the file is listed or read. The path is looked at again: a link put in place after the check is refused,
+  // and so is a file whose type, size or modified time changed. SFTP attributes have no inode number, so these stand in for it.
+  async function recheck(channel, target, attrs) {
+    const now = await lstatOrReason(channel, target);
+    if (now.isSymbolicLink()) throw problem('PATH_NOT_ALLOWED', 'PATH_SYMLINK');
+    if (now.isDirectory() !== attrs.isDirectory() || now.isFile() !== attrs.isFile() || now.size !== attrs.size ||
+        Number(now.mtime) !== Number(attrs.mtime)) throw problem('PATH_NOT_ALLOWED', 'PATH_CHANGED');
+  }
 
   // The classification of a session's failure, for clients: code, stage, hint and exit status only.
   function failureOf(id, client) {
@@ -507,13 +515,14 @@ async function createAgentService({ directory, state, save, profiles, transport,
                 if (method === 'sftp.stat') return stat(attrs);
                 if (method === 'sftp.list') {
                   if (!attrs.isDirectory()) throw problem('INVALID_PATH');
+                  await recheck(channel, target, attrs);
                   const list = await sftpCall(channel, 'readdir', target);
                   current(s);
                   return { entries: list.filter(x => x.filename && !/[\/\x00-\x1f\x7f]/.test(x.filename) && !['.','..'].includes(x.filename))
                     .slice(0, 500).map(x => ({ name: x.filename, ...stat(x.attrs) })), truncated: list.length > 500 };
                 }
                 if (!attrs.isFile()) throw problem('FILE_LIMIT');
-                const result = await transport.download(s, target, channel, attrs.size);
+                const result = await transport.download(s, target, channel, attrs.size, () => recheck(channel, target, attrs));
                 event.detail = JSON.stringify({ path: target, bytes: result.bytes });
                 return result;
               };

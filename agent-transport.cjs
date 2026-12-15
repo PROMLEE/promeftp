@@ -466,7 +466,8 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
 
   // size is the remote file's size from stat. A larger file is refused before anything is staged; the byte count below
   // still stops a file that grows while it is read.
-  async function download(s, remote, channel, size = 0) {
+  // verify() runs right before the file is opened, so a path changed since its check is refused (see agent-service recheck).
+  async function download(s, remote, channel, size = 0, verify = async () => {}) {
     const { maxMiB, stagedFiles } = downloadLimitsOf(s.grant);
     const maxBytes = maxMiB * 1024 * 1024;
     if (size > maxBytes) throw problem('FILE_LIMIT');
@@ -489,6 +490,7 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
       else callback(null, chunk);
     } });
     try {
+      await verify();
       await pipeline(channel.createReadStream(remote), counter, createWriteStream(localPath, { flags: 'wx', mode: 0o600 }),
         { signal: s.controller.signal });
       return { path: localPath, bytes };

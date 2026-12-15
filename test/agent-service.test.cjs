@@ -57,7 +57,7 @@ async function start(t, { profiles = [p1], permission = p => grant(p), onView } 
   const st = { agent: { enabled: true, clients: [{ id: 'c1', name: 'test', digest: hash(token),
     grants: Object.fromEntries(profiles.map(p => [p.id, permission(p)])) }] } };
   const fake = { notify: null, connection: null, answers: [], downloads: 0, approvals: [], approved: true, runs: 0, mirror: null, shells: [],
-    holdApproval: false, answerApproval: null, hang: false };
+    holdApproval: false, answerApproval: null, hang: false, finishDownload: false, changedAfterCheck: null };
   const transport = {
     eligible: () => true,
     nextFor: () => [{ action: 'ask_user', message: 'Check PromeFTP.' }],
@@ -67,7 +67,12 @@ async function start(t, { profiles = [p1], permission = p => grant(p), onView } 
       return Promise.resolve(fake.connection);
     },
     // Never resolves, so a request holds the active slot until the 30 second limit.
-    download() { fake.downloads++; return new Promise(() => {}); },
+    // With finishDownload, the read runs the verify step the service passes, then finishes. Otherwise it never ends.
+    download(s, remote, channel, size, verify) {
+      fake.downloads++;
+      if (fake.finishDownload) return Promise.resolve().then(() => verify?.()).then(() => ({ path: '/x', bytes: 1 }));
+      return new Promise(() => {});
+    },
     command: value => value,
     // With holdApproval, the approval waits for answerApproval(value), or for its signal to abort (the dialog closes).
     approve: async (...args) => {
@@ -84,7 +89,8 @@ async function start(t, { profiles = [p1], permission = p => grant(p), onView } 
   };
   const sftpCall = async (channel, op, arg) => {
     if (op === 'realpath') return arg;
-    if (op === 'lstat') return file;
+    // The first lstat is the check. From the second on, the path is what the test put there (after the check, before the read).
+    if (op === 'lstat') { fake.lstats = (fake.lstats || 0) + 1; return fake.changedAfterCheck && fake.lstats > 1 ? fake.changedAfterCheck : file; }
     throw Object.assign(new Error('no such file'), { code: 2 });
   };
   // Applies each change to the in-memory settings, as the app's save does before the service reads them again.
@@ -274,6 +280,36 @@ test('a request that runs past 30 seconds ends the session with TIMEOUT and a re
   const { data } = await ctx.status(session);
   assert.equal(data.reason, 'TIMEOUT');
   assert.deepEqual(data.next.map(step => step.action), ['retry']);
+});
+
+// A5: a path checked as a regular file and then replaced (a link, or a file that changed) is refused before it is read.
+test('A5: a file replaced by a symbolic link after the check is refused before it is read', async t => {
+  const ctx = await start(t);
+  const session = await ctx.open();
+  ctx.fake.notify('ready', { endpoint: '' });
+  ctx.fake.finishDownload = true;
+  ctx.fake.changedAfterCheck = { ...file, isSymbolicLink: () => true, isFile: () => false };
+  const res = await ctx.call({ method: 'sftp.download', params: { session, path: '/x' } });
+  assert.equal(res.error, 'PATH_NOT_ALLOWED');
+  assert.equal(ctx.fake.lstats, 2);
+  assert.equal(ctx.fake.downloads, 1);
+  assert.equal(res.data, undefined);
+});
+
+test('A5: a file whose size or modified time changed after the check is refused; an unchanged file is read', async t => {
+  const ctx = await start(t);
+  const session = await ctx.open();
+  ctx.fake.notify('ready', { endpoint: '' });
+  ctx.fake.finishDownload = true;
+  const download = () => { ctx.fake.lstats = 0; return ctx.call({ method: 'sftp.download', params: { session, path: '/x' } }); };
+  ctx.fake.changedAfterCheck = { ...file, size: 5000 };
+  assert.equal((await download()).error, 'PATH_NOT_ALLOWED');
+  ctx.fake.changedAfterCheck = { ...file, mtime: new Date(1000) };
+  assert.equal((await download()).error, 'PATH_NOT_ALLOWED');
+  ctx.fake.changedAfterCheck = null;
+  const ok = await download();
+  assert.equal(ok.error, undefined);
+  assert.deepEqual(ok.data.bytes, 1);
 });
 
 test('session.wait returns at once when the session is already ready', async t => {
