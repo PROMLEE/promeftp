@@ -121,3 +121,19 @@ test('moving a workspace opens all its tabs in a new window and closes them here
   });
   assert.deepEqual(result, { count: 0, tabs: 2, panes: 2 });
 }));
+
+test('closing the active tab of a filtered workspace selects its neighbour in the strip, not a tab the filter hides', t => withPage(t, async page => {
+  const result = await page.evaluate(() => {
+    // Strip order: Work One, Work Two, Other. The filter shows only "Work", so the last tab overall is hidden.
+    restoreWorkspace({ tabs: [0, 1, 2].map(() => ({ mode: 'local', input: { label: 'Local Shell' } })),
+      panes: [{ group: 'Work', tree: 0, focus: 0 }, { group: 'Work', tree: 1, focus: 1 }, { group: 'Other', tree: 2, focus: 2 }], active: 1 },
+    { keepGroups: true });
+    selectedTabGroup = 'Work';
+    renderTabs();
+    activate(tabRecords[1].focus);
+    closeTab(tabRecords[1]);
+    const visibleActive = tabRecords.find(tab => tab.focus === active);
+    return { count: tabRecords.length, activeIsWorkOne: visibleActive === tabRecords[0], shownRoot: !tabRecords[0].root.hidden };
+  });
+  assert.deepEqual(result, { count: 2, activeIsWorkOne: true, shownRoot: true });
+}));

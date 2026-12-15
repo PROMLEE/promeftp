@@ -1745,11 +1745,18 @@ function closeSession(session) {
 
 function closeTab(record) {
   const wasActive = sessions.get(active)?.tabRecord === record;
+  // The tab that takes over is a neighbour in the strip the user sees. A group filter can hide the last tab overall.
+  const strip = visibleTabStrip();
+  const index = strip.indexOf(record);
+  const neighbour = index < 0 ? strip[0] : strip[index + 1] ?? strip[index - 1];
   for (const session of sessions.values()) if (session.tabRecord === record) closeSession(session);
   tabRecords.splice(tabRecords.indexOf(record), 1);
   record.root.remove();
   renderTabs();
-  if (wasActive) activate(tabRecords.at(-1)?.focus);
+  if (wasActive) activate((neighbour ?? tabRecords.find(tab => inTabGroupFilter(tab)))?.focus);
+}
+function inTabGroupFilter(tab) {
+  return selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup);
 }
 function closeTabs(records) {
   for (const record of records) closeTab(record);
