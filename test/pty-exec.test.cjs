@@ -341,6 +341,26 @@ for (const shell of REAL_SHELLS) {
   });
 }
 
+for (const shell of REAL_SHELLS) {
+  test(`runner, real pty (${shell}): Ctrl-C ends a running command with 130 and the shell is kept`, async t => {
+    const runner = realRunner(t, shell);
+    if (!runner) return;
+    try {
+      const controller = new AbortController();
+      // Interrupt once the long part is running: the first output shows the command started, and a short wait lets sleep begin.
+      const running = runner.run('echo start; sleep 30', { signal: controller.signal,
+        onText: text => { if (text.includes('start')) setTimeout(() => controller.abort(), 300); } });
+      const result = await running;
+      assert.equal(result.exitCode, 130);
+      assert.equal(result.signal, 'SIGINT');
+      assert.equal(result.text, 'start\n');
+      assert.equal((await runner.run('echo next')).text, 'next\n');
+    } finally {
+      runner.close();
+    }
+  });
+}
+
 test('runner: a command that runs past the command timeout is interrupted, and returns exitCode null with reason TIMEOUT', async () => {
   const fake = fakePty({ respond: () => null });
   const runner = runnerWith(fake, { commandTimeoutMs: 30 });

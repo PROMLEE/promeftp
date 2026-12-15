@@ -166,7 +166,9 @@ function createPtyRunner({ open, nonce = defaultNonce, settleMs = 300, settleMax
         clearTimeout(interrupted);
         signal?.removeEventListener('abort', interrupt);
         if (active === handle) active = null;
-        resolve({ text, exitCode, signal: signalName, truncated, ...(reason && { reason }) });
+        // Some shells echo the ^C of an interrupt into the output. The result does not keep that echo.
+        const shown = signalName === 'SIGINT' ? text.replace(/\^C\n?$/, '') : text;
+        resolve({ text: shown, exitCode, signal: signalName, truncated, ...(reason && { reason }) });
       };
       const emit = chunk => {
         if (truncated || !chunk) return;
