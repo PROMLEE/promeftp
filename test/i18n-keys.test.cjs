@@ -193,3 +193,17 @@ test('R12: terminal context menu labels go through t()', () => {
   }
   assert.deepEqual(missing, [], `missing translations:\n${missing.join('\n')}`);
 });
+
+// R-14: an aria-label set in code as a literal is read in English even when its text has a translation row, because the
+// load-time walker only reaches attributes that exist at load. A literal whose text has a row must go through t().
+test('R14: literal aria-labels that have a translation row use t()', () => {
+  const found = [];
+  for (const name of fs.readdirSync(root).filter(file => /\.js$/.test(file) && file !== 'localization.js')) {
+    const text = fs.readFileSync(path.join(root, name), 'utf8');
+    for (const match of text.matchAll(/setAttribute\('aria-label', '((?:[^'\\\n]|\\.)+)'\)/g)) {
+      const label = match[1].replace(/\\'/g, "'");
+      if (rowByKey.has(label)) found.push(`${name}: ${label}`);
+    }
+  }
+  assert.deepEqual(found, [], `aria-label literals with a translation row (wrap in t()):\n${found.join('\n')}`);
+});

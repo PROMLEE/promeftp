@@ -682,7 +682,7 @@ function renderConfigDirectives(section, container) {
     const row = document.createElement('div');
     row.className = 'ssh-config-directive';
     const key = document.createElement('input');
-    key.value = parsed[2]; key.setAttribute('aria-label', 'SSH config directive');
+    key.value = parsed[2]; key.dataset.directive = ''; key.setAttribute('aria-label', t('SSH config directive'));
     const value = document.createElement('input');
     value.value = parsed[3]; value.setAttribute('aria-label', parsed[2] + ' value');
     const remove = iconButton('trash', 'Remove directive', () => {
@@ -711,7 +711,7 @@ function renderSshConfigEditor() {
   const globalAdd = button(t('Add directive'), () => {
     sshConfigDocument.global.push('\tNewOption value');
     renderSshConfigEditor();
-    const fields = sshConfigSections.querySelectorAll('.ssh-config-directive input[aria-label="SSH config directive"]');
+    const fields = sshConfigSections.querySelectorAll('.ssh-config-directive input[data-directive]');
     fields[fields.length - 1]?.focus(); fields[fields.length - 1]?.select();
   });
   global.classList.toggle('empty', !sshConfigDocument.global.some(configDirective));
@@ -740,7 +740,7 @@ function renderSshConfigEditor() {
     tools.append(button(t('Add directive'), () => {
       section.lines.push('\tNewOption value');
       renderSshConfigEditor();
-      const fields = sshConfigSections.querySelectorAll('.ssh-config-section input[aria-label="SSH config directive"]');
+      const fields = sshConfigSections.querySelectorAll('.ssh-config-section input[data-directive]');
       fields[fields.length - 1]?.focus();
     }));
     if (sshConfigTargetHost && section.value.split(/\s+/).includes(sshConfigTargetHost)) {
@@ -1962,7 +1962,7 @@ function makeSplit(first, second, axis, initial = 0.5) {
   divider.type = 'button';
   divider.className = 'split-divider';
   divider.setAttribute('role', 'separator');
-  divider.setAttribute('aria-label', 'Resize panes');
+  divider.setAttribute('aria-label', t('Resize panes'));
   divider.setAttribute('aria-orientation', axis === 'row' ? 'vertical' : 'horizontal');
   divider.setAttribute('aria-valuemin', '10');
   divider.setAttribute('aria-valuemax', '90');
@@ -2670,7 +2670,7 @@ function setupTerminal(session, label) {
   const field = document.createElement('input');
   field.type = 'search';
   field.placeholder = 'Find in terminal';
-  field.setAttribute('aria-label', 'Find in terminal');
+  field.setAttribute('aria-label', t('Find in terminal'));
   function searchFor(previous, incremental = false) {
     if (!field.value) search.clearDecorations();
     else search[previous ? 'findPrevious' : 'findNext'](field.value, {
@@ -2905,7 +2905,7 @@ function makeFileLayout(root, directory, ratio) {
   divider.type = 'button';
   divider.className = 'split-divider local-file-divider';
   divider.setAttribute('role', 'separator');
-  divider.setAttribute('aria-label', 'Resize local file pane');
+  divider.setAttribute('aria-label', t('Resize local file pane'));
   divider.setAttribute('aria-orientation', 'vertical');
   divider.setAttribute('aria-valuemin', '20');
   divider.setAttribute('aria-valuemax', '75');
@@ -3201,7 +3201,7 @@ function setupFiles(session) {
       location.select();
     });
     pathSpace.className = 'file-path-space';
-    pathSpace.setAttribute('aria-label', 'Edit folder path');
+    pathSpace.setAttribute('aria-label', t('Edit folder path'));
     pathBar.append(breadcrumbs, pathSpace);
     const favoriteToggle = iconButton('star', 'Add path to favorites', () => toggleFavorite(entry));
     favoriteToggle.setAttribute('aria-pressed', 'false');
@@ -3265,7 +3265,7 @@ function setupFiles(session) {
     treeDivider.className = 'file-tree-divider';
     treeDivider.setAttribute('role', 'separator');
     treeDivider.setAttribute('aria-orientation', 'vertical');
-    treeDivider.setAttribute('aria-label', 'Resize folder tree');
+    treeDivider.setAttribute('aria-label', t('Resize folder tree'));
     treeDivider.setAttribute('aria-valuemin', String(Math.round(fileTreeRatioRange[0] * 100)));
     treeDivider.setAttribute('aria-valuemax', String(Math.round(fileTreeRatioRange[1] * 100)));
     treeDivider.setAttribute('aria-valuenow', String(Math.round(fileTreeRatio * 100)));
@@ -4029,7 +4029,7 @@ function setupFiles(session) {
       const parent = button(t('..'), () => {});
       parent.className = 'file-name';
       parent.title = 'Parent folder · Double-click to open';
-      parent.setAttribute('aria-label', 'Parent folder (..)');
+      parent.setAttribute('aria-label', t('Parent folder (..)'));
       parent.addEventListener('dblclick', event => { if (!event.shiftKey && !event.metaKey) up(); });
       parent.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); up(); } });
       setFileButtonIcon(parent, 'folder');
@@ -5970,7 +5970,7 @@ function promptForTrigger(session, value) {
   field.type = 'text';
   field.maxLength = 1023;
   field.autocomplete = 'off';
-  field.setAttribute('aria-label', 'Trigger response');
+  field.setAttribute('aria-label', t('Trigger response'));
   field.placeholder = 'Type a response';
   field.required = true;
   const send = button(t('Send'), () => {});
