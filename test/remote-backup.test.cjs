@@ -196,3 +196,19 @@ test('T12: a plain connection failure is still FAILED, not a fallback', () => {
   assert.equal(classifyBackupFailure({ code: 255, stderr: 'ssh: connect to host example.com port 22: Connection refused' }), 'FAILED');
   assert.equal(classifyBackupFailure({ code: 255, stderr: 'Control socket connect(/tmp/promeftp-x/mux): No such file or directory' }), 'FAILED');
 });
+
+// Path text in cp's own error lines is not a server refusal (review R05). Only the cause is read from those lines.
+test('R05: a cp permission error on a path that contains "restricted" is PERMISSION, not NO_SHELL', () => {
+  assert.equal(classifyBackupFailure({ code: 1, stdout: '', stderr: '/srv/www/restricted/app.php: Permission denied\n' }), 'PERMISSION');
+  assert.equal(classifyBackupFailure({ code: 1, stdout: '', stderr: 'cp: /srv/www/restricted/app.php: Permission denied\n' }), 'PERMISSION');
+});
+
+test('R05: a cp disk-full error on a file named "not allowed.txt" is NO_SPACE, not NO_SHELL', () => {
+  assert.equal(classifyBackupFailure({ code: 1, stdout: '', stderr: "cp: 'not allowed.txt': No space left on device\n" }), 'NO_SPACE');
+  assert.equal(classifyBackupFailure({ code: 1, stdout: '', stderr: "cp: cannot create regular file '/srv/not allowed.txt': No space left on device" }), 'NO_SPACE');
+});
+
+test('R05: a real shell refusal still wins when the server message is not a cp error line', () => {
+  assert.equal(classifyBackupFailure({ code: 1, stdout: '', stderr: 'This account is currently not available.\n' }), 'NO_SHELL');
+  assert.equal(classifyBackupFailure({ code: 1, stdout: '', stderr: 'cp: /srv/x: No such file or directory\nThis service allows sftp connections only.' }), 'NO_SHELL');
+});

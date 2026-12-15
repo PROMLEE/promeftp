@@ -41,14 +41,34 @@ function backupCommand(source, target, directory) {
 // too, because cp always explains its own failures on stderr.
 // NO_SESSION: the server refused to open another session on the SFTP connection (OpenSSH "Session open refused by
 // peer", usually MaxSessions reached because the SFTP subsystem already holds a slot). cp never ran, so nothing changed.
+// Lines that name a path (cp's own errors, "cp: <path>: <cause>" or "<path>: <cause>") are read only for their cause, so
+// file names such as "restricted" or "not allowed.txt" cannot look like a refused shell.
+const permissionCause = /Permission denied|Operation not permitted|Read-only file system/i;
+const spaceCause = /No space left|Disk quota exceeded/i;
+const shellRefusal = /only.*sftp|sftp connections only|internal-sftp|not allowed|restricted|This account is currently not available/i;
+const isPathLine = line => /^(cp:|['"]|\/)/.test(line);
+// The cause is the text after the path: "cp: 'a b.txt': No space left" -> "No space left".
+function pathLineCause(line) {
+  const rest = line.replace(/^cp:\s*/, '');
+  const quoted = rest.match(/^(['"]).*?\1:\s*(.*)$/);
+  if (quoted) return quoted[2];
+  const colon = rest.lastIndexOf(': ');
+  return colon === -1 ? '' : rest.slice(colon + 2);
+}
 function classifyBackupFailure({ code, stdout = '', stderr = '' } = {}) {
   const text = `${stdout}\n${stderr}`;
   if (/session open refused by peer/i.test(text)) return 'NO_SESSION';
-  if (/only.*sftp|sftp connections only|internal-sftp|not allowed|restricted|This account is currently not available/i.test(text)) return 'NO_SHELL';
+  const lines = String(stderr).split(/\r?\n/).filter(line => line.trim()).map(line => line.trim());
+  const pathLines = lines.filter(isPathLine);
+  const causes = pathLines.map(pathLineCause);
+  if (causes.some(cause => permissionCause.test(cause))) return 'PERMISSION';
+  if (causes.some(cause => spaceCause.test(cause))) return 'NO_SPACE';
+  const serverText = [stdout, ...lines.filter(line => !isPathLine(line))].join('\n');
+  if (shellRefusal.test(serverText)) return 'NO_SHELL';
   if (code === 1 && !String(stdout).trim() && !String(stderr).trim()) return 'NO_SHELL';
   if (code === 127 || /cp: (command )?not found/i.test(text)) return 'NO_CP';
-  if (/Permission denied|Operation not permitted|Read-only file system/i.test(text)) return 'PERMISSION';
-  if (/No space left|Disk quota exceeded/i.test(text)) return 'NO_SPACE';
+  if (permissionCause.test(text)) return 'PERMISSION';
+  if (spaceCause.test(text)) return 'NO_SPACE';
   return 'FAILED';
 }
 
