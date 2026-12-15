@@ -2136,6 +2136,9 @@ handle('sftp', async (id, action, target, name) => {
     try {
       await download(channel, target, local, true);
       preserve = true;
+      // What the remote file looked like when it was opened; the upload must not replace a newer remote version silently.
+      const opened = await sftpCall(channel, 'lstat', target);
+      const openedRemote = { size: opened.size, modifiedAt: opened.mtime * 1000 };
       await promisify(execFile)('/usr/bin/open', ['-t', local]);
       const decision = await dialog.showMessageBox(dialogParent(), {
         type: 'question', message: localized('Save your changes in the editor before uploading.'),
@@ -2146,7 +2149,23 @@ handle('sftp', async (id, action, target, name) => {
         shell.showItemInFolder(local);
         return { savedLocalPath: local };
       }
-      const uploaded = await upload(channel, local, target);
+      let expectedDestination = openedRemote, uploadPolicy;
+      const current = await sftpCall(channel, 'lstat', target).catch(error => error.code === 2 ? null : Promise.reject(error));
+      if (!current || current.size !== openedRemote.size || current.mtime * 1000 !== openedRemote.modifiedAt) {
+        const overwrite = await dialog.showMessageBox(dialogParent(), {
+          type: 'warning', message: localized('The remote file changed after you opened it.'),
+          detail: path.posix.basename(target),
+          buttons: [localized('Keep Local Copy'), localized('Overwrite Remote File')], defaultId: 0, cancelId: 0,
+        });
+        if (overwrite.response !== 1) {
+          shell.showItemInFolder(local);
+          return { savedLocalPath: local, uploadStatus: 'remote-changed' };
+        }
+        // The user chose to overwrite, so the check uses the current remote version and the replace prompt is not asked again.
+        expectedDestination = current ? { size: current.size, modifiedAt: current.mtime * 1000 } : { absent: true };
+        uploadPolicy = 'replace';
+      }
+      const uploaded = await upload(channel, local, target, 0, undefined, undefined, expectedDestination, uploadPolicy);
       if (uploaded?.status !== 'completed') {
         shell.showItemInFolder(local);
         return { savedLocalPath: local, uploadStatus: uploaded?.status || 'failed' };

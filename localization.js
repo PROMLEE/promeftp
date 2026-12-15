@@ -630,6 +630,9 @@ Folder comparison|폴더 비교|フォルダを比較|文件夹比较
 Compare with|비교 대상|比較対象|比较对象
 Destination-only items are preserved.|대상에만 있는 항목은 유지됩니다.|宛先にのみある項目は保持されます。|保留仅存在于目标中的项目。
 Replace the remote file?|원격 파일을 덮어쓸까요?|リモートファイルを置き換えますか？|覆盖远程文件？
+The remote file changed after you opened it.|열어 둔 뒤 원격 파일이 변경되었습니다.|開いた後にリモートファイルが変更されました。|打开后远程文件已更改。
+Keep Local Copy|로컬 복사본 유지|ローカルのコピーを保持|保留本地副本
+Overwrite Remote File|원격 파일 덮어쓰기|リモートファイルを上書き|覆盖远程文件
 Replace the local file?|로컬 파일을 덮어쓸까요?|ローカルファイルを置き換えますか？|覆盖本地文件？
 Comparing folders|폴더 비교 중|フォルダを比較中|正在比较文件夹
 Cancel comparison|비교 취소|比較をキャンセル|取消比较
