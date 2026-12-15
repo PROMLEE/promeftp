@@ -99,7 +99,10 @@ permission, the agent asks you before downloading. To let an agent inspect
 files without asking for each command, register a fixed SSH task or allow SSH
 commands with approval for the bookmark. Commands are single executions
 with stdout, stderr, exit code, and truncation status. An arbitrary command
-request has a 30-second budget including approval.
+request waits up to 2 minutes for your approval. The 30-second budget for the
+command starts after you approve it, so time spent on the dialog does not count.
+If no answer comes in 2 minutes, the dialog closes, the request fails with
+`APPROVAL_TIMEOUT`, and the session stays open.
 
 Some servers sit behind an access-control gateway that refuses non-interactive
 commands, with the message "Commands Access Control is enforced". When that happens,

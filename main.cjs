@@ -2445,7 +2445,8 @@ function getAgent() {
 }
 // Resolves to 'session' when the user allows this command and every later command of this agent session without asking,
 // true when only this command is allowed, and false when it is denied. The agent session keeps that choice in memory only.
-function approveAgentCommand(session, command, profile, client) {
+// approvalSignal closes the dialog when the agent request gives up waiting for the answer.
+function approveAgentCommand(session, command, profile, client, approvalSignal) {
   const endpoint = session.endpoint || '';
   const resolvedHost = /^hostname (.+)$/m.exec(endpoint)?.[1] || profile.host;
   const resolvedUser = /^user (.+)$/m.exec(endpoint)?.[1] || profile.username || os.userInfo().username;
@@ -2458,7 +2459,8 @@ function approveAgentCommand(session, command, profile, client) {
       ...(jumpHost && jumpHost !== 'none' ? [`${localized('Jump host')}: ${jumpHost}`] : []),
       '', command].join('\n'),
     buttons: [localized('Deny'), localized('Run Command'), localized('Always Allow This Session')],
-    defaultId: 0, cancelId: 0, noLink: true, signal: session.controller.signal,
+    defaultId: 0, cancelId: 0, noLink: true,
+    signal: approvalSignal ? AbortSignal.any([session.controller.signal, approvalSignal]) : session.controller.signal,
   }).then(({ response }) => (response === 2 ? 'session' : response === 1));
 }
 function agentKnownHostsPath() {
