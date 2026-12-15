@@ -107,6 +107,12 @@ function knownHostFilesFrom(stdout) {
 // empty file, the only one OpenSSH writes to. The user's files follow it read-only, so OpenSSH trusts and refuses keys
 // the same way it does for the user. The system-wide files come from ssh -G, or are disabled when none are given.
 // Prompt answers are still PromeFTP's, and FingerprintHash keeps prompt fingerprints in the SHA256 form PromeFTP reads.
+// Auto-reply rules (PAM prompts) need keyboard-interactive, and password stays in the list so password-only servers still
+// work. Without rules OpenSSH keeps its own order. The option overrides ~/.ssh/config for this connection only.
+function preferredAuthOptions(hasRules) {
+  return hasRules ? ['-o', 'PreferredAuthentications=publickey,keyboard-interactive,password'] : [];
+}
+
 function agentRestrictedOptions(config) {
   if (!config.knownHosts) throw Error('Agent connections need their own known_hosts file.');
   const userFiles = [...new Set([config.knownHosts, ...(config.userKnownHostsFiles ?? [])])];
@@ -335,7 +341,7 @@ async function start(config, mode, size, notify, responseRules, strictHostKey = 
     if (rules.size || strictHostKey) authOptions.push(
       '-o', 'StrictHostKeyChecking=' + (strictHostKey || 'ask'), '-o', 'NoHostAuthenticationForLocalhost=no',
     );
-    if (rules.size) authOptions.push('-o', 'PreferredAuthentications=publickey,keyboard-interactive');
+    authOptions.push(...preferredAuthOptions(rules.size > 0));
     // SFTP keepalives: a network that drops without a reset (sleep, Wi-Fi change) would otherwise leave the master
     // silent, so SFTP requests wait forever. Failing the master here closes the session and offers Reconnect.
     const modeOptions = mode === 'ssh' ? ['-tt'] :
@@ -420,6 +426,6 @@ function startLocal(size, notify) {
   };
 }
 
-module.exports = { aliases, aliasDetails, parseAliasDetails, effective, effectiveOutput, authEndpoint, inspectIdentityFile, start, startLocal,
+module.exports = { preferredAuthOptions, aliases, aliasDetails, parseAliasDetails, effective, effectiveOutput, authEndpoint, inspectIdentityFile, start, startLocal,
   parseHostKeyPrompt, parseKeygenEntries, parseKeygenFingerprints, knownHostKeyEntries, knownHostFingerprints, knownHostFilesFrom,
   agentRestrictedOptions, endProcess };
