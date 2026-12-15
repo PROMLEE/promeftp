@@ -350,3 +350,68 @@ test('stop gives up on a stuck worker and records its job as interrupted', async
   const saved = JSON.parse(await fs.readFile(path.join(dir, 'transfers.json'), 'utf8'));
   assert.equal(saved.jobs[0].state, 'interrupted');
 });
+
+// R12: a paused job gives up its parallel slot and its endpoint lock, and gets them back when it is resumed.
+// Each fake transfer waits at pausePoint() until its gate is opened, as a real transfer does between chunks.
+function pausableExecute(gates) {
+  return async (job, signal) => {
+    while (!gates[job.label]) {
+      await signal.pausePoint();
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  };
+}
+
+test('a paused transfer frees its parallel slot so a new transfer can start', async t => {
+  const gates = {};
+  const env = await setup(pausableExecute(gates));
+  t.after(env.cleanup);
+  const add = (label, sessionId) => env.service.enqueue({ operation: 'upload', label, sessionId, localPath: '/x', remotePath: '/y' });
+  const a = await add('A', 's1'); await add('B', 's2'); await add('C', 's3');
+  const stateOf = id => env.service.list().find(job => job.id === id)?.state;
+  await waitFor(() => env.service.list().filter(job => job.state === 'running').length === 3, 'three transfers run');
+  await env.service.control(a, 'pause');
+  const d = await add('D', 's4');
+  await waitFor(() => stateOf(d) === 'running', 'D starts in the slot A gave up');
+  assert.equal(stateOf(a), 'paused');
+  gates.B = gates.C = gates.D = true;
+  await waitFor(() => env.service.list().length === 1, 'B, C and D finish');
+});
+
+test('a resumed transfer waits as queued until a slot is free, then runs again', async t => {
+  const gates = {};
+  const env = await setup(pausableExecute(gates));
+  t.after(env.cleanup);
+  const add = (label, sessionId) => env.service.enqueue({ operation: 'upload', label, sessionId, localPath: '/x', remotePath: '/y' });
+  const a = await add('A', 's1'); const b = await add('B', 's2'); await add('C', 's3'); await add('D', 's4');
+  const stateOf = id => env.service.list().find(job => job.id === id)?.state;
+  await waitFor(() => env.service.list().filter(job => job.state === 'running').length === 3, 'three transfers run');
+  await env.service.control(a, 'pause');
+  await waitFor(() => stateOf(a) === 'paused' && stateOf(env.service.list().find(job => job.label === 'D').id) === 'running', 'A paused, D runs');
+  await env.service.control(a, 'resume');
+  await waitFor(() => stateOf(a) === 'queued', 'A waits for a slot as queued');
+  gates.B = true;
+  await waitFor(() => stateOf(a) === 'running', 'A runs again once B frees a slot');
+  assert.equal(stateOf(b), undefined, 'B has left the queue');
+  for (const label of ['A', 'C', 'D']) gates[label] = true;
+  await waitFor(() => env.service.list().length === 0, 'everything finishes');
+});
+
+test('a paused transfer frees its endpoint lock so a transfer to the same server can start', async t => {
+  const gates = {};
+  const env = await setup(pausableExecute(gates));
+  t.after(env.cleanup);
+  const add = (label, sessionId) => env.service.enqueue({ operation: 'upload', label, sessionId, localPath: '/x', remotePath: '/y' });
+  const a = await add('A', 's1');
+  const stateOf = id => env.service.list().find(job => job.id === id)?.state;
+  await waitFor(() => stateOf(a) === 'running', 'A runs');
+  await env.service.control(a, 'pause');
+  const e = await add('E', 's1');
+  await waitFor(() => env.service.list().find(job => job.id === e)?.state === 'running', 'E runs on the same server while A is paused');
+  gates.E = true;
+  await waitFor(() => env.service.list().length === 1, 'E finishes');
+  await env.service.control(a, 'resume');
+  await waitFor(() => stateOf(a) === 'running', 'A runs again');
+  gates.A = true;
+  await waitFor(() => env.service.list().length === 0, 'A finishes');
+});

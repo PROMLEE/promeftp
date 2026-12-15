@@ -19,6 +19,8 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
   const activeEndpoints = new Set();
   const occupied = new Set();
   const ready = new Map();
+  // Endpoint keys a paused job must hold again before it can continue; waiting jobs keep their place in ready.
+  const readyNeeds = new Map();
   const maxParallel = 3;
   let stopping = false;
   let lastProgressEmit = 0;
@@ -96,7 +98,7 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
   }
   const endpointKeys = job => [...new Set([job.connectionScope || job.sessionId, job.operation === 'remote-copy' ? (job.targetScope || job.targetSessionId) : null].filter(Boolean).map(String))];
   const eligible = job => {
-    if (job.state !== 'queued') return false;
+    if (job.state !== 'queued' || job.active) return false;
     const keys = endpointKeys(job);
     if (keys.some(key => activeEndpoints.has(key))) return false;
     if (job.batchId) {
@@ -111,8 +113,13 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
     occupied.add(job.id);
     const keys = endpointKeys(job);
     keys.forEach(key => activeEndpoints.add(key));
+    // A paused job gives up its parallel slot and endpoint locks (held = false) until it is resumed and gets them back.
+    let held = true;
+    const hold = () => { held = true; occupied.add(job.id); keys.forEach(key => activeEndpoints.add(key)); };
+    const release = () => { held = false; occupied.delete(job.id); keys.forEach(key => activeEndpoints.delete(key)); };
     job.state = 'running'; job.startedAt = Date.now(); job.active = true;
     const controller = new AbortController(); controllers.set(job.id, controller);
+    controller.signal.isHeld = () => held;
     controller.signal.waitForDecision = async request => {
       job.state = 'waiting-conflict'; occupied.delete(job.id);
       await publish(job); pump();
@@ -128,8 +135,28 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
       return answer;
     };
     controller.signal.pausePoint = async () => {
-      while (job.state === 'paused' && !controller.signal.aborted) await new Promise(resolve => setTimeout(resolve, 120));
-      if (controller.signal.aborted) throw Error('Transfer cancelled.');
+      for (;;) {
+        if (controller.signal.aborted) throw Error('Transfer cancelled.');
+        if (job.state === 'paused') {
+          if (held) { release(); pump(); await publish(job); }
+          await new Promise(resolve => setTimeout(resolve, 120));
+          continue;
+        }
+        if (!held) {
+          // Resumed without a slot: show it as queued and wait until pump() gives it a slot and free endpoints.
+          job.state = 'queued'; await publish(job);
+          await new Promise((resolve, reject) => {
+            const abort = () => { ready.delete(job.id); readyNeeds.delete(job.id); reject(Error('Transfer cancelled.')); };
+            controller.signal.addEventListener('abort', abort, { once: true });
+            ready.set(job.id, () => { controller.signal.removeEventListener('abort', abort); hold(); resolve(); });
+            readyNeeds.set(job.id, keys);
+            pump();
+          });
+          continue;
+        }
+        if (job.state !== 'running') { job.state = 'running'; await publish(job); }
+        return;
+      }
     };
     await publish(job);
     try {
@@ -149,8 +176,9 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
       job.state = job.cancel ? 'cancelled' : stoppedByQuit ? 'interrupted' : 'failed'; job.finishedAt = Date.now();
       job.error = stoppedByQuit ? 'PromeFTP quit before this transfer finished.' : String(error.message || error).slice(0, 500);
     } finally {
-      occupied.delete(job.id); ready.delete(job.id);
-      job.active = false; controllers.delete(job.id); keys.forEach(key => activeEndpoints.delete(key));
+      occupied.delete(job.id); ready.delete(job.id); readyNeeds.delete(job.id);
+      job.active = false; controllers.delete(job.id);
+      if (held) keys.forEach(key => activeEndpoints.delete(key));
       settle(job);
       // A rejected publish must not keep the worker or the queue stuck.
       await publish(job).catch(error => console.error('Could not publish transfer state:', error.message));
@@ -161,7 +189,9 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
     if (stopping) return;
     for (const [id, resume] of ready) {
       if (occupied.size >= maxParallel) break;
-      ready.delete(id); occupied.add(id); resume();
+      const needs = readyNeeds.get(id);
+      if (needs?.some(key => activeEndpoints.has(key))) continue;
+      ready.delete(id); readyNeeds.delete(id); occupied.add(id); resume();
     }
     for (const job of jobs.values()) {
       if (occupied.size >= maxParallel) break;
@@ -200,7 +230,7 @@ function createTransferService({ file, historyFile, execute, emit, onBusy = () =
         if (binding) Object.assign(job, binding);
         job.state = 'queued'; job.cancel = false; job.attempt = (job.attempt || 0) + 1; job.error = undefined;
       } else if (action === 'pause' && ['queued', 'running'].includes(job.state)) job.state = 'paused';
-      else if (action === 'resume' && job.state === 'paused') job.state = job.active ? 'running' : 'queued';
+      else if (action === 'resume' && job.state === 'paused') job.state = job.active && controllers.get(job.id)?.signal.isHeld() ? 'running' : 'queued';
       else if (action === 'clear' && terminal.has(job.state)) jobs.delete(id);
       else throw Error('Unsupported transfer action.');
       if (!job.active && finishedStates.has(job.state)) settle(job);
