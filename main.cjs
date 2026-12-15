@@ -1354,17 +1354,22 @@ handle('context-menu', entries => new Promise(resolve => {
 // A request on a stuck connection never gets an answer. The limit keeps the pane's busy flag from staying set,
 // which would leave its toolbar buttons unresponsive until the session is reconnected.
 const sftpRequestTimeout = 60_000;
+// An AbortSignal passed as the last argument lets the caller stop waiting; the server request itself is not cancelled.
 function sftpCall(channel, method, ...args) {
+  const signal = args.at(-1) instanceof AbortSignal ? args.pop() : undefined;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Object.assign(Error('The server did not answer in time. Reconnect and try again.'), { code: 'ETIMEDOUT' })), sftpRequestTimeout);
+    if (signal?.aborted) { reject(Error('Transfer cancelled.')); return; }
+    const abort = () => { clearTimeout(timer); reject(Error('Transfer cancelled.')); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); reject(Object.assign(Error('The server did not answer in time. Reconnect and try again.'), { code: 'ETIMEDOUT' })); }, sftpRequestTimeout);
+    signal?.addEventListener('abort', abort, { once: true });
     try {
       channel[method](...args, (error, value) => {
-        clearTimeout(timer);
+        clearTimeout(timer); signal?.removeEventListener('abort', abort);
         if (error) reject(error);
         else resolve(value);
       });
     } catch (error) {
-      clearTimeout(timer);
+      clearTimeout(timer); signal?.removeEventListener('abort', abort);
       reject(error);
     }
   });
@@ -1375,27 +1380,56 @@ function validName(name) {
 function verifySource(attrs, expected, remote, name) {
   if (expected && (!attrs.isFile() || attrs.size !== expected.size || (remote ? attrs.mtime * 1000 : attrs.mtimeMs) !== expected.modifiedAt)) throw Error(`Source changed since comparison: ${name}. Compare again.`);
 }
-async function upload(channel, local, remote, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision) {
+// Shown on the job when a folder transfer left out links or special files.
+const skippedNote = count => (count ? localized('{count} symbolic links or special files skipped').replace('{count}', String(count)) : undefined);
+// Total size of the regular files under a folder, so a folder job can show one progress bar from the start.
+async function localTreeBytes(directory) {
+  let total = 0;
+  for (const name of await fs.readdir(directory)) {
+    const attributes = await fs.lstat(path.join(directory, name));
+    if (attributes.isDirectory()) total += await localTreeBytes(path.join(directory, name));
+    else if (attributes.isFile()) total += attributes.size;
+  }
+  return total;
+}
+async function remoteTreeBytes(channel, directory) {
+  let total = 0;
+  for (const entry of await sftpCall(channel, 'readdir', directory)) {
+    if (!validName(entry.filename)) continue;
+    if (entry.attrs.isDirectory()) total += await remoteTreeBytes(channel, path.posix.join(directory, entry.filename));
+    else if (entry.attrs.isFile()) total += entry.attrs.size;
+  }
+  return total;
+}
+// Job-level progress for a folder: bytes of finished files plus the current file, against the folder total.
+const folderProgress = (tracker, progress) => ({ bytes: tracker.done + progress.bytes, total: tracker.total, path: progress.path });
+async function upload(channel, local, remote, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision, tracker) {
   await signal?.pausePoint?.();
   if (depth > 50) throw Error('Folder nesting is too deep.');
   if (signal?.aborted) throw Error('Transfer cancelled.');
   const attributes = await fs.lstat(local);
   verifySource(attributes, expectedSource, false, local);
   if (attributes.isDirectory()) {
-    const existing = await sftpCall(channel, 'lstat', remote).catch(error => error.code === 2 ? null : Promise.reject(error));
+    const existing = await sftpCall(channel, 'lstat', remote, signal).catch(error => error.code === 2 ? null : Promise.reject(error));
     if (existing && !existing.isDirectory()) throw Error('Destination is not a folder. ' + remote);
-    if (!existing) await sftpCall(channel, 'mkdir', remote);
+    if (!existing) await sftpCall(channel, 'mkdir', remote, signal);
+    const folder = tracker ?? (depth === 0 ? { total: await localTreeBytes(local), done: 0 } : undefined);
     let skippedCount = 0;
     for (const name of (await fs.readdir(local)).sort((a, b) => a.localeCompare(b))) {
-      const result = await upload(channel, path.join(local, name), path.posix.join(remote, name), depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision);
+      // Links and special files inside a folder are skipped and counted, so the rest of the folder still transfers.
+      const childLocal = path.join(local, name);
+      const childAttributes = await fs.lstat(childLocal);
+      if (!childAttributes.isFile() && !childAttributes.isDirectory()) { skippedCount += 1; continue; }
+      const result = await upload(channel, childLocal, path.posix.join(remote, name), depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision, folder);
+      if (childAttributes.isFile() && folder) folder.done += childAttributes.size;
       skippedCount += result?.skippedCount || (result?.status === 'skipped' ? 1 : 0);
     }
-    return { status: 'completed', skippedCount };
+    return { status: 'completed', skippedCount, note: skippedNote(skippedCount) };
   }
   if (!attributes.isFile()) throw Error('Only regular files and folders can be uploaded. ' + local);
   const comparedRemote = remote;
   let keepBoth = false;
-  const existing = await sftpCall(channel, 'lstat', remote).catch(error => {
+  const existing = await sftpCall(channel, 'lstat', remote, signal).catch(error => {
     if (error.code !== 2) throw error;
     return null;
   });
@@ -1421,7 +1455,7 @@ async function upload(channel, local, remote, depth = 0, signal, progress = () =
   const target = path.posix.join(path.posix.dirname(remote), '.promeftp-' + randomUUID());
   const handle = await sftpCall(channel, 'open', target, 'wx');
   try {
-    await uploadParallel(channel, handle, local, { size: attributes.size, signal, progress });
+    await uploadParallel(channel, handle, local, { size: attributes.size, signal, progress: tracker ? event => progress(folderProgress(tracker, event)) : progress });
     if (signal?.aborted) throw Error('Transfer cancelled.');
     if (expectedSource) verifySource(await fs.lstat(local), expectedSource, false, local);
     if (expectedDestination) {
@@ -1509,25 +1543,30 @@ handle('set-transfer-conflict-policy', async policy => {
   await updateState(next => { if (policy === 'ask') delete next.transferConflictPolicy; else next.transferConflictPolicy = policy; });
   return policy;
 });
-async function download(channel, remote, local, replace = false, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision) {
+async function download(channel, remote, local, replace = false, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision, tracker) {
   await signal?.pausePoint?.();
   if (depth > 50) throw Error('Folder nesting is too deep.');
   if (signal?.aborted) throw Error('Transfer cancelled.');
-  const attributes = await sftpCall(channel, 'lstat', remote);
+  const attributes = await sftpCall(channel, 'lstat', remote, signal);
   verifySource(attributes, expectedSource, true, remote);
   if (attributes.isDirectory()) {
     await fs.mkdir(local, { mode: 0o700, recursive: true });
+    const folder = tracker ?? (depth === 0 ? { total: await remoteTreeBytes(channel, remote), done: 0 } : undefined);
     let skippedCount = 0;
-    for (const entry of (await sftpCall(channel, 'readdir', remote)).sort((a, b) => a.filename.localeCompare(b.filename))) {
+    for (const entry of (await sftpCall(channel, 'readdir', remote, signal)).sort((a, b) => a.filename.localeCompare(b.filename))) {
       const name = entry.filename;
       if (!validName(name)) {
         if (['.', '..'].includes(name)) continue;
         throw Error('Invalid remote name.');
       }
-      const result = await download(channel, path.posix.join(remote, name), path.join(local, name), false, depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision);
+      // Links and special files inside a folder are skipped and counted, so the rest of the folder still transfers.
+      const kind = entry.attrs;
+      if (kind?.mode !== undefined && !kind.isFile?.() && !kind.isDirectory?.()) { skippedCount += 1; continue; }
+      const result = await download(channel, path.posix.join(remote, name), path.join(local, name), false, depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision, folder);
+      if (kind.isFile?.() && folder) folder.done += kind.size;
       skippedCount += result?.skippedCount || (result?.status === 'skipped' ? 1 : 0);
     }
-    return { status: 'completed', skippedCount };
+    return { status: 'completed', skippedCount, note: skippedNote(skippedCount) };
   }
   if (!attributes.isFile()) throw Error('Only regular files and folders can be downloaded. ' + remote);
   const comparedLocal = local;
@@ -1552,7 +1591,7 @@ async function download(channel, remote, local, replace = false, depth = 0, sign
   }
   const temp = path.join(path.dirname(local), '.promeftp-' + randomUUID());
   try {
-    await downloadParallel(channel, remote, temp, { size: attributes.size, signal, progress });
+    await downloadParallel(channel, remote, temp, { size: attributes.size, signal, progress: tracker ? event => progress(folderProgress(tracker, event)) : progress });
     if (signal?.aborted) throw Error('Transfer cancelled.');
     if (expectedSource) verifySource(await sftpCall(channel, 'lstat', remote), expectedSource, true, remote);
     if (expectedDestination) {
@@ -1807,8 +1846,9 @@ handle('compare-apply', async (id, selectedPaths, conflictPolicy = 'ask', reques
     });
     if (controller.signal.aborted) throw Error('Comparison cancelled.');
   } finally { if (requestId) comparisonControllers.delete(requestId); }
+  const checkByPath = new Map(check.map(item => [item.relativePath, item]));
   for (const row of entries) {
-    const current = check.find(item => item.relativePath === row.relativePath);
+    const current = checkByPath.get(row.relativePath);
     if (!current || current.reason !== row.reason || current.source?.size !== row.source?.size || current.source?.modifiedAt !== row.source?.modifiedAt || current.destination?.size !== row.destination?.size || current.destination?.modifiedAt !== row.destination?.modifiedAt) throw Error(`Folder changed since preview: ${row.relativePath}. Compare again.`);
   }
   const ids = [];
@@ -1938,9 +1978,11 @@ handle('local-directory', async directory => {
 handle('local-list', async directory => {
   const resolved = await fs.realpath(directory ? expandHome(directory) : app.getPath('home'));
   const entries = await fs.readdir(resolved, { withFileTypes: true });
-  return { directory: resolved, entries: await Promise.all(entries.filter(entry => entry.isFile() || entry.isDirectory()).map(async entry => {
-    const attributes = await fs.stat(path.join(resolved, entry.name));
-    return { name: entry.name, directory: entry.isDirectory(), size: entry.isFile() ? attributes.size : undefined, modifiedAt: attributes.mtimeMs };
+  return { directory: resolved, entries: await Promise.all(entries.filter(entry => entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()).map(async entry => {
+    const link = entry.isSymbolicLink();
+    // A link is followed with stat, so it shows its target's kind. A dangling link is still listed, without size or time.
+    const attributes = await fs.stat(path.join(resolved, entry.name)).catch(error => { if (link) return null; throw error; });
+    return { name: entry.name, directory: attributes ? attributes.isDirectory() : false, link, size: attributes?.isFile() ? attributes.size : undefined, modifiedAt: attributes?.mtimeMs };
   })) };
 });
 handle('local-mkdir', async (directory, name) => {
@@ -2135,6 +2177,9 @@ handle('sftp', async (id, action, target, name) => {
     try {
       await download(channel, target, local, true);
       preserve = true;
+      // What the remote file looked like when it was opened; the upload must not replace a newer remote version silently.
+      const opened = await sftpCall(channel, 'lstat', target);
+      const openedRemote = { size: opened.size, modifiedAt: opened.mtime * 1000 };
       await promisify(execFile)('/usr/bin/open', ['-t', local]);
       const decision = await dialog.showMessageBox(dialogParent(), {
         type: 'question', message: localized('Save your changes in the editor before uploading.'),
@@ -2145,7 +2190,23 @@ handle('sftp', async (id, action, target, name) => {
         shell.showItemInFolder(local);
         return { savedLocalPath: local };
       }
-      const uploaded = await upload(channel, local, target);
+      let expectedDestination = openedRemote, uploadPolicy;
+      const current = await sftpCall(channel, 'lstat', target).catch(error => error.code === 2 ? null : Promise.reject(error));
+      if (!current || current.size !== openedRemote.size || current.mtime * 1000 !== openedRemote.modifiedAt) {
+        const overwrite = await dialog.showMessageBox(dialogParent(), {
+          type: 'warning', message: localized('The remote file changed after you opened it.'),
+          detail: path.posix.basename(target),
+          buttons: [localized('Keep Local Copy'), localized('Overwrite Remote File')], defaultId: 0, cancelId: 0,
+        });
+        if (overwrite.response !== 1) {
+          shell.showItemInFolder(local);
+          return { savedLocalPath: local, uploadStatus: 'remote-changed' };
+        }
+        // The user chose to overwrite, so the check uses the current remote version and the replace prompt is not asked again.
+        expectedDestination = current ? { size: current.size, modifiedAt: current.mtime * 1000 } : { absent: true };
+        uploadPolicy = 'replace';
+      }
+      const uploaded = await upload(channel, local, target, 0, undefined, undefined, expectedDestination, uploadPolicy);
       if (uploaded?.status !== 'completed') {
         shell.showItemInFolder(local);
         return { savedLocalPath: local, uploadStatus: uploaded?.status || 'failed' };

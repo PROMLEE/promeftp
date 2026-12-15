@@ -34,7 +34,12 @@ async function compare({ sourceRoot, destinationRoot, source, destination, times
     scan(sourceRoot, source, { ...limits, signal, onProgress: track(0) }),
     scan(destinationRoot, destination, { ...limits, signal, onProgress: track(1) }),
   ]);
-  for (const [name, entry] of left) if (entry.type === 'directory') entry.emptyDirectory = ![...left.keys()].some(child => child.startsWith(name + '/'));
+  // Every ancestor of every source row, so each folder's emptiness is one Set lookup instead of a scan of all rows.
+  const parentFolders = new Set();
+  for (const name of left.keys()) {
+    for (let index = name.indexOf('/'); index !== -1; index = name.indexOf('/', index + 1)) parentFolders.add(name.slice(0, index));
+  }
+  for (const [name, entry] of left) if (entry.type === 'directory') entry.emptyDirectory = !parentFolders.has(name);
   const normalizeCollision = value => value.normalize('NFC').toLocaleLowerCase('en-US');
   const indexNames = rows => {
     const index = new Map();
@@ -54,6 +59,8 @@ async function compare({ sourceRoot, destinationRoot, source, destination, times
     const collisionTarget = targetNames.get(normalizeCollision(relativePath));
     const collisionSource = sourceNames.get(normalizeCollision(relativePath));
     if ((collisionTarget && (collisionTarget.size > 1 || !collisionTarget.has(relativePath))) || collisionSource?.size > 1) { reason = 'path-conflict'; operation = 'conflict'; }
+    // Symbolic links are listed but never transferred, so they are not selected and have no operation.
+    else if (sourceEntry?.type === 'link') reason = 'link';
     else if (!destinationEntry) { reason = 'source-only'; operation = 'copy'; }
     else if (!sourceEntry) reason = 'destination-only';
     else if (sourceEntry.type !== destinationEntry.type) { reason = 'type-conflict'; operation = 'conflict'; }

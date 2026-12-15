@@ -620,6 +620,7 @@ different|다름|異なる|不同
 probably-equal|같을 가능성이 높음|同じ可能性が高い|可能相同
 type-conflict|항목 유형 충돌|項目タイプが競合|类型冲突
 path-conflict|대소문자 또는 유니코드 이름 충돌|大文字小文字またはUnicode名の競合|大小写或 Unicode 名称冲突
+link|심볼릭 링크 (전송 안 함)|シンボリックリンク（転送しない）|符号链接（不传输）
 Folders are probably equal.|폴더가 같은 것으로 보입니다.|フォルダは同じようです。|文件夹可能相同。
 items selected|개 항목 선택|件選択|项已选
 Transfer progress|전송 진행률|転送の進行状況|传输进度
@@ -629,6 +630,9 @@ Folder comparison|폴더 비교|フォルダを比較|文件夹比较
 Compare with|비교 대상|比較対象|比较对象
 Destination-only items are preserved.|대상에만 있는 항목은 유지됩니다.|宛先にのみある項目は保持されます。|保留仅存在于目标中的项目。
 Replace the remote file?|원격 파일을 덮어쓸까요?|リモートファイルを置き換えますか？|覆盖远程文件？
+The remote file changed after you opened it.|열어 둔 뒤 원격 파일이 변경되었습니다.|開いた後にリモートファイルが変更されました。|打开后远程文件已更改。
+Overwrite Remote File|원격 파일 덮어쓰기|リモートファイルを上書き|覆盖远程文件
+{count} symbolic links or special files skipped|심볼릭 링크 또는 특수 파일 {count}개를 건너뛰었습니다|シンボリックリンクまたは特殊ファイル {count} 件をスキップしました|已跳过 {count} 个符号链接或特殊文件
 Replace the local file?|로컬 파일을 덮어쓸까요?|ローカルファイルを置き換えますか？|覆盖本地文件？
 Comparing folders|폴더 비교 중|フォルダを比較中|正在比较文件夹
 Cancel comparison|비교 취소|比較をキャンセル|取消比较

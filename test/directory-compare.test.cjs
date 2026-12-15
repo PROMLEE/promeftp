@@ -110,8 +110,42 @@ test('a source name that differs from a destination name only by case is a path 
 test('symbolic links are listed as links and are not followed', async t => {
   const rows = byPath(await run(t, { 'target.txt': 'x', 'link': { link: 'target.txt' } }, {}));
   assert.equal(rows['link'].source.type, 'link');
-  assert.equal(rows['link'].reason, 'source-only');
-  assert.equal(rows['link'].operation, 'copy');
+  assert.equal(rows['link'].reason, 'link');
+  assert.equal(rows['link'].operation, null);
+  assert.equal(rows['link'].selected, false);
+});
+
+// R04: a link row must not look copyable in the preview, and the apply plan must match the selected rows.
+test('a selected symbolic link is not in the apply plan and no row is selected without a plan file', async t => {
+  const rows = await run(t, { 'a.txt': 'a', 'link.txt': { link: 'a.txt' } }, {});
+  const byName = byPath(rows);
+  assert.equal(byName['link.txt'].selected, false);
+  const plan = selectedFilePlan(rows, ['a.txt', 'link.txt']);
+  assert.deepEqual(plan.files.map(row => row.relativePath), ['a.txt']);
+  const selectedRows = rows.filter(row => row.selected).map(row => row.relativePath);
+  assert.deepEqual(selectedRows, ['a.txt']);
+});
+
+// R10: a large compare must stay well under a second on the main thread.
+test('a compare of about 20k rows with 10k folders finishes well under one second', async () => {
+  const folderCount = 10_000;
+  const entriesOf = directory => {
+    if (directory === '/src') return Array.from({ length: folderCount }, (_, i) => ({ name: `d${i}`, directory: true, size: 0, modifiedAt: 0 }));
+    const match = /^\/src\/d(\d+)$/.exec(directory);
+    if (!match) return [];
+    // Every tenth folder is empty; the others hold one file each.
+    if (Number(match[1]) % 10 === 0) return [];
+    return [{ name: 'f.txt', directory: false, size: 1, modifiedAt: 1 }];
+  };
+  const adapter = { join: (base, name) => `${base}/${name}`, async list(directory) { return entriesOf(directory); } };
+  const started = performance.now();
+  const rows = await compare({ sourceRoot: '/src', destinationRoot: '/dst', source: adapter, destination: { join: adapter.join, list: async () => [] }, limits: { maxEntries: 50_000 } });
+  const plan = selectedFilePlan(rows, rows.map(row => row.relativePath));
+  const elapsed = performance.now() - started;
+  assert.equal(rows.length, folderCount + (folderCount - folderCount / 10), '10k folders and 9k files');
+  assert.equal(rows.filter(row => row.source?.emptyDirectory).length, folderCount / 10);
+  assert.equal(plan.files.length, folderCount - folderCount / 10);
+  assert.ok(elapsed < 500, `compare took ${Math.round(elapsed)} ms`);
 });
 
 test('an empty source folder is marked and selected as an empty directory copy', async t => {

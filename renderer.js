@@ -4766,7 +4766,7 @@ function transferRow(job) {
   name.textContent = job.label || job.id;
   name.title = name.textContent;
   const route = document.createElement('small');
-  route.textContent = job.state === 'failed' && job.error ? job.error : transferRoute(job);
+  route.textContent = job.state === 'failed' && job.error ? job.error : [transferRoute(job), job.note].filter(Boolean).join(' · ');
   route.classList.toggle('transfer-error', job.state === 'failed');
   main.append(name, route);
   const progressCell = document.createElement('div');
@@ -4870,7 +4870,7 @@ function updateTransferRow(row, job) {
   name.textContent = job.label || job.id;
   name.title = name.textContent;
   const route = row.querySelector('.transfer-main small');
-  route.textContent = job.state === 'failed' && job.error ? job.error : transferRoute(job);
+  route.textContent = job.state === 'failed' && job.error ? job.error : [transferRoute(job), job.note].filter(Boolean).join(' · ');
   route.classList.toggle('transfer-error', job.state === 'failed');
   if (job.progress?.total) {
     const progress = row.querySelector('.transfer-progress progress');

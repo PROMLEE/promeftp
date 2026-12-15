@@ -290,3 +290,128 @@ test('the history list reloads when a transfer is logged and ignores a slower ea
   assert.match(renderer, /event === 'transfer-history-changed'\) \{ if \(transferView === 'history'\) refreshTransferHistory\(\)/);
   assert.match(renderer, /if \(request !== transferHistoryRequest\) return;/);
 });
+
+// R01: one failed queue-file write must not block later writes, and a publish that rejects must not hold a worker slot.
+test('a failed queue write is logged and later jobs still start', async t => {
+  const env = await setup(async () => {});
+  t.after(env.cleanup);
+  const realWriteFile = fs.writeFile;
+  const errors = [];
+  const realError = console.error;
+  console.error = (...args) => errors.push(args.join(' '));
+  let failNext = true;
+  fs.writeFile = async (file, ...rest) => {
+    if (failNext && String(file).endsWith('.tmp')) { failNext = false; throw Object.assign(Error('no space left'), { code: 'ENOSPC' }); }
+    return realWriteFile(file, ...rest);
+  };
+  try {
+    await env.service.enqueue({ operation: 'upload', label: 'first.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+    await env.service.enqueue({ operation: 'upload', label: 'second.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+  } finally {
+    fs.writeFile = realWriteFile;
+    console.error = realError;
+  }
+  await waitFor(() => env.service.list().length === 0, 'both queued jobs run after the failed write');
+  assert.deepEqual((await env.service.history()).map(entry => entry.label).sort(), ['first.txt', 'second.txt']);
+  assert.ok(errors.some(line => line.includes('no space left')), 'the write error is logged');
+});
+
+test('a publish that rejects still frees the worker so the next job runs', async t => {
+  let fail = true;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'promeftp-transfer-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const service = createTransferService({
+    file: path.join(dir, 'transfers.json'), execute: async () => {},
+    emit: (jobs, job) => { if (fail && job?.state === 'completed') { fail = false; throw Error('emit failed'); } },
+  });
+  await service.start();
+  t.after(() => service.stop());
+  await service.enqueue({ operation: 'upload', label: 'first.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+  await service.enqueue({ operation: 'upload', label: 'second.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+  await waitFor(() => service.list().length === 0, 'second job runs after the first publish rejected');
+});
+
+// R14: a worker stuck in a server call must not hold quit. stop() waits at most stopTimeoutMs, then marks the job interrupted.
+test('stop gives up on a stuck worker and records its job as interrupted', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'promeftp-transfer-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const service = createTransferService({
+    file: path.join(dir, 'transfers.json'), execute: () => new Promise(() => {}), emit: () => {}, stopTimeoutMs: 100,
+  });
+  await service.start();
+  await service.enqueue({ operation: 'upload', label: 'stuck.txt', sessionId: 's1', localPath: '/x', remotePath: '/y' });
+  await waitFor(() => service.list()[0]?.state === 'running', 'the stuck job starts');
+  const started = Date.now();
+  await service.stop();
+  assert.ok(Date.now() - started < 1000, 'stop returns after the timeout, not after the stuck worker');
+  const [job] = service.list();
+  assert.equal(job.state, 'interrupted');
+  assert.equal(job.error, 'PromeFTP quit before this transfer finished.');
+  const saved = JSON.parse(await fs.readFile(path.join(dir, 'transfers.json'), 'utf8'));
+  assert.equal(saved.jobs[0].state, 'interrupted');
+});
+
+// R12: a paused job gives up its parallel slot and its endpoint lock, and gets them back when it is resumed.
+// Each fake transfer waits at pausePoint() until its gate is opened, as a real transfer does between chunks.
+function pausableExecute(gates) {
+  return async (job, signal) => {
+    while (!gates[job.label]) {
+      await signal.pausePoint();
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  };
+}
+
+test('a paused transfer frees its parallel slot so a new transfer can start', async t => {
+  const gates = {};
+  const env = await setup(pausableExecute(gates));
+  t.after(env.cleanup);
+  const add = (label, sessionId) => env.service.enqueue({ operation: 'upload', label, sessionId, localPath: '/x', remotePath: '/y' });
+  const a = await add('A', 's1'); await add('B', 's2'); await add('C', 's3');
+  const stateOf = id => env.service.list().find(job => job.id === id)?.state;
+  await waitFor(() => env.service.list().filter(job => job.state === 'running').length === 3, 'three transfers run');
+  await env.service.control(a, 'pause');
+  const d = await add('D', 's4');
+  await waitFor(() => stateOf(d) === 'running', 'D starts in the slot A gave up');
+  assert.equal(stateOf(a), 'paused');
+  gates.B = gates.C = gates.D = true;
+  await waitFor(() => env.service.list().length === 1, 'B, C and D finish');
+});
+
+test('a resumed transfer waits as queued until a slot is free, then runs again', async t => {
+  const gates = {};
+  const env = await setup(pausableExecute(gates));
+  t.after(env.cleanup);
+  const add = (label, sessionId) => env.service.enqueue({ operation: 'upload', label, sessionId, localPath: '/x', remotePath: '/y' });
+  const a = await add('A', 's1'); const b = await add('B', 's2'); await add('C', 's3'); await add('D', 's4');
+  const stateOf = id => env.service.list().find(job => job.id === id)?.state;
+  await waitFor(() => env.service.list().filter(job => job.state === 'running').length === 3, 'three transfers run');
+  await env.service.control(a, 'pause');
+  await waitFor(() => stateOf(a) === 'paused' && stateOf(env.service.list().find(job => job.label === 'D').id) === 'running', 'A paused, D runs');
+  await env.service.control(a, 'resume');
+  await waitFor(() => stateOf(a) === 'queued', 'A waits for a slot as queued');
+  gates.B = true;
+  await waitFor(() => stateOf(a) === 'running', 'A runs again once B frees a slot');
+  assert.equal(stateOf(b), undefined, 'B has left the queue');
+  for (const label of ['A', 'C', 'D']) gates[label] = true;
+  await waitFor(() => env.service.list().length === 0, 'everything finishes');
+});
+
+test('a paused transfer frees its endpoint lock so a transfer to the same server can start', async t => {
+  const gates = {};
+  const env = await setup(pausableExecute(gates));
+  t.after(env.cleanup);
+  const add = (label, sessionId) => env.service.enqueue({ operation: 'upload', label, sessionId, localPath: '/x', remotePath: '/y' });
+  const a = await add('A', 's1');
+  const stateOf = id => env.service.list().find(job => job.id === id)?.state;
+  await waitFor(() => stateOf(a) === 'running', 'A runs');
+  await env.service.control(a, 'pause');
+  const e = await add('E', 's1');
+  await waitFor(() => env.service.list().find(job => job.id === e)?.state === 'running', 'E runs on the same server while A is paused');
+  gates.E = true;
+  await waitFor(() => env.service.list().length === 1, 'E finishes');
+  await env.service.control(a, 'resume');
+  await waitFor(() => stateOf(a) === 'running', 'A runs again');
+  gates.A = true;
+  await waitFor(() => env.service.list().length === 0, 'A finishes');
+});
