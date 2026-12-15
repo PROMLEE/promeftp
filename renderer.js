@@ -2168,6 +2168,13 @@ api.onSession(({ id, event, value }) => {
     session.prompts.delete(value);
   }
   if (event === 'auth-info') status(session, value);
+  if (event === 'host-key-changed') {
+    session.status.replaceChildren(document.createTextNode(t('Host key changed') + '. ' + t('Accepted because Don’t ask again is on.') + ' '
+      + t('Previous fingerprint') + ' ' + value.previous + ' → ' + t('New fingerprint') + ' ' + value.current));
+    session.status.hidden = false;
+    session.status.classList.remove('error');
+    session.status.classList.add('warning');
+  }
   if (event === 'auth-storage-error' || event === 'history-error') status(session, value, true);
   if (event === 'auto-answer') {
     session.autoReplies.unshift({ ...value, time: Date.now() });

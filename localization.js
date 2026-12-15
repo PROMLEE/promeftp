@@ -766,6 +766,8 @@ Host key trusted automatically|호스트 키 자동 신뢰됨|ホストキーを
 Don’t ask again for this server, even if its key changes|이 서버는 키가 바뀌어도 다시 묻지 않기|このサーバーは鍵が変わっても再確認しない|此服务器即使密钥更改也不再询问
 Verified saved host key|저장된 호스트 키를 확인했습니다|保存済みのホスト鍵を確認しました|已验证保存的主机密钥
 Accepted a changed host key: Don’t ask again is on for this server|바뀐 호스트 키를 승인했습니다: 이 서버는 다시 묻지 않기로 설정되어 있습니다|変更されたホスト鍵を承認しました: このサーバーは再確認しない設定です|已接受更改的主机密钥: 此服务器已设为不再询问
+Host key changed|호스트 키가 바뀌었습니다|ホストキーが変わりました|主机密钥已更改
+Accepted because Don’t ask again is on.|‘다시 묻지 않기’가 켜져 있어 승인했습니다.|「再確認しない」が有効なため承認しました。|因已开启“不再询问”，已接受。
 Linked to a saved workspace|저장된 워크스페이스와 연결됨|保存済みワークスペースと連携中|已关联已保存的工作区
 Rename…|이름 변경…|名前を変更…|重命名…
 Open|열기|開く|打开

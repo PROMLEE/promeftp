@@ -1109,6 +1109,23 @@ handle('disconnect', id => {
   record?.connection?.close();
   syncUpdateBusy();
 });
+// A changed host key accepted under "Don't ask again": the change is recorded in state with the old fingerprint and the
+// time, and reported in the tab (warning style) and as a macOS notification, with old -> new fingerprint.
+async function warnChangedHostKey(id, scope, { previous = '', save }) {
+  const host = scope.replace(/^host:/, '');
+  await updateState(next => hostKeyTrust.recordHostKeyChange(next, scope, previous, save)).catch(() => {});
+  tell(id, 'host-key-changed', { host, previous, current: save });
+  try {
+    const { Notification } = require('electron');
+    if (Notification.isSupported()) {
+      new Notification({
+        title: localized('Host key changed'),
+        body: [host, localized('Accepted because Don’t ask again is on.'),
+          localized('Previous fingerprint') + ' ' + (previous || '-'), localized('New fingerprint') + ' ' + save].join('\n'),
+      }).show();
+    }
+  } catch { /* the tab warning is still shown when notifications are unavailable */ }
+}
 async function showHostKeyPrompt(id, record, config, value) {
   const { fingerprint, accept, host } = openssh.parseHostKeyPrompt(value.prompt) || {};
   const scope = fingerprint && host ? 'host:' + host : '';
@@ -1131,9 +1148,11 @@ async function showHostKeyPrompt(id, record, config, value) {
     scope, legacyScope, fingerprint });
   if (decision) {
     if (decision.save) await remember();
-    // A changed key accepted because the user chose not to be asked again is still reported in the tab.
-    if (reply(accept)) tell(id, 'auth-info', decision.kind === 'changed'
-      ? 'Accepted a changed host key: Don’t ask again is on for this server' : 'Verified saved host key');
+    // A changed key accepted because the user chose not to be asked again is reported loudly, not as a normal status.
+    if (reply(accept)) {
+      if (decision.kind === 'changed') await warnChangedHostKey(id, scope, decision);
+      else tell(id, 'auth-info', 'Verified saved host key');
+    }
     return;
   }
   const controller = new AbortController();
