@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.31</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.31</link>
-      <pubDate>Mon, 14 Dec 2026 07:10:27 +0000</pubDate>
-      <sparkle:version>1.1.31</sparkle:version>
-      <sparkle:shortVersionString>1.1.31</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.32</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.32</link>
+      <pubDate>Tue, 15 Dec 2026 14:31:05 +0000</pubDate>
+      <sparkle:version>1.1.32</sparkle:version>
+      <sparkle:shortVersionString>1.1.32</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Copy the terminal screen&lt;/h2&gt;
-&lt;p&gt;Every terminal pane has a Copy Screen button, and the right-click menu can copy all of the scrollback output.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Copy Screen button&lt;/strong&gt;&lt;br&gt;Every terminal pane has a Copy Screen button next to Search. It copies the rows you can see right now, including the scrolled-back view, to the clipboard. Lines that only wrapped because of the pane width are joined, and a check mark shows briefly after copying.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Copy All Output&lt;/strong&gt;&lt;br&gt;The terminal right-click menu has Copy Screen and Copy All Output under Copy. Copy All Output copies everything in the scrollback, not only the visible rows.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Safer sign-in, transfers and agent shell&lt;/h2&gt;
+&lt;p&gt;Sign-in, host key warnings, terminal triggers, transfers, tabs, translations and the agent shell received safety and reliability fixes.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Safer sign-in&lt;/strong&gt;&lt;br&gt;Password and keyboard-interactive sign-in are tried after keys in a fixed order. A hung sign-in helper is stopped with every process it started. A changed host key shows a warning on the tab and a notification. Removing a profile also forgets its saved sign-in data.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Terminal triggers&lt;/strong&gt;&lt;br&gt;A send trigger answers only the last line that is still waiting for input, so text printed above no longer sets it off again.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Transfers and Edit upload&lt;/strong&gt;&lt;br&gt;If a file opened with Edit changed on the server, PromeFTP asks before overwriting it. Folder transfers skip links and special files and report how many were skipped, show overall progress, and stop without hanging. The Local pane lists symbolic links.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Tabs and windows&lt;/strong&gt;&lt;br&gt;Closing a workspace, or a tab with a running transfer, asks first. A Reconnect button appears after you cancel a sign-in. Long logs are capped in memory, and the export notes dropped lines.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Language and accessibility&lt;/strong&gt;&lt;br&gt;The remaining interface text is translated into Korean, Japanese and Chinese, and dialogs follow the app language. The tab strip works with the arrow, Home and End keys.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Agent shell&lt;/strong&gt;&lt;br&gt;Agent commands run through /bin/sh, one short line each, up to 4,000 bytes. Shell variables do not carry over between commands; the working folder does.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.31"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.32"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.31/PromeFTP-1.1.31-macos-arm64.zip" length="141145983" type="application/octet-stream" sparkle:edSignature="0yXVVrm817R9vXA+n1M5l+ojVpQavKYmg7vqDj3o+Zj9SADc5/Tr92ohaXQP9+eoTaddWsWO56RgxtN2+LLGBA=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.32/PromeFTP-1.1.32-macos-arm64.zip" length="141159471" type="application/octet-stream" sparkle:edSignature="HYAHSfH6XGUw4lJKBw9s3hOzLGoIRLK80JkRDDGFwtxPxbfBAbfRBlSSXXFKdR5emaYE11F57lUSw7nBptjfCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: FVyth7MiVyN0TgLxtQLXnhe00Nn6P/0SWvjKJQbnDq8H83p5ieOR9zPNI8eUfzes2PQ16Ro26Tyy8/BjqOHVAg==
-length: 2709
+edSignature: dXkUDA/dNS3sRvs8+NMPFit+glOv13RPTyUwJHj0rmP3H7vq7sabVnpBrFo1B+8Z8Swdkz6fXzI6nZmynYRECA==
+length: 3800
 -->
