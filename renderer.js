@@ -4955,6 +4955,8 @@ function transferBatchRow(batchId, items) {
 }
 // Transfer rows are kept per job id. A kept row is patched in place while its structure (state, progress bar, error) is unchanged.
 const transferRowCache = new Map();
+// Batch containers are kept per batch id, so a queue update moves or patches them instead of building them again.
+const transferBatchCache = new Map();
 function transferDetailLines(job) {
   return [job.localPath, job.remotePath || job.sourcePath, job.progress?.total && `${formatFileSize(job.progress.bytes || 0)} / ${formatFileSize(job.progress.total)}`, job.error].filter(Boolean);
 }
@@ -4980,17 +4982,48 @@ function updateTransferRow(row, job) {
     return text;
   }));
 }
+// What updateTransferRow writes. A row whose values have not changed is left alone.
+function transferRowValues(job) {
+  return JSON.stringify([job.label || job.id, job.state === 'failed' && job.error ? job.error : transferRoute(job), job.progress?.total,
+    job.progress?.bytes, transferSpeedText(job.progress), transferDetailLines(job)]);
+}
 function transferRowFor(job) {
   const key = String(job.id);
   const structure = transferRowStructure(job);
+  const values = transferRowValues(job);
   const cached = transferRowCache.get(key);
   if (cached?.structure === structure) {
-    updateTransferRow(cached.element, job);
+    if (cached.values !== values) updateTransferRow(cached.element, job);
+    cached.values = values;
     return cached.element;
   }
   const element = transferRow(job);
-  transferRowCache.set(key, { structure, element });
+  transferRowCache.set(key, { structure, element, values });
   return element;
+}
+// The same element lists the same nodes in the same order, so there is nothing to re-attach.
+function sameChildren(parent, nodes) {
+  return parent.children.length === nodes.length && nodes.every((node, index) => parent.children[index] === node);
+}
+// A batch's container is reused. Its summary is rebuilt, and its child rows are re-attached only when their order changes.
+function transferBatchContainer(key, items, openBatches) {
+  const id = String(key);
+  let container = transferBatchCache.get(id);
+  if (!container) {
+    container = document.createElement('details');
+    container.className = 'transfer-batch';
+    container.dataset.batchId = id;
+    const children = document.createElement('div');
+    children.className = 'transfer-children';
+    container.append(document.createElement('summary'), children);
+    transferBatchCache.set(id, container);
+  }
+  container.open = openBatches.has(id) || items.some(transferIsActive);
+  container.firstElementChild.replaceWith(transferBatchRow(key, items));
+  const children = container.querySelector(':scope > .transfer-children');
+  const rows = items.map(transferRowFor);
+  if (!sameChildren(children, rows)) children.replaceChildren(...rows);
+  return container;
 }
 function renderTransferQueue(jobs) {
   if (transferPressActive) {
@@ -5016,19 +5049,10 @@ function renderTransferQueue(jobs) {
   }
   const liveIds = new Set(transferJobs.map(job => String(job.id)));
   for (const key of transferRowCache.keys()) if (!liveIds.has(key)) transferRowCache.delete(key);
-  list.replaceChildren();
-  for (const [key, items] of groups) {
-    if (!items[0].batchId) { list.append(transferRowFor(items[0])); continue; }
-    const container = document.createElement('details');
-    container.className = 'transfer-batch';
-    container.dataset.batchId = String(key);
-    container.open = openBatches.has(String(key)) || items.some(transferIsActive);
-    const children = document.createElement('div');
-    children.className = 'transfer-children';
-    children.append(...items.map(transferRowFor));
-    container.append(transferBatchRow(key, items), children);
-    list.append(container);
-  }
+  const groupIds = new Set([...groups.keys()].map(String));
+  for (const key of transferBatchCache.keys()) if (!groupIds.has(key)) transferBatchCache.delete(key);
+  const nodes = [...groups].map(([key, items]) => items[0].batchId ? transferBatchContainer(key, items, openBatches) : transferRowFor(items[0]));
+  if (!sameChildren(list, nodes)) list.replaceChildren(...nodes);
   spinTransferIcons();
   const activeCount = transferJobs.filter(transferIsActive).length;
   const failedCount = transferJobs.filter(job => job.state === 'failed').length;
