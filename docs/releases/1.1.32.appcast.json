@@ -1,0 +1,31 @@
+{
+  "heading": "Safer sign-in, transfers and agent shell",
+  "summary": "Sign-in, host key warnings, terminal triggers, transfers, tabs, translations and the agent shell received safety and reliability fixes.",
+  "changes": [
+    [
+      "Safer sign-in",
+      "Password and keyboard-interactive sign-in are tried after keys in a fixed order. A hung sign-in helper is stopped with every process it started. A changed host key shows a warning on the tab and a notification. Removing a profile also forgets its saved sign-in data."
+    ],
+    [
+      "Terminal triggers",
+      "A send trigger answers only the last line that is still waiting for input, so text printed above no longer sets it off again."
+    ],
+    [
+      "Transfers and Edit upload",
+      "If a file opened with Edit changed on the server, PromeFTP asks before overwriting it. Folder transfers skip links and special files and report how many were skipped, show overall progress, and stop without hanging. The Local pane lists symbolic links."
+    ],
+    [
+      "Tabs and windows",
+      "Closing a workspace, or a tab with a running transfer, asks first. A Reconnect button appears after you cancel a sign-in. Long logs are capped in memory, and the export notes dropped lines."
+    ],
+    [
+      "Language and accessibility",
+      "The remaining interface text is translated into Korean, Japanese and Chinese, and dialogs follow the app language. The tab strip works with the arrow, Home and End keys."
+    ],
+    [
+      "Agent shell",
+      "Agent commands run through /bin/sh, one short line each, up to 4,000 bytes. Shell variables do not carry over between commands; the working folder does."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
