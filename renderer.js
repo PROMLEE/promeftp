@@ -382,6 +382,7 @@ function activate(id, focus = true) {
     tab.element.classList.toggle('active', tab === selectedTab);
     tab.element.firstElementChild.setAttribute('aria-selected', String(tab === selectedTab));
   }
+  syncTabStops();
   for (const pane of sessions.values()) pane.pane.classList.toggle('focused', pane === session);
   if (session && !session.area.hidden) {
     session.fit.fit();
@@ -472,6 +473,8 @@ homeTab.className = 'home-tab';
 tabs.append(homeTab);
 const tabGroups = document.createElement('div');
 tabGroups.className = 'tab-groups';
+tabGroups.setAttribute('role', 'tablist');
+tabGroups.setAttribute('aria-label', t('Sessions'));
 tabs.append(tabGroups);
 const groupFilter = document.createElement('select');
 groupFilter.className = 'tab-group-filter';
@@ -512,8 +515,7 @@ function renderTabs() {
     const linked = groupWorkspaceIds.has(name);
     group.className = 'tab-group' + (name ? ' named' : '') + (linked ? ' linked' : '');
     if (name) {
-      group.setAttribute('role', 'group');
-      group.setAttribute('aria-label', name);
+      group.setAttribute('role', 'presentation');
       const title = document.createElement('span');
       title.className = 'tab-group-label';
       title.textContent = name;
@@ -555,7 +557,29 @@ function renderTabs() {
   const currentTab = sessions.get(active)?.tabRecord;
     const visibleTabs = tabRecords.filter(tab => selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup));
   if (currentTab && !visibleTabs.includes(currentTab)) activate(visibleTabs[0]?.focus, false);
+  syncTabStops();
 }
+// The tab strip is a tablist with roving focus (review R-10): one tab, the selected one or the first when none is selected,
+// is in the tab order. Left, Right, Home and End move focus between the tabs that are shown, and wrap at the ends.
+function stripTabs() {
+  return [...tabGroups.querySelectorAll('[role=tab]')];
+}
+function syncTabStops(focused) {
+  const buttons = stripTabs();
+  const stop = buttons.includes(focused) ? focused : buttons.find(button => button.getAttribute('aria-selected') === 'true') || buttons[0];
+  for (const button of buttons) button.tabIndex = button === stop ? 0 : -1;
+}
+tabGroups.addEventListener('keydown', event => {
+  const buttons = stripTabs();
+  const index = buttons.indexOf(event.target);
+  if (index < 0) return;
+  const moves = { ArrowRight: (index + 1) % buttons.length, ArrowLeft: (index - 1 + buttons.length) % buttons.length, Home: 0, End: buttons.length - 1 };
+  if (!Object.hasOwn(moves, event.key)) return;
+  event.preventDefault();
+  const next = buttons[moves[event.key]];
+  syncTabStops(next);
+  next.focus();
+});
 function keyboardChoices(dialog, search, list, selector = 'button') {
   dialog.addEventListener('keydown', event => {
     if (event.target !== search && (!list.contains(event.target) || !event.target.matches(selector))) return;
@@ -682,7 +706,7 @@ function renderConfigDirectives(section, container) {
     const row = document.createElement('div');
     row.className = 'ssh-config-directive';
     const key = document.createElement('input');
-    key.value = parsed[2]; key.setAttribute('aria-label', 'SSH config directive');
+    key.value = parsed[2]; key.dataset.directive = ''; key.setAttribute('aria-label', t('SSH config directive'));
     const value = document.createElement('input');
     value.value = parsed[3]; value.setAttribute('aria-label', parsed[2] + ' value');
     const remove = iconButton('trash', 'Remove directive', () => {
@@ -711,7 +735,7 @@ function renderSshConfigEditor() {
   const globalAdd = button(t('Add directive'), () => {
     sshConfigDocument.global.push('\tNewOption value');
     renderSshConfigEditor();
-    const fields = sshConfigSections.querySelectorAll('.ssh-config-directive input[aria-label="SSH config directive"]');
+    const fields = sshConfigSections.querySelectorAll('.ssh-config-directive input[data-directive]');
     fields[fields.length - 1]?.focus(); fields[fields.length - 1]?.select();
   });
   global.classList.toggle('empty', !sshConfigDocument.global.some(configDirective));
@@ -740,7 +764,7 @@ function renderSshConfigEditor() {
     tools.append(button(t('Add directive'), () => {
       section.lines.push('\tNewOption value');
       renderSshConfigEditor();
-      const fields = sshConfigSections.querySelectorAll('.ssh-config-section input[aria-label="SSH config directive"]');
+      const fields = sshConfigSections.querySelectorAll('.ssh-config-section input[data-directive]');
       fields[fields.length - 1]?.focus();
     }));
     if (sshConfigTargetHost && section.value.split(/\s+/).includes(sshConfigTargetHost)) {
@@ -1268,6 +1292,10 @@ function status(session, value, failed = false) {
   session.status.hidden = value === 'Connected' && !failed;
   session.status.classList.toggle('error', failed);
 }
+// Count sentences are whole translated templates, so each language can place the number and choose its own plural wording.
+function queuedTransfersText(count) {
+  return t(count === 1 ? '{count} transfer job queued.' : '{count} transfer jobs queued.').replace('{count}', count);
+}
 // The session log keeps the last sessionLogLimit characters of output as chunks, with a running length, so an append never re-slices
 // the whole log. The text is joined only when the log is exported.
 const sessionLogLimit = 2_000_000;
@@ -1666,6 +1694,7 @@ function makeTab(input, mode, options) {
   const element = document.createElement('div');
   element.className = 'tab';
   element.draggable = true;
+  element.setAttribute('role', 'presentation');
   const record = {
     element, mode, name: options.name || '',
     label: input.label || input.host, group: options.group || '', groupColor: options.groupColor || '', color: options.color || '',
@@ -1958,7 +1987,7 @@ function makeSplit(first, second, axis, initial = 0.5) {
   divider.type = 'button';
   divider.className = 'split-divider';
   divider.setAttribute('role', 'separator');
-  divider.setAttribute('aria-label', 'Resize panes');
+  divider.setAttribute('aria-label', t('Resize panes'));
   divider.setAttribute('aria-orientation', axis === 'row' ? 'vertical' : 'horizontal');
   divider.setAttribute('aria-valuemin', '10');
   divider.setAttribute('aria-valuemax', '90');
@@ -2431,8 +2460,16 @@ function openPreferences(page = 'general') {
 }
 byId('terminal-preferences').addEventListener('click', () => openPreferences());
 byId('rail-pam').addEventListener('click', () => openPreferences('authentication'));
+// The tab group filter and the transfer summary are built with t() when they are drawn, so a language change draws them again
+// (review R-16). Pane toolbars keep the language they were made in until their pane is made again.
+function refreshLocalizedViews() {
+  renderTabs();
+  renderTransferQueue(transferJobs);
+}
 function applyPreferences(settings) {
+  const languageChanged = document.documentElement.lang !== supportedLocale(settings.locale);
   setLocale(settings.locale);
+  if (languageChanged) refreshLocalizedViews();
   if (!settings.terminal) return;
   terminalPreferences = settings.terminal;
   syncTerminalTransparency();
@@ -2666,7 +2703,7 @@ function setupTerminal(session, label) {
   const field = document.createElement('input');
   field.type = 'search';
   field.placeholder = 'Find in terminal';
-  field.setAttribute('aria-label', 'Find in terminal');
+  field.setAttribute('aria-label', t('Find in terminal'));
   function searchFor(previous, incremental = false) {
     if (!field.value) search.clearDecorations();
     else search[previous ? 'findPrevious' : 'findNext'](field.value, {
@@ -2747,20 +2784,20 @@ function setupTerminal(session, label) {
       selectPane();
       const selectedText = terminal.getSelection();
       chooseMenu([
-        ['Copy', () => api['write-clipboard'](terminal.getSelection()), terminal.hasSelection()],
-        ['Copy Screen', () => copyTerminalText(session, visibleScreenText(terminal.buffer.active, terminal.rows), copyScreenButton), true],
-        ['Copy All Output', () => copyTerminalText(session, allOutputText(terminal.buffer.active), copyScreenButton), true],
-        ['Paste', async () => terminal.paste(await api['read-clipboard']()), !session.closed],
-        ['Select All', () => terminal.selectAll()],
+        [t('Copy'), () => api['write-clipboard'](terminal.getSelection()), terminal.hasSelection()],
+        [t('Copy Screen'), () => copyTerminalText(session, visibleScreenText(terminal.buffer.active, terminal.rows), copyScreenButton), true],
+        [t('Copy All Output'), () => copyTerminalText(session, allOutputText(terminal.buffer.active), copyScreenButton), true],
+        [t('Paste'), async () => terminal.paste(await api['read-clipboard']()), !session.closed],
+        [t('Select All'), () => terminal.selectAll()],
         [selectedText.trim() ? t('Create Trigger from Selection…') : t('Terminal Triggers…'), () => showTriggers(session, selectedText)],
         null,
-        ['Find…', showSearch, true, undefined, 'find'],
-        ['Clear Buffer', () => { search.clearDecorations(); terminal.clear(); terminal.focus(); }, true, undefined, 'clear'],
-        ['Clear Scrollback', () => { search.clearDecorations(); terminal.write('\x1b[3J'); terminal.focus(); }],
+        [t('Find…'), showSearch, true, undefined, 'find'],
+        [t('Clear Buffer'), () => { search.clearDecorations(); terminal.clear(); terminal.focus(); }, true, undefined, 'clear'],
+        [t('Clear Scrollback'), () => { search.clearDecorations(); terminal.write('\x1b[3J'); terminal.focus(); }],
         null,
-        ...(session.agent ? [] : [['Split Right', () => splitSession(session, 'row'), true, undefined, 'split'], ['Split Down', () => splitSession(session, 'column'), true, undefined, 'split-down']]),
-        ...(session.mode === 'ssh' && !session.agent ? [null, ['Force Reconnect', () => forceReconnect(session), true, undefined, 'force-reconnect']] : []),
-        ['Close Pane', () => closePane(session)],
+        ...(session.agent ? [] : [[t('Split Right'), () => splitSession(session, 'row'), true, undefined, 'split'], [t('Split Down'), () => splitSession(session, 'column'), true, undefined, 'split-down']]),
+        ...(session.mode === 'ssh' && !session.agent ? [null, [t('Force Reconnect'), () => forceReconnect(session), true, undefined, 'force-reconnect']] : []),
+        [t('Close Pane'), () => closePane(session)],
       ]).catch(error => status(session, error.message, true));
     });
   }
@@ -2901,7 +2938,7 @@ function makeFileLayout(root, directory, ratio) {
   divider.type = 'button';
   divider.className = 'split-divider local-file-divider';
   divider.setAttribute('role', 'separator');
-  divider.setAttribute('aria-label', 'Resize local file pane');
+  divider.setAttribute('aria-label', t('Resize local file pane'));
   divider.setAttribute('aria-orientation', 'vertical');
   divider.setAttribute('aria-valuemin', '20');
   divider.setAttribute('aria-valuemax', '75');
@@ -3197,7 +3234,7 @@ function setupFiles(session) {
       location.select();
     });
     pathSpace.className = 'file-path-space';
-    pathSpace.setAttribute('aria-label', 'Edit folder path');
+    pathSpace.setAttribute('aria-label', t('Edit folder path'));
     pathBar.append(breadcrumbs, pathSpace);
     const favoriteToggle = iconButton('star', 'Add path to favorites', () => toggleFavorite(entry));
     favoriteToggle.setAttribute('aria-pressed', 'false');
@@ -3261,7 +3298,7 @@ function setupFiles(session) {
     treeDivider.className = 'file-tree-divider';
     treeDivider.setAttribute('role', 'separator');
     treeDivider.setAttribute('aria-orientation', 'vertical');
-    treeDivider.setAttribute('aria-label', 'Resize folder tree');
+    treeDivider.setAttribute('aria-label', t('Resize folder tree'));
     treeDivider.setAttribute('aria-valuemin', String(Math.round(fileTreeRatioRange[0] * 100)));
     treeDivider.setAttribute('aria-valuemax', String(Math.round(fileTreeRatioRange[1] * 100)));
     treeDivider.setAttribute('aria-valuenow', String(Math.round(fileTreeRatio * 100)));
@@ -3845,7 +3882,7 @@ function setupFiles(session) {
       showTransferDrawer();
       return;
     }
-    status(session, `${entries.length} transfer job${entries.length === 1 ? '' : 's'} queued.`);
+    status(session, queuedTransfersText(entries.length));
     showTransferDrawer();
   }
 
@@ -3889,7 +3926,7 @@ function setupFiles(session) {
         decisionGroup, decisionTotal: paths.length, decisionIndex: index,
       });
     }
-    status(session, `${paths.length} transfer job${paths.length === 1 ? '' : 's'} queued.`);
+    status(session, queuedTransfersText(paths.length));
     showTransferDrawer();
   }
 
@@ -4025,7 +4062,7 @@ function setupFiles(session) {
       const parent = button(t('..'), () => {});
       parent.className = 'file-name';
       parent.title = 'Parent folder · Double-click to open';
-      parent.setAttribute('aria-label', 'Parent folder (..)');
+      parent.setAttribute('aria-label', t('Parent folder (..)'));
       parent.addEventListener('dblclick', event => { if (!event.shiftKey && !event.metaKey) up(); });
       parent.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); up(); } });
       setFileButtonIcon(parent, 'folder');
@@ -4719,7 +4756,7 @@ async function showFolderCompare(session, layout, remote) {
         if (jobs.length) {
           showTransferDrawer();
           renderTransferQueue(await api['transfer-list']());
-          status(session, `${jobs.length} transfer jobs queued.`);
+          status(session, queuedTransfersText(jobs.length));
         }
       } catch (error) {
         if (dialog.open) { byId('compare-error').textContent = error.message; byId('compare-error').hidden = false; }
@@ -5932,7 +5969,7 @@ function terminalContext(session) {
 }
 function editTrigger(rule) {
   editingTrigger = rule?.id;
-  byId('terminal-trigger-editor-title').textContent = rule ? 'Edit Trigger' : 'Add Trigger';
+  byId('terminal-trigger-editor-title').textContent = rule ? t('Edit Trigger') : t('Add Trigger');
   triggerForm.elements.name.value = rule?.name || '';
   triggerForm.elements.pattern.value = rule?.pattern || '';
   triggerForm.elements.action.value = rule?.action || 'notify';
@@ -5966,7 +6003,7 @@ function promptForTrigger(session, value) {
   field.type = 'text';
   field.maxLength = 1023;
   field.autocomplete = 'off';
-  field.setAttribute('aria-label', 'Trigger response');
+  field.setAttribute('aria-label', t('Trigger response'));
   field.placeholder = 'Type a response';
   field.required = true;
   const send = button(t('Send'), () => {});

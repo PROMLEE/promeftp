@@ -147,3 +147,88 @@ test('R13: no literal message or buttons text in dialog.showMessageBox calls in 
   }
   assert.deepEqual(found, [], `literal dialog text (use localized()):\n${found.join('\n')}`);
 });
+
+// R-15: the messages table is built with Object.fromEntries, so a key that appears twice silently keeps its last row.
+// Each key must appear once, so the translation the reader sees is the one written in the table.
+test('R15: every key appears once in the translation table', () => {
+  const seen = new Map();
+  for (const fields of rows) seen.set(fields[0], (seen.get(fields[0]) || 0) + 1);
+  const duplicates = [...seen].filter(([, count]) => count > 1).map(([key, count]) => `${key} (${count} rows)`);
+  assert.deepEqual(duplicates, [], `duplicate keys in localization.js:\n${duplicates.join('\n')}`);
+});
+
+// R-11: a sentence with a count is one translated template with a placeholder, not an English template literal, so the
+// count and the wording can both change per language. The keys below must have ko, ja and zh rows.
+test('R11: queued-transfer status sentences use translated templates', () => {
+  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const composed = renderer.match(/`\$\{[^`]*transfer job/g) || [];
+  assert.deepEqual(composed, [], 'status sentences with a count are built in an English template literal; use t() with {count}');
+  const missing = [];
+  for (const key of ['{count} transfer job queued.', '{count} transfer jobs queued.', '{queued} of {total} items were queued before the error.']) {
+    const fields = rowByKey.get(key);
+    if (!fields) { missing.push(`${key} (no row)`); continue; }
+    for (const [language, column] of languages) {
+      if (!fields[{ ko: 1, ja: 2, zh: 3 }[column]]?.trim()) missing.push(`${language}: ${key}`);
+    }
+  }
+  assert.deepEqual(missing, [], `missing translations:\n${missing.join('\n')}`);
+});
+
+// R-12: every item of the terminal right-click menu goes through t(), so no label stays English in Korean, Japanese or Chinese.
+// The menu is the chooseMenu([...]) call in the terminal's contextmenu listener. Labels are written as ['Label', handler, ...].
+test('R12: terminal context menu labels go through t()', () => {
+  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const start = renderer.indexOf("area.addEventListener('contextmenu'");
+  const end = renderer.indexOf(']).catch', start);
+  assert.ok(start > 0 && end > start, 'terminal context menu not found');
+  const literalLabels = [...renderer.slice(start, end).matchAll(/\[\s*'([^'\\\n]+)'\s*,/g)].map(match => match[1]);
+  assert.deepEqual(literalLabels, [], `terminal menu labels not wrapped in t(): ${literalLabels.join(', ')}`);
+  const missing = [];
+  for (const key of ['Select All', 'Find…']) {
+    const fields = rowByKey.get(key);
+    if (!fields) { missing.push(`${key} (no row)`); continue; }
+    for (const [language, column] of languages) {
+      if (!fields[{ ko: 1, ja: 2, zh: 3 }[column]]?.trim()) missing.push(`${language}: ${key}`);
+    }
+  }
+  assert.deepEqual(missing, [], `missing translations:\n${missing.join('\n')}`);
+});
+
+// R-14: an aria-label set in code as a literal is read in English even when its text has a translation row, because the
+// load-time walker only reaches attributes that exist at load. A literal whose text has a row must go through t().
+test('R14: literal aria-labels that have a translation row use t()', () => {
+  const found = [];
+  for (const name of fs.readdirSync(root).filter(file => /\.js$/.test(file) && file !== 'localization.js')) {
+    const text = fs.readFileSync(path.join(root, name), 'utf8');
+    for (const match of text.matchAll(/setAttribute\('aria-label', '((?:[^'\\\n]|\\.)+)'\)/g)) {
+      const label = match[1].replace(/\\'/g, "'");
+      if (rowByKey.has(label)) found.push(`${name}: ${label}`);
+    }
+  }
+  assert.deepEqual(found, [], `aria-label literals with a translation row (wrap in t()):\n${found.join('\n')}`);
+});
+
+// R-13: visible text in the trigger editor and the preferences page is translated by the load-time walker, so each
+// sentence needs a row. Brand names and sample text are listed in htmlSamples; they are not translated.
+const htmlSamples = new Set(['PromeFTP', 'OTP', 'SSH', 'GitHub', 'English', 'Aa 0O 1l │ ~ % ls -la', '^Password:$', '\\n', '(?i)', '© 2026 Promlee ·']);
+test('R13: visible text in index.html and preferences.html has translation rows', () => {
+  const missing = [];
+  let checked = 0;
+  for (const name of ['index.html', 'preferences.html']) {
+    const html = fs.readFileSync(path.join(root, name), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+    // Tags are removed with a quote-aware pattern, so a ">" inside an attribute value is not read as text.
+    const texts = html.replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, '\n').split('\n');
+    for (const raw of texts) {
+      const text = raw.replace(/\s+/g, ' ').trim().replace(/&amp;/g, '&');
+      if (!text || !/[A-Za-z]/.test(text) || htmlSamples.has(text)) continue;
+      checked++;
+      if (!rowByKey.has(text)) missing.push(`${name}: ${text}`);
+    }
+  }
+  assert.ok(checked > 100, `only ${checked} text nodes found`);
+  assert.deepEqual(missing, [], `visible text with no translation row:\n${missing.join('\n')}`);
+});
+test('R13: the trigger editor title set at runtime goes through t()', () => {
+  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  assert.ok(!/'Edit Trigger' : 'Add Trigger'/.test(renderer), "renderer sets the trigger editor title as English literals; use t('Edit Trigger') : t('Add Trigger')");
+});

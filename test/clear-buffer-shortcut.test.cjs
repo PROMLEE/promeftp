@@ -35,11 +35,11 @@ test('the alternate label has a translation row in every language', () => {
 });
 
 test('the terminal context menu shows the current key of Clear Buffer, Find and the split items', () => {
-  const menu = renderer.slice(renderer.indexOf("['Find…', showSearch"), renderer.indexOf("['Close Pane'"));
-  assert.match(menu, /\['Find…', showSearch, true, undefined, 'find'\]/);
-  assert.match(menu, /\['Clear Buffer', [^\n]*, true, undefined, 'clear'\]/);
-  assert.match(menu, /'Split Right', [^\n]*'split'\]/);
-  assert.match(menu, /'Split Down', [^\n]*'split-down'\]/);
+  const menu = renderer.slice(renderer.indexOf("[t('Find…'), showSearch"), renderer.indexOf("[t('Close Pane')"));
+  assert.match(menu, /\[t\('Find…'\), showSearch, true, undefined, 'find'\]/);
+  assert.match(menu, /\[t\('Clear Buffer'\), [^\n]*, true, undefined, 'clear'\]/);
+  assert.match(menu, /t\('Split Right'\), [^\n]*'split'\]/);
+  assert.match(menu, /t\('Split Down'\), [^\n]*'split-down'\]/);
   assert.match(renderer, /\.\.\.\(entry\[4\] && \{ shortcutId: entry\[4\] \}\)/);
   assert.match(main, /shortcutById\.has\(id\) \? effectiveShortcut\(id\) : undefined/);
 });

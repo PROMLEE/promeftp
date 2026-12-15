@@ -70,6 +70,7 @@ macOS reserves this shortcut.|macOS가 예약한 단축키입니다.|macOS が�
 A shortcut needs a modifier key.|단축키에는 modifier 키가 하나 이상 필요합니다.|ショートカットには修飾キーが必要です。|快捷键需要一个修饰键。
 This key cannot be used.|이 키는 사용할 수 없습니다.|このキーは使用できません。|无法使用此按键。
 Key diagnostics|키 진단|キー診断|按键诊断
+If a shortcut does nothing, another app may use the same key globally. Turn on key diagnostics to see whether PromeFTP receives the key.|단축키가 동작하지 않으면 다른 앱이 같은 키를 전역으로 쓰고 있을 수 있습니다. 키 진단을 켜면 PromeFTP가 키를 받는지 확인할 수 있습니다.|ショートカットが動作しない場合、別のアプリが同じキーをグローバルに使っている可能性があります。キー診断をオンにすると、PromeFTP がキーを受け取っているか確認できます。|如果快捷键没有反应，可能是其他应用全局占用了同一个按键。开启按键诊断可查看 PromeFTP 是否收到该按键。
 View log|로그 보기|ログを表示|查看日志
 No key events recorded yet.|아직 기록된 키 이벤트가 없습니다.|まだキーイベントは記録されていません。|尚未记录按键事件。
 Move to All Hosts|모든 호스트로 이동|すべてのホストへ移動|移到所有主机
@@ -320,7 +321,6 @@ Agent service stopped|에이전트 서비스가 중지되었습니다|エージ�
 You closed this tab|이 탭을 닫았습니다|このタブを閉じました|您关闭了此标签页
 Authentication was not finished in time|인증이 시간 안에 끝나지 않았습니다|認証が時間内に完了しませんでした|未在规定时间内完成认证
 Authentication was cancelled|인증이 취소되었습니다|認証がキャンセルされました|认证已取消
-Scope|범위|範囲|范围
 User|사용자|ユーザー|用户
 Project|프로젝트|プロジェクト|项目
 Save as New Bookmark|새 북마크로 저장|新しいブックマークとして保存|另存为新书签
@@ -407,6 +407,7 @@ New Host|새 호스트|新規ホスト|新建主机
 New Window|새 창|新規ウインドウ|新建窗口
 Local Shell|로컬 셸|ローカルシェル|本地 Shell
 Close Tab|탭 닫기|タブを閉じる|关闭标签页
+Close Pane|패널 닫기|ペインを閉じる|关闭窗格
 Close Tabs to the Right|오른쪽 탭 닫기|右側のタブを閉じる|关闭右侧标签页
 Close Tabs to the Left|왼쪽 탭 닫기|左側のタブを閉じる|关闭左侧标签页
 Close Other Tabs|다른 탭 모두 닫기|他のタブをすべて閉じる|关闭其他标签页
@@ -427,6 +428,7 @@ Find|찾기|検索|查找
 Split Right|오른쪽으로 분할|右に分割|向右拆分
 Split Down|아래로 분할|下に分割|向下拆分
 Clear Buffer|버퍼 지우기|バッファを消去|清除缓冲区
+Clear Scrollback|스크롤백 지우기|スクロールバックを消去|清除滚动缓冲区
 Increase Font Size|글꼴 키우기|フォントサイズを拡大|增大字号
 Decrease Font Size|글꼴 줄이기|フォントサイズを縮小|减小字号
 Reset Font Size|글꼴 크기 초기화|フォントサイズをリセット|重置字号
@@ -465,7 +467,6 @@ Login string|로그인 문자열|ログイン文字列|登录字符串
 Split at the last @|마지막 @에서 분리|最後の @ で分割|在最后一个 @ 处拆分
 Split address|주소 분리|アドレスを分割|拆分地址
 Clear the User field to use this login string.|이 로그인 문자열을 사용하려면 사용자 필드를 비워 주세요.|このログイン文字列を使うにはユーザ欄を空にしてください。|清空用户字段以使用此登录字符串。
-User|사용자|ユーザ|用户
 Key|키|鍵|密钥
 Default|기본값|デフォルト|默认
 Choose private key|개인 키 선택|秘密鍵を選択|选择私钥
@@ -545,6 +546,14 @@ Enable trigger|트리거 켜기|トリガーを有効化|启用触发器
 Disable trigger|트리거 끄기|トリガーを無効化|停用触发器
 Trigger enabled|트리거를 켰습니다|トリガーを有効にしました|已启用触发器
 Trigger disabled|트리거를 껐습니다|トリガーを無効にしました|已停用触发器
+Match terminal output and choose an action.|터미널 출력과 맞으면 실행할 동작을 고르세요.|ターミナルの出力に一致したときの動作を選びます。|匹配终端输出并选择操作。
+Add Trigger|트리거 추가|トリガーを追加|添加触发器
+Edit Trigger|트리거 편집|トリガーを編集|编辑触发器
+Trigger name|트리거 이름|トリガー名|触发器名称
+Match text or regular expression|일치시킬 텍스트 또는 정규식|一致させるテキストまたは正規表現|匹配的文本或正则表达式
+Apply to|적용 대상|適用先|应用到
+Save Trigger|트리거 저장|トリガーを保存|保存触发器
+OTP command|OTP 명령|OTP コマンド|OTP 命令
 Password saved for this host|이 호스트의 비밀번호를 저장했습니다|このホストのパスワードを保存しました|已保存此主机的密码
 Will save after successful login|로그인에 성공하면 저장합니다|ログイン成功後に保存します|登录成功后保存
 This password will not be saved|이 비밀번호는 저장되지 않습니다|このパスワードは保存されません|此密码不会保存
@@ -571,6 +580,7 @@ Drag pane|패널 끌기|ペインをドラッグ|拖动窗格
 Drag remote pane to rearrange|원격 패널을 끌어 재배치|リモートペインをドラッグして並べ替え|拖动远程窗格以重新排列
 Close pane|패널 닫기|ペインを閉じる|关闭窗格
 Find (⌘F)|찾기 (⌘F)|検索 (⌘F)|查找 (⌘F)
+Find…|찾기…|検索…|查找…
 Previous match|이전 결과|前の一致項目|上一匹配项
 Next match|다음 결과|次の一致項目|下一匹配项
 Close find|검색 닫기|検索を閉じる|关闭查找
@@ -740,7 +750,6 @@ Choose columns|표시 열 선택|表示列を選択|选择列
 Open Folder|폴더 열기|フォルダを開く|打开文件夹
 Refresh Folder|폴더 새로고침|フォルダを更新|刷新文件夹
 New local folder|로컬 폴더 추가|ローカルフォルダを追加|新建本地文件夹
-New remote folder|원격 폴더 추가|リモートフォルダを追加|新建远程文件夹
 Hide hidden files|숨김 파일 숨기기|隠しファイルを隠す|隐藏隐藏文件
 Duplicate Tab|탭 복제|タブを複製|复制标签页
 Rename Tab…|탭 이름 변경…|タブ名を変更…|重命名标签页…
@@ -794,6 +803,7 @@ Copy|복사|コピー|复制
 Copy Path|경로 복사|パスをコピー|复制路径
 Copy Screen|화면 복사|画面をコピー|复制屏幕
 Copy All Output|전체 출력 복사|すべての出力をコピー|复制全部输出
+Select All|모두 선택|すべてを選択|全选
 Copy Bookmark Name|북마크 이름 복사|ブックマーク名をコピー|复制书签名称
 Reveal in Finder|Finder에서 보기|Finderで表示|在 Finder 中显示
 Save your changes in the editor before uploading.|업로드하기 전에 편집기에서 변경 내용을 저장하세요.|アップロードする前に、エディタで変更を保存してください。|上传前请先在编辑器中保存更改。
@@ -806,7 +816,6 @@ Move to Trash|휴지통으로 이동|ゴミ箱に入れる|移到废纸篓
 Move item to Trash?|항목을 휴지통으로 이동할까요?|項目をゴミ箱に入れますか?|将项目移到废纸篓?
 Move {count} items to Trash?|항목 {count}개를 휴지통으로 이동할까요?|{count} 件の項目をゴミ箱に入れますか?|将 {count} 个项目移到废纸篓?
 Get Info|정보 가져오기|情報を見る|显示简介
-Choose columns|열 선택|列を選択|选择列
 ..|..|..|..
 Authentication response|인증 응답|認証への応答|身份验证响应
 Bookmark changes saved|북마크 변경 사항을 저장했습니다|ブックマークの変更を保存しました|已保存书签更改
@@ -855,6 +864,8 @@ PromeFTP uses this choice without asking. Choose Ask each time to see the questi
 Skip|건너뛰기|スキップ|跳过
 Replace|덮어쓰기|置き換え|替换
 Apply to the rest of this transfer|이번 전송의 나머지 항목에도 적용|この転送の残りの項目にも適用|应用于本次传输的其余项目
+{count} transfer job queued.|전송 작업 {count}개를 대기열에 추가했습니다.|転送ジョブを {count} 件キューに追加しました。|已排队 {count} 个传输任务。
+{count} transfer jobs queued.|전송 작업 {count}개를 대기열에 추가했습니다.|転送ジョブを {count} 件キューに追加しました。|已排队 {count} 个传输任务。
 Authentication activity|인증 활동|認証アクティビティ|身份验证活动
 Automatic reply|자동 응답|自動応答|自动回复
 Close effective config|적용된 설정 닫기|有効な設定を閉じる|关闭生效配置
@@ -884,7 +895,7 @@ Split right (⌘D)|오른쪽으로 분할 (⌘D)|右に分割 (⌘D)|向右拆�
 Trigger response|트리거 응답|トリガー応答|触发器回答
 Type a path and press Return|경로를 입력하고 Return을 누르세요|パスを入力して Return キーを押してください|输入路径后按 Return 键
 Use a regular expression|정규식 사용|正規表現を使用|使用正则表达式
-e.g. Password prompt|예: Password 프롬프트|例: Password プロンプト|例如：Password 提示
+e.g. Password prompt|예: 비밀번호 프롬프트|例: パスワードプロンプト|例如：密码提示
 Collapse {name}|{name} 접기|{name} を折りたたむ|折叠 {name}
 Expand {name}|{name} 펼치기|{name} を展開|展开 {name}
 Filter by name|이름으로 필터|名前で絞り込み|按名称筛选
@@ -939,6 +950,7 @@ Commands that print the current one-time code for a question. A bookmark picks o
 The command runs in your login shell, as Terminal does, and must print the code as its last line. Agents use it too when the question matches.|명령은 터미널과 같이 로그인 셸에서 실행되며, 코드를 마지막 줄에 출력해야 합니다. 질문이 맞으면 에이전트도 이 명령을 씁니다.|コマンドはターミナルと同じくログインシェルで実行され、コードを最後の行に出力する必要があります。質問が一致すればエージェントもこのコマンドを使います。|命令与终端一样在登录 shell 中运行，并且必须在最后一行输出验证码。问题匹配时，代理也会使用此命令。
 OTP Commands|OTP 명령|OTP コマンド|OTP 命令
 Add OTP…|OTP 추가…|OTP を追加…|添加 OTP…
+Add|추가|追加|添加
 No OTP commands yet. Add one here, then choose it for a bookmark or for all hosts.|아직 OTP 명령이 없습니다. 여기서 추가한 뒤 북마크나 모든 호스트에 지정하세요.|OTP コマンドはまだありません。ここで追加してから、ブックマークまたは全ホスト用に選んでください。|暂无 OTP 命令。在此添加后，可为书签或所有主机选择它。
 Edit OTP Command|OTP 명령 편집|OTP コマンドを編集|编辑 OTP 命令
 Add OTP Command|OTP 명령 추가|OTP コマンドを追加|添加 OTP 命令
