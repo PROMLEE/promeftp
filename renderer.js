@@ -1268,6 +1268,10 @@ function status(session, value, failed = false) {
   session.status.hidden = value === 'Connected' && !failed;
   session.status.classList.toggle('error', failed);
 }
+// Count sentences are whole translated templates, so each language can place the number and choose its own plural wording.
+function queuedTransfersText(count) {
+  return t(count === 1 ? '{count} transfer job queued.' : '{count} transfer jobs queued.').replace('{count}', count);
+}
 // The session log keeps the last sessionLogLimit characters of output as chunks, with a running length, so an append never re-slices
 // the whole log. The text is joined only when the log is exported.
 const sessionLogLimit = 2_000_000;
@@ -3845,7 +3849,7 @@ function setupFiles(session) {
       showTransferDrawer();
       return;
     }
-    status(session, `${entries.length} transfer job${entries.length === 1 ? '' : 's'} queued.`);
+    status(session, queuedTransfersText(entries.length));
     showTransferDrawer();
   }
 
@@ -3889,7 +3893,7 @@ function setupFiles(session) {
         decisionGroup, decisionTotal: paths.length, decisionIndex: index,
       });
     }
-    status(session, `${paths.length} transfer job${paths.length === 1 ? '' : 's'} queued.`);
+    status(session, queuedTransfersText(paths.length));
     showTransferDrawer();
   }
 
@@ -4719,7 +4723,7 @@ async function showFolderCompare(session, layout, remote) {
         if (jobs.length) {
           showTransferDrawer();
           renderTransferQueue(await api['transfer-list']());
-          status(session, `${jobs.length} transfer jobs queued.`);
+          status(session, queuedTransfersText(jobs.length));
         }
       } catch (error) {
         if (dialog.open) { byId('compare-error').textContent = error.message; byId('compare-error').hidden = false; }

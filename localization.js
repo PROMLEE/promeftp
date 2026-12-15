@@ -851,6 +851,8 @@ PromeFTP uses this choice without asking. Choose Ask each time to see the questi
 Skip|건너뛰기|スキップ|跳过
 Replace|덮어쓰기|置き換え|替换
 Apply to the rest of this transfer|이번 전송의 나머지 항목에도 적용|この転送の残りの項目にも適用|应用于本次传输的其余项目
+{count} transfer job queued.|전송 작업 {count}개를 대기열에 추가했습니다.|転送ジョブを {count} 件キューに追加しました。|已排队 {count} 个传输任务。
+{count} transfer jobs queued.|전송 작업 {count}개를 대기열에 추가했습니다.|転送ジョブを {count} 件キューに追加しました。|已排队 {count} 个传输任务。
 Authentication activity|인증 활동|認証アクティビティ|身份验证活动
 Automatic reply|자동 응답|自動応答|自动回复
 Close effective config|적용된 설정 닫기|有効な設定を閉じる|关闭生效配置

@@ -156,3 +156,20 @@ test('R15: every key appears once in the translation table', () => {
   const duplicates = [...seen].filter(([, count]) => count > 1).map(([key, count]) => `${key} (${count} rows)`);
   assert.deepEqual(duplicates, [], `duplicate keys in localization.js:\n${duplicates.join('\n')}`);
 });
+
+// R-11: a sentence with a count is one translated template with a placeholder, not an English template literal, so the
+// count and the wording can both change per language. The keys below must have ko, ja and zh rows.
+test('R11: queued-transfer status sentences use translated templates', () => {
+  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const composed = renderer.match(/`\$\{[^`]*transfer job/g) || [];
+  assert.deepEqual(composed, [], 'status sentences with a count are built in an English template literal; use t() with {count}');
+  const missing = [];
+  for (const key of ['{count} transfer job queued.', '{count} transfer jobs queued.', '{queued} of {total} items were queued before the error.']) {
+    const fields = rowByKey.get(key);
+    if (!fields) { missing.push(`${key} (no row)`); continue; }
+    for (const [language, column] of languages) {
+      if (!fields[{ ko: 1, ja: 2, zh: 3 }[column]]?.trim()) missing.push(`${language}: ${key}`);
+    }
+  }
+  assert.deepEqual(missing, [], `missing translations:\n${missing.join('\n')}`);
+});
