@@ -5936,7 +5936,7 @@ function terminalContext(session) {
 }
 function editTrigger(rule) {
   editingTrigger = rule?.id;
-  byId('terminal-trigger-editor-title').textContent = rule ? 'Edit Trigger' : 'Add Trigger';
+  byId('terminal-trigger-editor-title').textContent = rule ? t('Edit Trigger') : t('Add Trigger');
   triggerForm.elements.name.value = rule?.name || '';
   triggerForm.elements.pattern.value = rule?.pattern || '';
   triggerForm.elements.action.value = rule?.action || 'notify';

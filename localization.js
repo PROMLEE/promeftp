@@ -70,6 +70,7 @@ macOS reserves this shortcut.|macOS가 예약한 단축키입니다.|macOS が�
 A shortcut needs a modifier key.|단축키에는 modifier 키가 하나 이상 필요합니다.|ショートカットには修飾キーが必要です。|快捷键需要一个修饰键。
 This key cannot be used.|이 키는 사용할 수 없습니다.|このキーは使用できません。|无法使用此按键。
 Key diagnostics|키 진단|キー診断|按键诊断
+If a shortcut does nothing, another app may use the same key globally. Turn on key diagnostics to see whether PromeFTP receives the key.|단축키가 동작하지 않으면 다른 앱이 같은 키를 전역으로 쓰고 있을 수 있습니다. 키 진단을 켜면 PromeFTP가 키를 받는지 확인할 수 있습니다.|ショートカットが動作しない場合、別のアプリが同じキーをグローバルに使っている可能性があります。キー診断をオンにすると、PromeFTP がキーを受け取っているか確認できます。|如果快捷键没有反应，可能是其他应用全局占用了同一个按键。开启按键诊断可查看 PromeFTP 是否收到该按键。
 View log|로그 보기|ログを表示|查看日志
 No key events recorded yet.|아직 기록된 키 이벤트가 없습니다.|まだキーイベントは記録されていません。|尚未记录按键事件。
 Move to All Hosts|모든 호스트로 이동|すべてのホストへ移動|移到所有主机
@@ -545,6 +546,14 @@ Enable trigger|트리거 켜기|トリガーを有効化|启用触发器
 Disable trigger|트리거 끄기|トリガーを無効化|停用触发器
 Trigger enabled|트리거를 켰습니다|トリガーを有効にしました|已启用触发器
 Trigger disabled|트리거를 껐습니다|トリガーを無効にしました|已停用触发器
+Match terminal output and choose an action.|터미널 출력과 맞으면 실행할 동작을 고르세요.|ターミナルの出力に一致したときの動作を選びます。|匹配终端输出并选择操作。
+Add Trigger|트리거 추가|トリガーを追加|添加触发器
+Edit Trigger|트리거 편집|トリガーを編集|编辑触发器
+Trigger name|트리거 이름|トリガー名|触发器名称
+Match text or regular expression|일치시킬 텍스트 또는 정규식|一致させるテキストまたは正規表現|匹配的文本或正则表达式
+Apply to|적용 대상|適用先|应用到
+Save Trigger|트리거 저장|トリガーを保存|保存触发器
+OTP command|OTP 명령|OTP コマンド|OTP 命令
 Password saved for this host|이 호스트의 비밀번호를 저장했습니다|このホストのパスワードを保存しました|已保存此主机的密码
 Will save after successful login|로그인에 성공하면 저장합니다|ログイン成功後に保存します|登录成功后保存
 This password will not be saved|이 비밀번호는 저장되지 않습니다|このパスワードは保存されません|此密码不会保存
@@ -941,6 +950,7 @@ Commands that print the current one-time code for a question. A bookmark picks o
 The command runs in your login shell, as Terminal does, and must print the code as its last line. Agents use it too when the question matches.|명령은 터미널과 같이 로그인 셸에서 실행되며, 코드를 마지막 줄에 출력해야 합니다. 질문이 맞으면 에이전트도 이 명령을 씁니다.|コマンドはターミナルと同じくログインシェルで実行され、コードを最後の行に出力する必要があります。質問が一致すればエージェントもこのコマンドを使います。|命令与终端一样在登录 shell 中运行，并且必须在最后一行输出验证码。问题匹配时，代理也会使用此命令。
 OTP Commands|OTP 명령|OTP コマンド|OTP 命令
 Add OTP…|OTP 추가…|OTP を追加…|添加 OTP…
+Add|추가|追加|添加
 No OTP commands yet. Add one here, then choose it for a bookmark or for all hosts.|아직 OTP 명령이 없습니다. 여기서 추가한 뒤 북마크나 모든 호스트에 지정하세요.|OTP コマンドはまだありません。ここで追加してから、ブックマークまたは全ホスト用に選んでください。|暂无 OTP 命令。在此添加后，可为书签或所有主机选择它。
 Edit OTP Command|OTP 명령 편집|OTP コマンドを編集|编辑 OTP 命令
 Add OTP Command|OTP 명령 추가|OTP コマンドを追加|添加 OTP 命令

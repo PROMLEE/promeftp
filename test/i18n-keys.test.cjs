@@ -207,3 +207,28 @@ test('R14: literal aria-labels that have a translation row use t()', () => {
   }
   assert.deepEqual(found, [], `aria-label literals with a translation row (wrap in t()):\n${found.join('\n')}`);
 });
+
+// R-13: visible text in the trigger editor and the preferences page is translated by the load-time walker, so each
+// sentence needs a row. Brand names and sample text are listed in htmlSamples; they are not translated.
+const htmlSamples = new Set(['PromeFTP', 'OTP', 'SSH', 'GitHub', 'English', 'Aa 0O 1l │ ~ % ls -la', '^Password:$', '\\n', '(?i)', '© 2026 Promlee ·']);
+test('R13: visible text in index.html and preferences.html has translation rows', () => {
+  const missing = [];
+  let checked = 0;
+  for (const name of ['index.html', 'preferences.html']) {
+    const html = fs.readFileSync(path.join(root, name), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+    // Tags are removed with a quote-aware pattern, so a ">" inside an attribute value is not read as text.
+    const texts = html.replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, '\n').split('\n');
+    for (const raw of texts) {
+      const text = raw.replace(/\s+/g, ' ').trim().replace(/&amp;/g, '&');
+      if (!text || !/[A-Za-z]/.test(text) || htmlSamples.has(text)) continue;
+      checked++;
+      if (!rowByKey.has(text)) missing.push(`${name}: ${text}`);
+    }
+  }
+  assert.ok(checked > 100, `only ${checked} text nodes found`);
+  assert.deepEqual(missing, [], `visible text with no translation row:\n${missing.join('\n')}`);
+});
+test('R13: the trigger editor title set at runtime goes through t()', () => {
+  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  assert.ok(!/'Edit Trigger' : 'Add Trigger'/.test(renderer), "renderer sets the trigger editor title as English literals; use t('Edit Trigger') : t('Add Trigger')");
+});
