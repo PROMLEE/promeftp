@@ -82,7 +82,7 @@ in PromeFTP → Settings → Agents.
    starts after the answer. If no answer comes in 2 minutes, the request fails
    with `APPROVAL_TIMEOUT` and the session stays open: ask the user to approve
    again, then retry once.
-   On hosts behind a server access-control gateway, PromeFTP runs the command in an interactive shell, so `stderr` is empty and stderr is merged into stdout. A command there that runs longer than 25 seconds returns `exitCode` null with `reason` `TIMEOUT`, and the session stays open.
+   On hosts behind a server access-control gateway, PromeFTP runs the command with `/bin/sh` on the same connection, so `stderr` is empty and stderr is merged into stdout. `cd` carries over between commands; shell variables do not. A command there that runs longer than 25 seconds returns `exitCode` null with `reason` `TIMEOUT`, and the session stays open.
 6. Inspect rule activity with `promeftp events list --session ID --after 0 --json`.
    Host key events are `hostkey.pinned` (a key the user already trusted) and
    `hostkey.autotrusted` (a key PromeFTP trusted without asking). Its `mode`

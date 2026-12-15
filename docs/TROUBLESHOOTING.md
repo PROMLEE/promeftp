@@ -79,7 +79,7 @@ When an agent reaches an authentication prompt that PromeFTP did not answer, the
 
 ## Agent commands refused by a server gateway
 
-Some servers use an access-control gateway that refuses commands sent over a non-interactive SSH channel, and prints a message such as `406E Commands Access Control is enforced`. PromeFTP detects that refusal when the output is only the refusal line (a few lines at most), reruns the same command once through an interactive shell on the same connection, and keeps using the shell for that host until the app quits. Output that contains other text is returned as it is and never rerun, so a command that already ran is not run twice. The activity log shows `exec.mode` with `shell` once for the host.
+Some servers use an access-control gateway that refuses commands sent over a non-interactive SSH channel, and prints a message such as `406E Commands Access Control is enforced`. PromeFTP detects that refusal when the output is only the refusal line (a few lines at most), reruns the same command once through `/bin/sh` on the same connection, and keeps using the shell for that host until the app quits. Output that contains other text is returned as it is and never rerun, so a command that already ran is not run twice. The activity log shows `exec.mode` with `shell` once for the host.
 
 In shell mode, stdout and stderr are merged, so `stderr` is empty. Interactive full-screen programs such as `vi` or `top` are not supported. A command that reads from standard input waits for input, as it would in a terminal. If a command never finishes, cancel the session or the command. PromeFTP sends Ctrl-C and then closes the shell.
 

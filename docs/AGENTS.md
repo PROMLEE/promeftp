@@ -106,8 +106,11 @@ If no answer comes in 2 minutes, the dialog closes, the request fails with
 
 Some servers sit behind an access-control gateway that refuses non-interactive
 commands, with the message "Commands Access Control is enforced". When that happens,
-PromeFTP runs the same command once through the bookmark's interactive shell on the
-existing connection, and keeps using the shell for that host during the app run.
+PromeFTP runs the same command once through the bookmark's shell on the existing
+connection, and keeps using that shell path for the host during the app run. The
+command runs in `/bin/sh` whatever the login shell is, and `cd` carries over between
+commands. Shell variables and exports do not carry over. A command with an unterminated
+quote returns sh's error with exit code 2.
 In that mode stdout and stderr are merged into stdout, and `stderr` is empty.
 Full-screen programs such as `vi` or `top` are not supported.
 
