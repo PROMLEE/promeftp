@@ -5829,6 +5829,12 @@ function promptForTrigger(session, value) {
   form.className = 'trigger-prompt';
   const title = document.createElement('strong');
   title.textContent = value.name;
+  if (value.line) {
+    title.append(document.createElement('br'));
+    const matched = document.createElement('small');
+    matched.textContent = value.line;
+    title.append(matched);
+  }
   const field = document.createElement('input');
   field.type = 'text';
   field.maxLength = 1023;
@@ -5860,10 +5866,15 @@ function promptForTrigger(session, value) {
   if (active === session.id) field.focus();
 }
 function renderTriggerActivity() {
-  byId('terminal-trigger-activity').replaceChildren(...(triggerSession?.triggerMatches || []).map(({ name, time, action }) => {
+  byId('terminal-trigger-activity').replaceChildren(...(triggerSession?.triggerMatches || []).map(({ name, time, action, line }) => {
     const item = document.createElement('li');
     const result = action === 'sent' ? t('Response sent') : action === 'ask' ? t('Input requested') : t('Matched');
     item.textContent = new Date(time).toLocaleTimeString() + ' · ' + name + ' · ' + result;
+    if (line) {
+      const matched = document.createElement('small');
+      matched.textContent = line;
+      item.append(document.createElement('br'), matched);
+    }
     return item;
   }));
 }

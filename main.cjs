@@ -589,15 +589,16 @@ function scanSessionOutput(record, id, output) {
     }
     return triggerCache.get(rule.id);
   });
-  const { tail, matches } = scanTriggers(record.triggerTail || '', output, compiled);
+  const { tail, matches, lines } = scanTriggers(record.triggerTail || '', output, compiled);
   record.triggerTail = tail;
   for (const rule of matches) {
+    const line = lines.get(rule);
     if (rule.action === 'send') {
       const response = rule.response.replace(/\r\n?/g, '\n');
       const payload = response.replace(/\n/g, '\r') + (response.endsWith('\n') ? '' : '\r');
       sessions.get(id)?.connection?.input(payload);
-      tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: 'sent' });
-    } else tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: rule.action || 'notify' });
+      tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: 'sent', line });
+    } else tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: rule.action || 'notify', line });
   }
 }
 const languages = ['system', 'en', 'ko', 'ja', 'zh-Hans'];
