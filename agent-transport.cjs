@@ -117,6 +117,14 @@ function eligibilityReason(p) {
 function eligible(p) {
   return !eligibilityReason(p);
 }
+// A refusal is the whole output: after trimming, at most 3 non-empty lines, under 500 characters, and one line matches.
+// The exit code does not matter, so a refusal that exits 0 is a refusal too.
+function isGatewayRefusal(result) {
+  if (result.truncated) return false;
+  const text = (result.stdout + result.stderr).trim();
+  const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
+  return lines.length > 0 && lines.length <= 3 && text.length < 500 && lines.some(line => GATEWAY_REFUSAL.test(line));
+}
 function command(value) {
   if (typeof value !== 'string' || !value.trim() || Buffer.byteLength(value) > 1024 ||
       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)) throw problem('INVALID_COMMAND');
@@ -409,16 +417,14 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
       try { mirror('stdout', text); } catch {}
     } }).then(result => ({ stdout: result.text, stderr: '', exitCode: result.exitCode, signal: result.signal, truncated: result.truncated }));
   }
-  // Default is exec. A non-zero exit whose output is a gateway refusal re-runs the same command once in the shell, and
-  // the host stays on the shell path. Any other failure is returned as it is.
+  // Default is exec. A result that is only a gateway refusal re-runs the same command once in the shell, and the host stays
+  // on the shell path. Any other result, including output that merely contains a refusal phrase, is returned as it is.
   function run(s, value, notify, mirror = () => {}) {
     if (ptyOnly.has(s.profile)) return runPty(s, value, notify, mirror);
     return runExec(s, value, notify, mirror).then(result => {
-      const refused = Number.isInteger(result.exitCode) && result.exitCode !== 0 && !result.truncated &&
-        GATEWAY_REFUSAL.test(result.stdout + result.stderr);
-      if (!refused) return result;
+      if (!isGatewayRefusal(result)) return result;
       ptyOnly.add(s.profile);
-      notify('exec.mode', 'shell');
+      notify('exec.mode', JSON.stringify({ mode: 'shell', firstExitCode: result.exitCode }));
       return runPty(s, value, notify, mirror);
     });
   }
@@ -492,4 +498,5 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
   }
   return { eligible, eligibilityReason, resolve, command, catalog, validateGrant, connect, approve, run, download, nextFor };
 }
-module.exports = { createTransport, classifySshFailure, scrubLines, nextSteps, classifyHostKey, autoTrustAllowed, GATEWAY_REFUSAL };
+module.exports = { createTransport, classifySshFailure, scrubLines, nextSteps, classifyHostKey, autoTrustAllowed, GATEWAY_REFUSAL,
+  isGatewayRefusal };

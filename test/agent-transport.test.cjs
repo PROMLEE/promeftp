@@ -974,7 +974,8 @@ test('a gateway refusal of exec re-runs the same command once in the shell and r
   assert.deepEqual(connection.execs, ['uname -a']);
   assert.equal(connection.shells.length, 1);
   assert.equal(connection.shells[0].writes.some(line => line.includes('uname -a')), true);
-  assert.deepEqual(events.filter(([event]) => event === 'exec.mode'), [['exec.mode', 'shell']]);
+  assert.deepEqual(events.filter(([event]) => event === 'exec.mode'),
+    [['exec.mode', JSON.stringify({ mode: 'shell', firstExitCode: 1 })]]);
   // The live view shows the exec attempt as it arrived (the refusal), then the shell output. The result holds only the shell run.
   assert.deepEqual(mirrored, [['stdout', '406E Commands Access Control is enforced\n'], ['stdout', 'hello\n']]);
 });
@@ -1014,13 +1015,44 @@ test('a non-zero exit without a refusal is returned as it is and is not re-run i
   assert.equal(events.includes('exec.mode'), false);
 });
 
-test('a refusal-like text with exit 0 is not a refusal and is not re-run', async () => {
+// A1: the command ran and printed other text, so the refusal phrase is output, not a gateway refusal. Nothing re-runs.
+test('a command whose output has other lines plus a refusal phrase is returned as it is and never re-run', async () => {
   const connection = gatewayConnection();
-  connection.execReply = () => ({ code: 0, out: 'docs: command access control is enforced by the vendor\n' });
+  const out = 'copied a\ncopied b\ncopied c\nsudo: 406E Commands Access Control is enforced\nmake: *** Error 1\n';
+  connection.execReply = () => ({ code: 1, out });
   const { transport } = gatewayTransport();
-  const result = await transport.run(gatewaySession(connection, 'zero-host'), 'echo doc', () => {});
-  assert.equal(result.exitCode, 0);
+  const events = [];
+  const result = await transport.run(gatewaySession(connection, 'side-effect-host'), './release.sh', (event) => events.push(event));
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, out);
+  assert.deepEqual(connection.execs, ['./release.sh']);
   assert.equal(connection.shells.length, 0);
+  assert.equal(events.includes('exec.mode'), false);
+});
+
+// A7: exit 0 with only the refusal text is still a refusal, so the command is run through the shell once.
+test('a refusal that exits 0 with only the refusal text is re-run once in the shell, and the audit shows the exit code', async () => {
+  const connection = gatewayConnection({ reply: () => ({ body: 'ran\n', code: 0 }) });
+  connection.execReply = () => ({ code: 0, out: 'Commands Access Control is enforced\n' });
+  const { transport } = gatewayTransport();
+  const events = [];
+  const result = await transport.run(gatewaySession(connection, 'zero-host'), 'echo doc', (event, detail) => events.push([event, detail]));
+  assert.equal(result.stdout, 'ran\n');
+  assert.equal(connection.shells.length, 1);
+  assert.deepEqual(events, [['exec.mode', JSON.stringify({ mode: 'shell', firstExitCode: 0 })]]);
+});
+
+// The refusal must be the whole output: more than 3 lines, or 500 characters or more, is not a refusal.
+test('a refusal-only output of four lines, or 500 characters or more, is not a gateway refusal', async () => {
+  const { isGatewayRefusal } = require('../agent-transport.cjs');
+  const refusal = '406E Commands Access Control is enforced';
+  assert.equal(isGatewayRefusal({ stdout: `${refusal}\n`, stderr: '', exitCode: 1, truncated: false }), true);
+  assert.equal(isGatewayRefusal({ stdout: `\n\n  ${refusal}  \n\n`, stderr: '', exitCode: 1, truncated: false }), true);
+  assert.equal(isGatewayRefusal({ stdout: `a\nb\n${refusal}\n`, stderr: '', exitCode: 1, truncated: false }), true);
+  assert.equal(isGatewayRefusal({ stdout: `a\nb\nc\n${refusal}\n`, stderr: '', exitCode: 1, truncated: false }), false);
+  assert.equal(isGatewayRefusal({ stdout: `${refusal} ${'x'.repeat(500)}\n`, stderr: '', exitCode: 1, truncated: false }), false);
+  assert.equal(isGatewayRefusal({ stdout: refusal, stderr: '', exitCode: 1, truncated: true }), false);
+  assert.equal(isGatewayRefusal({ stdout: '', stderr: refusal, exitCode: 1, truncated: false }), true);
 });
 
 test('the refusal pattern matches the gateway messages and not ordinary failures', () => {
