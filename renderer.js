@@ -3788,16 +3788,27 @@ function setupFiles(session) {
     const remoteTarget = session.remoteDirectory;
     // One request, one decision group: "apply to the remaining" answers only the conflicts of this request.
     const decisionGroup = crypto.randomUUID();
-    for (const [index, entry] of entries.entries()) {
-      const localPath = localTarget.replace(/\/$/, '') + '/' + entry.name;
-      const remotePath = remoteTarget.replace(/\/$/, '') + '/' + entry.name;
-      const job = remoteSource
-        ? { operation: 'remote-copy', sessionId: remoteSource.id, sourcePath: remoteSource.directory.replace(/\/$/, '') + '/' + entry.name, targetSessionId: session.id, targetDirectory: remoteTarget, label: entry.name }
-        : receiving
-          ? { operation: 'download', sessionId: session.id, remotePath, localPath, label: entry.name }
-          : { operation: 'upload', sessionId: session.id, localPath, remotePath, label: entry.name };
-      // The total and this job's place let the first conflict know how many jobs follow, before they are queued.
-      await api['transfer-enqueue']({ ...job, decisionGroup, decisionTotal: entries.length, decisionIndex: index });
+    byId('transfer-message').hidden = true;
+    let queued = 0;
+    try {
+      for (const [index, entry] of entries.entries()) {
+        const localPath = localTarget.replace(/\/$/, '') + '/' + entry.name;
+        const remotePath = remoteTarget.replace(/\/$/, '') + '/' + entry.name;
+        const job = remoteSource
+          ? { operation: 'remote-copy', sessionId: remoteSource.id, sourcePath: remoteSource.directory.replace(/\/$/, '') + '/' + entry.name, targetSessionId: session.id, targetDirectory: remoteTarget, label: entry.name }
+          : receiving
+            ? { operation: 'download', sessionId: session.id, remotePath, localPath, label: entry.name }
+            : { operation: 'upload', sessionId: session.id, localPath, remotePath, label: entry.name };
+        // The total and this job's place let the first conflict know how many jobs follow, before they are queued.
+        await api['transfer-enqueue']({ ...job, decisionGroup, decisionTotal: entries.length, decisionIndex: index });
+        queued += 1;
+      }
+    } catch (error) {
+      // The first failure stops the batch. Jobs queued before it stay in the queue, and the message says how many they are.
+      const count = t('{queued} of {total} items were queued before the error.').replace('{queued}', queued).replace('{total}', entries.length);
+      showTransferError({ message: error.message + ' ' + count });
+      showTransferDrawer();
+      return;
     }
     status(session, `${entries.length} transfer job${entries.length === 1 ? '' : 's'} queued.`);
     showTransferDrawer();

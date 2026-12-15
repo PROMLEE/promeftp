@@ -414,6 +414,7 @@ Close All Tabs|모든 탭 닫기|すべてのタブを閉じる|关闭所有标�
 Move to New Window|새 창으로 이동|新規ウインドウへ移動|移到新窗口
 Close Tab in Workspace?|워크스페이스의 탭을 닫을까요?|ワークスペースのタブを閉じますか？|关闭工作区中的标签页？
 Closing the entire workspace closes all of its tabs.|워크스페이스 전체를 닫으면 그 안의 모든 탭이 닫힙니다.|ワークスペース全体を閉じると、その中のすべてのタブが閉じられます。|关闭整个工作区会关闭其中的所有标签页。
+{queued} of {total} items were queued before the error.|{total}개 중 {queued}개가 오류 전에 큐에 들어갔습니다.|エラーの前に {total} 件中 {queued} 件がキューに追加されました。|出错前已有 {queued} / {total} 项加入队列。
 Closing this tab interrupts its running and queued transfers.|이 탭을 닫으면 진행 중이거나 대기 중인 전송이 중단됩니다.|このタブを閉じると、実行中と待機中の転送が中断されます。|关闭此标签页会中断其正在进行和排队中的传输。
 Closing this workspace disconnects its live sessions.|워크스페이스를 닫으면 실행 중인 세션의 연결이 끊어집니다.|このワークスペースを閉じると、接続中のセッションが切断されます。|关闭此工作区会断开其中正在使用的会话。
 Auto-update is on, so the saved workspace also loses this tab.|자동 업데이트가 켜져 있어 저장된 워크스페이스에서도 이 탭이 빠집니다.|自動更新がオンのため、保存済みのワークスペースからもこのタブが削除されます。|已开启自动更新，因此已保存的工作区也会失去此标签页。
