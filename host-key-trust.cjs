@@ -6,14 +6,15 @@
 //
 // Returns null when the user must be asked. Otherwise { kind, save }:
 //   kind 'verified': the key is the one the user trusted.
-//   kind 'changed':  the key differs, but the user chose not to be asked again for this server.
+//   kind 'changed':  the key differs, but the user chose not to be asked again for this server. previous: the fingerprint
+//     that was trusted before.
 //   save: the fingerprint to store under scope (a legacy match or a changed key), or '' when nothing changes.
 function savedHostKeyDecision({ trustedHostKeys = {}, hostKeyAutoAccept = {}, scope, legacyScope, fingerprint }) {
   if (!scope || !fingerprint) return null;
   const saved = trustedHostKeys[scope];
   if (saved === fingerprint) return { kind: 'verified', save: '' };
   if (!saved && legacyScope && trustedHostKeys[legacyScope] === fingerprint) return { kind: 'verified', save: fingerprint };
-  if (hostKeyAutoAccept[scope] === true) return { kind: 'changed', save: fingerprint };
+  if (hostKeyAutoAccept[scope] === true) return { kind: 'changed', save: fingerprint, previous: saved || '' };
   return null;
 }
 
@@ -24,4 +25,10 @@ function rememberHostKey(state, scope, fingerprint, alwaysAccept) {
   if (alwaysAccept) (state.hostKeyAutoAccept ??= {})[scope] = true;
 }
 
-module.exports = { savedHostKeyDecision, rememberHostKey };
+// Keeps the record of an accepted changed key: the fingerprint it replaced, the new one and the time of the change. The
+// tab and the macOS notification report the change when it happens.
+function recordHostKeyChange(state, scope, previous, fingerprint, changedAt = Date.now()) {
+  (state.hostKeyChanges ??= {})[scope] = { previous: previous || '', fingerprint, changedAt };
+}
+
+module.exports = { savedHostKeyDecision, rememberHostKey, recordHostKeyChange };

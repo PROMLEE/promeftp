@@ -2168,6 +2168,13 @@ api.onSession(({ id, event, value }) => {
     session.prompts.delete(value);
   }
   if (event === 'auth-info') status(session, value);
+  if (event === 'host-key-changed') {
+    session.status.replaceChildren(document.createTextNode(t('Host key changed') + '. ' + t('Accepted because Don’t ask again is on.') + ' '
+      + t('Previous fingerprint') + ' ' + value.previous + ' → ' + t('New fingerprint') + ' ' + value.current));
+    session.status.hidden = false;
+    session.status.classList.remove('error');
+    session.status.classList.add('warning');
+  }
   if (event === 'auth-storage-error' || event === 'history-error') status(session, value, true);
   if (event === 'auto-answer') {
     session.autoReplies.unshift({ ...value, time: Date.now() });
@@ -5829,6 +5836,12 @@ function promptForTrigger(session, value) {
   form.className = 'trigger-prompt';
   const title = document.createElement('strong');
   title.textContent = value.name;
+  if (value.line) {
+    title.append(document.createElement('br'));
+    const matched = document.createElement('small');
+    matched.textContent = value.line;
+    title.append(matched);
+  }
   const field = document.createElement('input');
   field.type = 'text';
   field.maxLength = 1023;
@@ -5860,10 +5873,15 @@ function promptForTrigger(session, value) {
   if (active === session.id) field.focus();
 }
 function renderTriggerActivity() {
-  byId('terminal-trigger-activity').replaceChildren(...(triggerSession?.triggerMatches || []).map(({ name, time, action }) => {
+  byId('terminal-trigger-activity').replaceChildren(...(triggerSession?.triggerMatches || []).map(({ name, time, action, line }) => {
     const item = document.createElement('li');
     const result = action === 'sent' ? t('Response sent') : action === 'ask' ? t('Input requested') : t('Matched');
     item.textContent = new Date(time).toLocaleTimeString() + ' · ' + name + ' · ' + result;
+    if (line) {
+      const matched = document.createElement('small');
+      matched.textContent = line;
+      item.append(document.createElement('br'), matched);
+    }
     return item;
   }));
 }

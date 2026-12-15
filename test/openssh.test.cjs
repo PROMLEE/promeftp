@@ -226,3 +226,10 @@ test('closing the master kills every open user shell', () => {
   const closeBlock = sshSource.slice(sshSource.indexOf('function close() {'), sshSource.indexOf('function ready() {'));
   assert.match(closeBlock, /for \(const shell of shells\)[\s\S]*shell\.kill\(\)/);
 });
+
+// Auto-reply rules must not drop plain password auth (review R08).
+test('R08: auto-reply rules keep password in PreferredAuthentications; no rules add no option', () => {
+  const { preferredAuthOptions } = require('../openssh.cjs');
+  assert.deepEqual(preferredAuthOptions(true), ['-o', 'PreferredAuthentications=publickey,keyboard-interactive,password']);
+  assert.deepEqual(preferredAuthOptions(false), []);
+});

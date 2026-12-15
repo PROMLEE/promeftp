@@ -1,7 +1,7 @@
 // The saved host-key decision for the app's own SSH and SFTP connections (showHostKeyPrompt in main.cjs).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { savedHostKeyDecision, rememberHostKey } = require('../host-key-trust.cjs');
+const { savedHostKeyDecision, rememberHostKey, recordHostKeyChange } = require('../host-key-trust.cjs');
 
 const scope = 'host:[127.0.0.1]:2222';
 const oldKey = 'SHA256:DDGe0QxNA3pAbDzSN+I0Fxo7an7+OpMDtgs/NMsj7bk';
@@ -17,7 +17,7 @@ test('regression: "don\'t ask again" still applies after the server key changes'
   const state = {};
   rememberHostKey(state, scope, oldKey, true);
   const decision = savedHostKeyDecision({ ...state, scope, fingerprint: newKey });
-  assert.deepEqual(decision, { kind: 'changed', save: newKey });
+  assert.deepEqual(decision, { kind: 'changed', save: newKey, previous: oldKey });
   // The new key is recorded, so the agent and later checks see the key that was accepted.
   rememberHostKey(state, scope, decision.save, false);
   assert.equal(state.trustedHostKeys[scope], newKey);
@@ -48,4 +48,22 @@ test('a key saved under the legacy endpoint scope is verified and moved to the h
   assert.deepEqual(savedHostKeyDecision({ trustedHostKeys: { [legacyScope]: oldKey }, scope, legacyScope, fingerprint: oldKey }),
     { kind: 'verified', save: oldKey });
   assert.equal(savedHostKeyDecision({ trustedHostKeys: { [legacyScope]: oldKey }, scope, legacyScope, fingerprint: newKey }), null);
+});
+
+// A changed key accepted under "Don't ask again" leaves a record of the old and new fingerprints and the time (R15).
+test('R15: an accepted changed key is recorded with the previous fingerprint and the change time', () => {
+  const state = {};
+  rememberHostKey(state, scope, oldKey, true);
+  const decision = savedHostKeyDecision({ ...state, scope, fingerprint: newKey });
+  assert.equal(decision.previous, oldKey);
+  rememberHostKey(state, scope, decision.save, false);
+  recordHostKeyChange(state, scope, decision.previous, decision.save, 1_700_000_000_000);
+  assert.deepEqual(state.hostKeyChanges[scope], { previous: oldKey, fingerprint: newKey, changedAt: 1_700_000_000_000 });
+  assert.equal(state.trustedHostKeys[scope], newKey);
+});
+
+test('R15: a verified key does not produce a change record', () => {
+  const decision = savedHostKeyDecision({ trustedHostKeys: { [scope]: oldKey }, hostKeyAutoAccept: { [scope]: true }, scope, fingerprint: oldKey });
+  assert.equal(decision.kind, 'verified');
+  assert.equal(decision.previous, undefined);
 });

@@ -391,7 +391,9 @@ Report an Issue|문제 신고|問題を報告|报告问题
 Save|저장|保存|保存
 Apply|적용|適用|应用
 Remove|삭제|削除|移除
+Remove saved workspace?|저장된 워크스페이스를 제거할까요?|保存済みワークスペースを削除しますか?|移除已保存的工作区?
 Cancel|취소|キャンセル|取消
+OK|확인|OK|确定
 Quit with open sessions?|연결된 세션이 있습니다. 종료할까요?|接続中のセッションがあります。終了しますか？|有已连接的会话，要退出吗？
 Quitting closes every open session and agent tab.|종료하면 열려 있는 모든 세션과 에이전트 탭이 닫힙니다.|終了すると、開いているすべてのセッションとエージェントタブが閉じます。|退出会关闭所有已打开的会话和智能体标签页。
 Quit|종료|終了|退出
@@ -663,6 +665,8 @@ No favorite folders|즐겨찾는 폴더 없음|お気に入りのフォルダは
 Could not save folder favorite.|폴더 즐겨찾기를 저장할 수 없습니다.|フォルダのお気に入りを保存できません。|无法保存文件夹收藏。
 Rename|이름 변경|名前を変更|重命名
 Delete|삭제|削除|删除
+Delete remote item?|원격 항목을 삭제할까요?|リモートの項目を削除しますか?|删除远程项目?
+Delete {count} remote items?|원격 항목 {count}개를 삭제할까요?|リモートの項目 {count} 件を削除しますか?|删除 {count} 个远程项目?
 Toggle folder tree|폴더 트리 전환|フォルダツリーを切り替え|切换文件夹树
 Show current folder in tree|트리에서 현재 폴더 보기|ツリーで現在のフォルダを表示|在文件夹树中显示当前文件夹
 Refresh|새로고침|更新|刷新
@@ -717,8 +721,13 @@ Disconnected|연결 종료|切断済み|已断开
 Reconnect|다시 연결|再接続|重新连接
 Modified|수정일|更新日時|修改时间
 Size|크기|サイズ|大小
+Permissions|권한|アクセス権|权限
+Owner|소유자|所有者|所有者
+Path|경로|パス|路径
+bytes|바이트|バイト|字节
 Type|종류|種類|类型
 Link|링크|リンク|链接
+Other|기타|その他|其他
 Choose columns|표시 열 선택|表示列を選択|选择列
 Open Folder|폴더 열기|フォルダを開く|打开文件夹
 Refresh Folder|폴더 새로고침|フォルダを更新|刷新文件夹
@@ -766,6 +775,8 @@ Host key trusted automatically|호스트 키 자동 신뢰됨|ホストキーを
 Don’t ask again for this server, even if its key changes|이 서버는 키가 바뀌어도 다시 묻지 않기|このサーバーは鍵が変わっても再確認しない|此服务器即使密钥更改也不再询问
 Verified saved host key|저장된 호스트 키를 확인했습니다|保存済みのホスト鍵を確認しました|已验证保存的主机密钥
 Accepted a changed host key: Don’t ask again is on for this server|바뀐 호스트 키를 승인했습니다: 이 서버는 다시 묻지 않기로 설정되어 있습니다|変更されたホスト鍵を承認しました: このサーバーは再確認しない設定です|已接受更改的主机密钥: 此服务器已设为不再询问
+Host key changed|호스트 키가 바뀌었습니다|ホストキーが変わりました|主机密钥已更改
+Accepted because Don’t ask again is on.|‘다시 묻지 않기’가 켜져 있어 승인했습니다.|「再確認しない」が有効なため承認しました。|因已开启“不再询问”，已接受。
 Linked to a saved workspace|저장된 워크스페이스와 연결됨|保存済みワークスペースと連携中|已关联已保存的工作区
 Rename…|이름 변경…|名前を変更…|重命名…
 Open|열기|開く|打开
@@ -777,7 +788,15 @@ Copy Screen|화면 복사|画面をコピー|复制屏幕
 Copy All Output|전체 출력 복사|すべての出力をコピー|复制全部输出
 Copy Bookmark Name|북마크 이름 복사|ブックマーク名をコピー|复制书签名称
 Reveal in Finder|Finder에서 보기|Finderで表示|在 Finder 中显示
+Save your changes in the editor before uploading.|업로드하기 전에 편집기에서 변경 내용을 저장하세요.|アップロードする前に、エディタで変更を保存してください。|上传前请先在编辑器中保存更改。
+Keep Local Copy|로컬 사본 유지|ローカルのコピーを保持|保留本地副本
+Upload|업로드|アップロード|上传
+The remote file was not updated.|원격 파일이 업데이트되지 않았습니다.|リモートのファイルは更新されませんでした。|远程文件未更新。
+Your edited copy is saved at:|편집한 사본이 다음 위치에 저장되었습니다:|編集したコピーは次の場所に保存されています:|编辑后的副本已保存到:
+Reveal Copy|사본 보기|コピーを表示|显示副本
 Move to Trash|휴지통으로 이동|ゴミ箱に入れる|移到废纸篓
+Move item to Trash?|항목을 휴지통으로 이동할까요?|項目をゴミ箱に入れますか?|将项目移到废纸篓?
+Move {count} items to Trash?|항목 {count}개를 휴지통으로 이동할까요?|{count} 件の項目をゴミ箱に入れますか?|将 {count} 个项目移到废纸篓?
 Get Info|정보 가져오기|情報を見る|显示简介
 Choose columns|열 선택|列を選択|选择列
 ..|..|..|..

@@ -89,3 +89,32 @@ test('an empty rule list matches nothing and keeps the tail', () => {
   assert.deepEqual(result.matches, []);
   assert.equal(result.tail, 'previoustext');
 });
+
+// A send rule types into the shell, so it only fires on the unfinished last line (review R06).
+const sendRule = (pattern, id = pattern) => ({ ...rule(pattern, id), action: 'send' });
+
+test('R06: a send rule does not fire on a line from earlier output that ended with a newline', () => {
+  const trigger = sendRule('Continue\\?');
+  const catted = scanTriggers('', 'line one\nContinue?\nline three\n', [trigger]);
+  assert.deepEqual(catted.matches, []);
+});
+
+test('R06: a send rule fires on the unfinished last line (a prompt waiting for input) and reports that line', () => {
+  const trigger = sendRule('Continue\\?');
+  const prompt = scanTriggers('', 'build done\nContinue? ', [trigger]);
+  assert.deepEqual(prompt.matches, [trigger]);
+  assert.equal(prompt.lines.get(trigger), 'Continue? ');
+});
+
+test('R06: a send rule with a match on an earlier line of a chunk that also ends with an open prompt does not fire', () => {
+  const trigger = sendRule('Continue\\?');
+  const mixed = scanTriggers('', 'Continue?\nnext line still running', [trigger]);
+  assert.deepEqual(mixed.matches, []);
+});
+
+test('R06: notify and ask rules keep firing on any line and report the matched line', () => {
+  const notify = rule('Continue\\?', 'notify');
+  const result = scanTriggers('', 'Continue?\nmore\n', [{ ...notify, action: 'notify' }]);
+  assert.deepEqual(result.matches.map(item => item.id), ['notify']);
+  assert.equal(result.lines.get(result.matches[0]), 'Continue?');
+});

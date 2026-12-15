@@ -164,3 +164,23 @@ test('an exact OTP entry matches a question with trailing spaces and with the pr
   assert.equal(otpMatches(entry, 'Verification code:'), true);
   assert.equal(otpMatches(entry, 'Enter verification code: '), false);
 });
+
+// A timed-out OTP command takes its child processes with it (review R09). The command starts a `sleep` that writes its
+// pid to a file; after the timeout that sleep must be gone too, not only the shell.
+test('R09: a timed-out OTP command kills its child processes as well as the shell', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promeftp-otp-'));
+  const pidFile = path.join(dir, 'pid');
+  try {
+    await assert.rejects(runLoginShell(`sleep 30 & echo $! > '${pidFile}'; wait`, { shell: '/bin/sh', timeout: 400 }), /failed/);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    assert.ok(pid > 0);
+    let alive = true;
+    for (let i = 0; i < 40 && alive; i++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      try { process.kill(pid, 0); } catch { alive = false; }
+    }
+    assert.equal(alive, false, `child sleep ${pid} is still running after the timeout`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

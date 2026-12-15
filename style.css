@@ -16,6 +16,7 @@
   --accent: #245c9b;
   --selection: #dbe8f7;
   --danger: #ad322b;
+  --warning: #8a5300;
   --success: #2e7142;
   /* Favorite folder colors. The neutral family is the default; the values differ by theme. */
   --favorite-charcoal: #2f3338; --favorite-graphite: #5d646e; --favorite-gray: #8a9099; --favorite-silver: #9ba1a9; --favorite-pearl: #c4c8ce;
@@ -54,6 +55,7 @@
     --accent: #a0c9f6;
     --selection: #31455c;
     --danger: #ff9c92;
+    --warning: #ffc978;
     --success: #7fd19a;
     --favorite-charcoal: #d2d6dc; --favorite-graphite: #aeb4bd; --favorite-gray: #8f959e; --favorite-silver: #7b828c; --favorite-pearl: #5b6168;
   }
@@ -279,6 +281,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--space-5); b
 .pane > .status, .pane > .auth-requests { order: 100; }
 .pane > .auth-requests { order: 101; }
 .status { flex: none; padding: var(--space-3) var(--space-6); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.status.warning { color: var(--warning); font-weight: 600; }
 .pane > .status:not([hidden]) { border-top: 1px solid var(--line); }
 .auth-requests { flex: none; max-height: 36%; overflow: auto; padding: var(--space-1) var(--space-6) var(--space-5); }
 .auth-requests:empty { display: none; }
@@ -301,7 +304,7 @@ body.terminal-transparent .auth-requests { background: var(--paper); }
 @media (prefers-color-scheme: dark) {
   .terminal-pane {
     --muted: #a4a9b0; --ink: #eceef0; --field: #26282d; --hover: #33363d; --accent: #a2c3ff;
-    --selection: #38475a; --danger: #ff9c92; --success: #7fd19a;
+    --selection: #38475a; --danger: #ff9c92; --warning: #ffc978; --success: #7fd19a;
   }
 }
 .terminal-area { flex: 1; display: flex; min-height: 0; padding: 0; overflow: hidden; background: transparent; }
