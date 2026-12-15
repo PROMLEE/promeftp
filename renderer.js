@@ -1315,10 +1315,13 @@ async function forceReconnect(session) {
   if (!session || session.agent || !session.input || !['ssh', 'sftp'].includes(session.mode)) return;
   // One confirmation at a time, however many times the shortcut or menu is used while it is open.
   if (document.querySelector('.force-reconnect-dialog[open]')) return;
-  const busy = session.mode === 'ssh' ? session.ready && !session.closed
-    : transferJobs.some(job => [job.sessionId, job.targetSessionId].includes(session.id) && activeTransferStates.includes(job.state));
+  const busy = session.mode === 'ssh' ? session.ready && !session.closed : sessionHasActiveTransfer(session.id);
   if (busy && !(await confirmForceReconnect(session.mode))) return;
   reconnect(session, { force: true });
+}
+// True when a transfer in an interruptible state is bound to this session, as its source or its target.
+function sessionHasActiveTransfer(sessionId) {
+  return transferJobs.some(job => [job.sessionId, job.targetSessionId].includes(sessionId) && activeTransferStates.includes(job.state));
 }
 // Resolves to true when the user chooses Reconnect. Cancel and Escape resolve to false.
 function confirmForceReconnect(mode) {
@@ -1810,12 +1813,16 @@ function confirmDanger(title, body, label) {
 }
 // Closing a tab from its close control or menu. A tab in a workspace with other open tabs asks first: this tab only,
 // the whole workspace, or cancel. A tab that is alone in its workspace closes without asking.
+// A tab whose session has a transfer in progress or queued asks before it closes, as Force Reconnect does.
 async function requestCloseTab(record) {
   const name = record.group;
-  if (!name || workspaceTabs(name).length < 2) { closeTab(record); return; }
-  const choice = await askCloseWorkspaceTab(name);
-  if (choice === 'tab') closeTab(record);
-  else if (choice === 'workspace') closeWorkspace(name);
+  const choice = !name || workspaceTabs(name).length < 2 ? 'tab' : await askCloseWorkspaceTab(name);
+  if (!choice) return;
+  const closing = choice === 'workspace' ? workspaceTabs(name) : [record];
+  const busy = closing.some(tab => [...sessions.values()].some(session => session.tabRecord === tab && sessionHasActiveTransfer(session.id)));
+  if (busy && !(await confirmDanger(t('Close Tab'), t('Closing this tab interrupts its running and queued transfers.'), t('Close Tab')))) return;
+  if (choice === 'workspace') closeWorkspace(name);
+  else closeTab(record);
 }
 // Resolves to 'tab', 'workspace', or null when cancelled.
 function askCloseWorkspaceTab(name) {

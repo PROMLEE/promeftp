@@ -49,7 +49,8 @@ async function closeSecondTabAndChoose(label) {
   return Boolean(document.querySelector('.close-workspace-dialog'));
 }
 const helpers = `window.openWork = ${openWork.toString()}; window.closeSecondTabAndChoose = ${closeSecondTabAndChoose.toString()};
-  window.closeWorkspaceFromMenuAndChoose = ${closeWorkspaceFromMenuAndChoose.toString()};`;
+  window.closeWorkspaceFromMenuAndChoose = ${closeWorkspaceFromMenuAndChoose.toString()};
+  window.closeBusyTabAndChoose = ${closeBusyTabAndChoose.toString()};`;
 
 async function withPage(t, run) {
   if (!chromium) return t.skip('Playwright is not installed');
@@ -183,4 +184,45 @@ test('Close Workspace from the workspace menu does not ask when every session in
     return { asked, count: tabRecords.length };
   });
   assert.deepEqual(result, { asked: false, count: 0 });
+}));
+
+// Closing a tab whose session has a running transfer asks first. Cancel keeps the tab; Close Tab closes it.
+async function closeBusyTabAndChoose(label) {
+  const id = [...sessions.keys()][0];
+  transferJobs = [{ id: 'job-1', sessionId: id, targetSessionId: null, state: 'running' }];
+  const pending = requestCloseTab(tabRecords[0]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const dialog = document.querySelector('.close-workspace-dialog');
+  const asked = Boolean(dialog);
+  if (dialog) [...dialog.querySelectorAll('button')].find(item => item.textContent === label).click();
+  await pending;
+  return { asked, count: tabRecords.length };
+}
+
+const soloTab = `restoreWorkspace({ name: 'Solo', tabs: [{ mode: 'local', input: { label: 'Local Shell' } }], panes: [{ name: 'Only', group: '', tree: 0, focus: 0 }], active: 0 });`;
+
+test('closing a tab with a running transfer asks first, and Close Tab closes it', t => withPage(t, async page => {
+  const result = await page.evaluate(async solo => {
+    eval(solo);
+    return closeBusyTabAndChoose('Close Tab');
+  }, soloTab);
+  assert.deepEqual(result, { asked: true, count: 0 });
+}));
+
+test('cancelling the transfer warning keeps the tab open', t => withPage(t, async page => {
+  const result = await page.evaluate(async solo => {
+    eval(solo);
+    return closeBusyTabAndChoose('Cancel');
+  }, soloTab);
+  assert.deepEqual(result, { asked: true, count: 1 });
+}));
+
+test('a tab with no transfer bound to its session closes without asking', t => withPage(t, async page => {
+  const result = await page.evaluate(solo => {
+    eval(solo);
+    transferJobs = [{ id: 'job-2', sessionId: 'someone-else', targetSessionId: null, state: 'running' }];
+    requestCloseTab(tabRecords[0]);
+    return { count: tabRecords.length, dialog: Boolean(document.querySelector('.close-workspace-dialog')) };
+  }, soloTab);
+  assert.deepEqual(result, { count: 0, dialog: false });
 }));
