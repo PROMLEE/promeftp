@@ -2193,7 +2193,8 @@ api.onSession(({ id, event, value }) => {
       session.closed = true;
       session.auth.replaceChildren();
       session.prompts.clear();
-      status(session, 'Canceled');
+      // Reconnect stays available here, so an SFTP tab can reconnect without the Force Reconnect shortcut.
+      showReconnect(session);
     }).catch(error => status(session, error.message, true))));
     controls.append(actions);
     form.append(label, value.hint === 'confirm' ? field : passwordField(field), controls);

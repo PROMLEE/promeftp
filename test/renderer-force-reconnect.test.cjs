@@ -234,3 +234,19 @@ test('reconnect does nothing for a session that has already closed, so no connec
   });
   assert.deepEqual(result, { sessions: 0, newConnects: 0 });
 }));
+
+test('Cancel at an SFTP auth prompt leaves a Reconnect control in the status line, and it reconnects the pane', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const id = start({ label: 'files', host: 'files' }, 'sftp', {});
+    __emit({ id, event: 'prompt', value: { id: 'p1', prompt: 'Password', hint: 'password' } });
+    const session = sessions.get(id);
+    [...session.auth.querySelectorAll('button')].find(item => item.textContent === 'Cancel').click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const control = [...session.status.querySelectorAll('button')].find(item => item.textContent === 'Reconnect');
+    const shown = { closed: session.closed, control: Boolean(control), visible: !session.status.hidden };
+    control.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return { ...shown, replaced: !sessions.has(id), sessions: sessions.size };
+  });
+  assert.deepEqual(result, { closed: true, control: true, visible: true, replaced: true, sessions: 1 });
+}));
