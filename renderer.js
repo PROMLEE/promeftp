@@ -2460,8 +2460,16 @@ function openPreferences(page = 'general') {
 }
 byId('terminal-preferences').addEventListener('click', () => openPreferences());
 byId('rail-pam').addEventListener('click', () => openPreferences('authentication'));
+// The tab group filter and the transfer summary are built with t() when they are drawn, so a language change draws them again
+// (review R-16). Pane toolbars keep the language they were made in until their pane is made again.
+function refreshLocalizedViews() {
+  renderTabs();
+  renderTransferQueue(transferJobs);
+}
 function applyPreferences(settings) {
+  const languageChanged = document.documentElement.lang !== supportedLocale(settings.locale);
   setLocale(settings.locale);
+  if (languageChanged) refreshLocalizedViews();
   if (!settings.terminal) return;
   terminalPreferences = settings.terminal;
   syncTerminalTransparency();
