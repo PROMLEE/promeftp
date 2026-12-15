@@ -21,6 +21,11 @@ function stubBridge() {
     return (...args) => {
       window.__calls.push({ name, args });
       if (name === 'open-tabs-window') return Promise.resolve(true);
+      // The native context menu picks the entry whose label is window.__menuPick.
+      if (name === 'context-menu') {
+        const pick = args[0].findIndex(item => item && item.label === window.__menuPick);
+        return Promise.resolve(pick >= 0 ? args[0][pick].id : null);
+      }
       return Promise.resolve(name in defaults ? defaults[name] : null);
     };
   } });
@@ -43,7 +48,8 @@ async function closeSecondTabAndChoose(label) {
   await pending;
   return Boolean(document.querySelector('.close-workspace-dialog'));
 }
-const helpers = `window.openWork = ${openWork.toString()}; window.closeSecondTabAndChoose = ${closeSecondTabAndChoose.toString()};`;
+const helpers = `window.openWork = ${openWork.toString()}; window.closeSecondTabAndChoose = ${closeSecondTabAndChoose.toString()};
+  window.closeWorkspaceFromMenuAndChoose = ${closeWorkspaceFromMenuAndChoose.toString()};`;
 
 async function withPage(t, run) {
   if (!chromium) return t.skip('Playwright is not installed');
@@ -136,4 +142,45 @@ test('closing the active tab of a filtered workspace selects its neighbour in th
     return { count: tabRecords.length, activeIsWorkOne: visibleActive === tabRecords[0], shownRoot: !tabRecords[0].root.hidden };
   });
   assert.deepEqual(result, { count: 2, activeIsWorkOne: true, shownRoot: true });
+}));
+
+// Picks "Close Workspace" from the workspace label's menu, then clicks the dialog button with this label, if a dialog opens.
+// Resolves to whether a confirmation dialog appeared.
+async function closeWorkspaceFromMenuAndChoose(label) {
+  window.__menuPick = 'Close Workspace';
+  document.querySelector('.tab-group-label').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  for (let i = 0; i < 100 && !document.querySelector('.close-workspace-dialog'); i++) await new Promise(resolve => setTimeout(resolve, 5));
+  const dialog = document.querySelector('.close-workspace-dialog');
+  if (!dialog) return false;
+  [...dialog.querySelectorAll('button')].find(item => item.textContent === label).click();
+  for (let i = 0; i < 100 && document.querySelector('.close-workspace-dialog'); i++) await new Promise(resolve => setTimeout(resolve, 5));
+  return true;
+}
+
+test('Close Workspace from the workspace menu asks first when a tab has a live session, and Cancel keeps the tabs', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    openWork();
+    const asked = await closeWorkspaceFromMenuAndChoose('Cancel');
+    return { asked, count: tabRecords.length };
+  });
+  assert.deepEqual(result, { asked: true, count: 2 });
+}));
+
+test('Close Workspace from the workspace menu closes every tab after confirmation', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    openWork();
+    const asked = await closeWorkspaceFromMenuAndChoose('Close Entire Workspace');
+    return { asked, count: tabRecords.length };
+  });
+  assert.deepEqual(result, { asked: true, count: 0 });
+}));
+
+test('Close Workspace from the workspace menu does not ask when every session in the workspace has ended', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    openWork();
+    for (const session of sessions.values()) session.closed = true;
+    const asked = await closeWorkspaceFromMenuAndChoose('Close Entire Workspace');
+    return { asked, count: tabRecords.length };
+  });
+  assert.deepEqual(result, { asked: false, count: 0 });
 }));

@@ -544,7 +544,7 @@ function renderTabs() {
           [t('Remove Tabs from Workspace'), () => { for (const tab of entries) tab.group = ''; groupWorkspaceIds.delete(name); if (selectedTabGroup === name) selectedTabGroup = '_'; renderTabs(); activate(active, false); }],
           null,
           [t('Move Workspace to New Window'), () => moveWorkspaceToNewWindow(name).catch(showError), entries.some(tab => !tab.agent)],
-          [t('Close Workspace'), () => closeWorkspace(name)],
+          [t('Close Workspace'), () => requestCloseWorkspace(name).catch(showError)],
         ]);
       });
       group.append(title);
@@ -1774,6 +1774,39 @@ function releaseAutoUpdateFor(name) {
 function closeWorkspace(name) {
   releaseAutoUpdateFor(name);
   closeTabs(workspaceTabs(name));
+}
+// The workspace menu's Close Workspace. A workspace with a live session asks first, because closing it disconnects that session.
+async function requestCloseWorkspace(name) {
+  const live = [...sessions.values()].some(session => !session.closed && workspaceTabs(name).includes(session.tabRecord));
+  if (live && !(await confirmDanger(t('Close Workspace'), name + ' · ' + t('Closing this workspace disconnects its live sessions.'),
+    t('Close Entire Workspace')))) return;
+  closeWorkspace(name);
+}
+// A confirmation in the close-workspace dialog style. Resolves to true when the danger button is chosen; Cancel and Escape resolve to false.
+function confirmDanger(title, body, label) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'close-workspace-dialog';
+    dialog.dataset.blocking = '';
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const text = document.createElement('p');
+    text.className = 'close-workspace-body';
+    text.textContent = body;
+    const actions = document.createElement('div');
+    actions.className = 'close-workspace-actions';
+    let confirmed = false;
+    const danger = button(label, () => { confirmed = true; dialog.close(); });
+    danger.classList.add('danger');
+    actions.append(button(t('Cancel'), () => dialog.close()), danger);
+    form.append(heading, text, actions);
+    dialog.append(form);
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(confirmed); }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 // Closing a tab from its close control or menu. A tab in a workspace with other open tabs asks first: this tab only,
 // the whole workspace, or cancel. A tab that is alone in its workspace closes without asking.
