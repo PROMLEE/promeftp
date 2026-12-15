@@ -320,7 +320,6 @@ Agent service stopped|에이전트 서비스가 중지되었습니다|エージ�
 You closed this tab|이 탭을 닫았습니다|このタブを閉じました|您关闭了此标签页
 Authentication was not finished in time|인증이 시간 안에 끝나지 않았습니다|認証が時間内に完了しませんでした|未在规定时间内完成认证
 Authentication was cancelled|인증이 취소되었습니다|認証がキャンセルされました|认证已取消
-Scope|범위|範囲|范围
 User|사용자|ユーザー|用户
 Project|프로젝트|プロジェクト|项目
 Save as New Bookmark|새 북마크로 저장|新しいブックマークとして保存|另存为新书签
@@ -465,7 +464,6 @@ Login string|로그인 문자열|ログイン文字列|登录字符串
 Split at the last @|마지막 @에서 분리|最後の @ で分割|在最后一个 @ 处拆分
 Split address|주소 분리|アドレスを分割|拆分地址
 Clear the User field to use this login string.|이 로그인 문자열을 사용하려면 사용자 필드를 비워 주세요.|このログイン文字列を使うにはユーザ欄を空にしてください。|清空用户字段以使用此登录字符串。
-User|사용자|ユーザ|用户
 Key|키|鍵|密钥
 Default|기본값|デフォルト|默认
 Choose private key|개인 키 선택|秘密鍵を選択|选择私钥
@@ -740,7 +738,6 @@ Choose columns|표시 열 선택|表示列を選択|选择列
 Open Folder|폴더 열기|フォルダを開く|打开文件夹
 Refresh Folder|폴더 새로고침|フォルダを更新|刷新文件夹
 New local folder|로컬 폴더 추가|ローカルフォルダを追加|新建本地文件夹
-New remote folder|원격 폴더 추가|リモートフォルダを追加|新建远程文件夹
 Hide hidden files|숨김 파일 숨기기|隠しファイルを隠す|隐藏隐藏文件
 Duplicate Tab|탭 복제|タブを複製|复制标签页
 Rename Tab…|탭 이름 변경…|タブ名を変更…|重命名标签页…
@@ -806,7 +803,6 @@ Move to Trash|휴지통으로 이동|ゴミ箱に入れる|移到废纸篓
 Move item to Trash?|항목을 휴지통으로 이동할까요?|項目をゴミ箱に入れますか?|将项目移到废纸篓?
 Move {count} items to Trash?|항목 {count}개를 휴지통으로 이동할까요?|{count} 件の項目をゴミ箱に入れますか?|将 {count} 个项目移到废纸篓?
 Get Info|정보 가져오기|情報を見る|显示简介
-Choose columns|열 선택|列を選択|选择列
 ..|..|..|..
 Authentication response|인증 응답|認証への応答|身份验证响应
 Bookmark changes saved|북마크 변경 사항을 저장했습니다|ブックマークの変更を保存しました|已保存书签更改

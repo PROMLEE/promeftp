@@ -147,3 +147,12 @@ test('R13: no literal message or buttons text in dialog.showMessageBox calls in 
   }
   assert.deepEqual(found, [], `literal dialog text (use localized()):\n${found.join('\n')}`);
 });
+
+// R-15: the messages table is built with Object.fromEntries, so a key that appears twice silently keeps its last row.
+// Each key must appear once, so the translation the reader sees is the one written in the table.
+test('R15: every key appears once in the translation table', () => {
+  const seen = new Map();
+  for (const fields of rows) seen.set(fields[0], (seen.get(fields[0]) || 0) + 1);
+  const duplicates = [...seen].filter(([, count]) => count > 1).map(([key, count]) => `${key} (${count} rows)`);
+  assert.deepEqual(duplicates, [], `duplicate keys in localization.js:\n${duplicates.join('\n')}`);
+});
