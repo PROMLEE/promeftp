@@ -1382,7 +1382,28 @@ function verifySource(attrs, expected, remote, name) {
 }
 // Shown on the job when a folder transfer left out links or special files.
 const skippedNote = count => (count ? localized('{count} symbolic links or special files skipped').replace('{count}', String(count)) : undefined);
-async function upload(channel, local, remote, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision) {
+// Total size of the regular files under a folder, so a folder job can show one progress bar from the start.
+async function localTreeBytes(directory) {
+  let total = 0;
+  for (const name of await fs.readdir(directory)) {
+    const attributes = await fs.lstat(path.join(directory, name));
+    if (attributes.isDirectory()) total += await localTreeBytes(path.join(directory, name));
+    else if (attributes.isFile()) total += attributes.size;
+  }
+  return total;
+}
+async function remoteTreeBytes(channel, directory) {
+  let total = 0;
+  for (const entry of await sftpCall(channel, 'readdir', directory)) {
+    if (!validName(entry.filename)) continue;
+    if (entry.attrs.isDirectory()) total += await remoteTreeBytes(channel, path.posix.join(directory, entry.filename));
+    else if (entry.attrs.isFile()) total += entry.attrs.size;
+  }
+  return total;
+}
+// Job-level progress for a folder: bytes of finished files plus the current file, against the folder total.
+const folderProgress = (tracker, progress) => ({ bytes: tracker.done + progress.bytes, total: tracker.total, path: progress.path });
+async function upload(channel, local, remote, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision, tracker) {
   await signal?.pausePoint?.();
   if (depth > 50) throw Error('Folder nesting is too deep.');
   if (signal?.aborted) throw Error('Transfer cancelled.');
@@ -1392,13 +1413,15 @@ async function upload(channel, local, remote, depth = 0, signal, progress = () =
     const existing = await sftpCall(channel, 'lstat', remote, signal).catch(error => error.code === 2 ? null : Promise.reject(error));
     if (existing && !existing.isDirectory()) throw Error('Destination is not a folder. ' + remote);
     if (!existing) await sftpCall(channel, 'mkdir', remote, signal);
+    const folder = tracker ?? (depth === 0 ? { total: await localTreeBytes(local), done: 0 } : undefined);
     let skippedCount = 0;
     for (const name of (await fs.readdir(local)).sort((a, b) => a.localeCompare(b))) {
       // Links and special files inside a folder are skipped and counted, so the rest of the folder still transfers.
       const childLocal = path.join(local, name);
       const childAttributes = await fs.lstat(childLocal);
       if (!childAttributes.isFile() && !childAttributes.isDirectory()) { skippedCount += 1; continue; }
-      const result = await upload(channel, childLocal, path.posix.join(remote, name), depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision);
+      const result = await upload(channel, childLocal, path.posix.join(remote, name), depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision, folder);
+      if (childAttributes.isFile() && folder) folder.done += childAttributes.size;
       skippedCount += result?.skippedCount || (result?.status === 'skipped' ? 1 : 0);
     }
     return { status: 'completed', skippedCount, note: skippedNote(skippedCount) };
@@ -1432,7 +1455,7 @@ async function upload(channel, local, remote, depth = 0, signal, progress = () =
   const target = path.posix.join(path.posix.dirname(remote), '.promeftp-' + randomUUID());
   const handle = await sftpCall(channel, 'open', target, 'wx');
   try {
-    await uploadParallel(channel, handle, local, { size: attributes.size, signal, progress });
+    await uploadParallel(channel, handle, local, { size: attributes.size, signal, progress: tracker ? event => progress(folderProgress(tracker, event)) : progress });
     if (signal?.aborted) throw Error('Transfer cancelled.');
     if (expectedSource) verifySource(await fs.lstat(local), expectedSource, false, local);
     if (expectedDestination) {
@@ -1520,7 +1543,7 @@ handle('set-transfer-conflict-policy', async policy => {
   await updateState(next => { if (policy === 'ask') delete next.transferConflictPolicy; else next.transferConflictPolicy = policy; });
   return policy;
 });
-async function download(channel, remote, local, replace = false, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision) {
+async function download(channel, remote, local, replace = false, depth = 0, signal, progress = () => {}, expectedDestination, conflictPolicy, expectedSource, decision, tracker) {
   await signal?.pausePoint?.();
   if (depth > 50) throw Error('Folder nesting is too deep.');
   if (signal?.aborted) throw Error('Transfer cancelled.');
@@ -1528,6 +1551,7 @@ async function download(channel, remote, local, replace = false, depth = 0, sign
   verifySource(attributes, expectedSource, true, remote);
   if (attributes.isDirectory()) {
     await fs.mkdir(local, { mode: 0o700, recursive: true });
+    const folder = tracker ?? (depth === 0 ? { total: await remoteTreeBytes(channel, remote), done: 0 } : undefined);
     let skippedCount = 0;
     for (const entry of (await sftpCall(channel, 'readdir', remote, signal)).sort((a, b) => a.filename.localeCompare(b.filename))) {
       const name = entry.filename;
@@ -1538,7 +1562,8 @@ async function download(channel, remote, local, replace = false, depth = 0, sign
       // Links and special files inside a folder are skipped and counted, so the rest of the folder still transfers.
       const kind = entry.attrs;
       if (kind?.mode !== undefined && !kind.isFile?.() && !kind.isDirectory?.()) { skippedCount += 1; continue; }
-      const result = await download(channel, path.posix.join(remote, name), path.join(local, name), false, depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision);
+      const result = await download(channel, path.posix.join(remote, name), path.join(local, name), false, depth + 1, signal, progress, undefined, conflictPolicy, undefined, decision, folder);
+      if (kind.isFile?.() && folder) folder.done += kind.size;
       skippedCount += result?.skippedCount || (result?.status === 'skipped' ? 1 : 0);
     }
     return { status: 'completed', skippedCount, note: skippedNote(skippedCount) };
@@ -1566,7 +1591,7 @@ async function download(channel, remote, local, replace = false, depth = 0, sign
   }
   const temp = path.join(path.dirname(local), '.promeftp-' + randomUUID());
   try {
-    await downloadParallel(channel, remote, temp, { size: attributes.size, signal, progress });
+    await downloadParallel(channel, remote, temp, { size: attributes.size, signal, progress: tracker ? event => progress(folderProgress(tracker, event)) : progress });
     if (signal?.aborted) throw Error('Transfer cancelled.');
     if (expectedSource) verifySource(await sftpCall(channel, 'lstat', remote), expectedSource, true, remote);
     if (expectedDestination) {
