@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { bundledSkillPaths, readFirstSkill } = require('../agent-skills.cjs');
+const { OUTPUT_LIMIT } = require('../agent-transport.cjs');
 
 const root = path.join(__dirname, '..');
 
@@ -58,4 +59,23 @@ test('errors other than ENOENT are not hidden by the fallback', async t => {
   await fs.mkdir(path.join(dir, 'b'));
   await fs.writeFile(path.join(dir, 'b', 'SKILL.md'), 'second');
   await assert.rejects(readFirstSkill([path.join(dir, 'is-a-directory'), path.join(dir, 'b', 'SKILL.md')]), error => error.code !== 'ENOENT');
+});
+
+// A8: the output size the skill tells agents is the one the code enforces.
+test('A8: the output limit in the skill is the same number the code enforces', async () => {
+  const text = await fs.readFile(path.join(root, 'skills/promeftp/SKILL.md'), 'utf8');
+  const match = /Output is cut at (\d+) (KiB|MiB)/.exec(text);
+  assert.ok(match, 'the skill states the output limit');
+  const bytes = Number(match[1]) * (match[2] === 'MiB' ? 1024 * 1024 : 1024);
+  assert.equal(bytes, OUTPUT_LIMIT);
+  assert.equal(match[0], 'Output is cut at 1 MiB');
+});
+
+// A9: the skill names the dont-ask mode for hostkey.autotrusted, which the bookmark setting does not decide.
+test('A9: the skill step 6 explains the dont-ask mode of hostkey.autotrusted', async () => {
+  const text = await fs.readFile(path.join(root, 'skills/promeftp/SKILL.md'), 'utf8');
+  const step = /6\. Inspect rule activity[\s\S]*?(?=\nDo not use another tool)/.exec(text)?.[0] || '';
+  assert.match(step, /`hostkey\.autotrusted`[^\n]*mode/);
+  assert.match(step, /`dont-ask`/);
+  assert.match(step, /Don't ask again/);
 });

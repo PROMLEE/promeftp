@@ -500,4 +500,4 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
   return { eligible, eligibilityReason, resolve, command, catalog, validateGrant, connect, approve, run, download, nextFor };
 }
 module.exports = { createTransport, classifySshFailure, scrubLines, nextSteps, classifyHostKey, autoTrustAllowed, GATEWAY_REFUSAL,
-  isGatewayRefusal };
+  isGatewayRefusal, OUTPUT_LIMIT };
