@@ -1,0 +1,23 @@
+{
+  "heading": "Snippet and favorite copy, unified colors, tab scrolling and workspace reordering",
+  "summary": "Snippets and SFTP favorites can be duplicated and copied or moved between bookmarks. Workspace, tab bar and tab colors stay in sync, long tab strips scroll more easily, and workspaces can be reordered by dragging.",
+  "changes": [
+    [
+      "Snippets and SFTP favorites",
+      "Snippets and SFTP path favorites can be duplicated, copied to another bookmark, or moved to another bookmark. SFTP tabs can view and manage snippets scoped to the current connection, and every favorite can be copied to another bookmark at once while paths already there are skipped."
+    ],
+    [
+      "Unified colors",
+      "Workspace, tab bar workspace, and tab colors stay in sync in both directions. Tabs inherit their parent workspace color automatically, while optional manual per-tab overrides are preserved."
+    ],
+    [
+      "Tab bar overflow",
+      "The Home tab and workspace filter stay pinned. Left and right scroll buttons appear only when tabs overflow, the mouse wheel scrolls the tab strip, drag auto-scroll works, and the scroll position is preserved."
+    ],
+    [
+      "Workspace reordering",
+      "Drag a workspace label in the tab bar to reorder saved workspaces."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
