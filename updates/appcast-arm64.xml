@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.32</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.32</link>
-      <pubDate>Tue, 15 Dec 2026 14:31:05 +0000</pubDate>
-      <sparkle:version>1.1.32</sparkle:version>
-      <sparkle:shortVersionString>1.1.32</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.33</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.33</link>
+      <pubDate>Fri, 18 Dec 2026 04:17:44 +0000</pubDate>
+      <sparkle:version>1.1.33</sparkle:version>
+      <sparkle:shortVersionString>1.1.33</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Safer sign-in, transfers and agent shell&lt;/h2&gt;
-&lt;p&gt;Sign-in, host key warnings, terminal triggers, transfers, tabs, translations and the agent shell received safety and reliability fixes.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Safer sign-in&lt;/strong&gt;&lt;br&gt;Password and keyboard-interactive sign-in are tried after keys in a fixed order. A hung sign-in helper is stopped with every process it started. A changed host key shows a warning on the tab and a notification. Removing a profile also forgets its saved sign-in data.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Terminal triggers&lt;/strong&gt;&lt;br&gt;A send trigger answers only the last line that is still waiting for input, so text printed above no longer sets it off again.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Transfers and Edit upload&lt;/strong&gt;&lt;br&gt;If a file opened with Edit changed on the server, PromeFTP asks before overwriting it. Folder transfers skip links and special files and report how many were skipped, show overall progress, and stop without hanging. The Local pane lists symbolic links.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Tabs and windows&lt;/strong&gt;&lt;br&gt;Closing a workspace, or a tab with a running transfer, asks first. A Reconnect button appears after you cancel a sign-in. Long logs are capped in memory, and the export notes dropped lines.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Language and accessibility&lt;/strong&gt;&lt;br&gt;The remaining interface text is translated into Korean, Japanese and Chinese, and dialogs follow the app language. The tab strip works with the arrow, Home and End keys.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Agent shell&lt;/strong&gt;&lt;br&gt;Agent commands run through /bin/sh, one short line each, up to 4,000 bytes. Shell variables do not carry over between commands; the working folder does.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Snippet and favorite copy, unified colors, tab scrolling and workspace reordering&lt;/h2&gt;
+&lt;p&gt;Snippets and SFTP favorites can be duplicated and copied or moved between bookmarks. Workspace, tab bar and tab colors stay in sync, long tab strips scroll more easily, and workspaces can be reordered by dragging.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Snippets and SFTP favorites&lt;/strong&gt;&lt;br&gt;Snippets and SFTP path favorites can be duplicated, copied to another bookmark, or moved to another bookmark. SFTP tabs can view and manage snippets scoped to the current connection, and every favorite can be copied to another bookmark at once while paths already there are skipped.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Unified colors&lt;/strong&gt;&lt;br&gt;Workspace, tab bar workspace, and tab colors stay in sync in both directions. Tabs inherit their parent workspace color automatically, while optional manual per-tab overrides are preserved.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Tab bar overflow&lt;/strong&gt;&lt;br&gt;The Home tab and workspace filter stay pinned. Left and right scroll buttons appear only when tabs overflow, the mouse wheel scrolls the tab strip, drag auto-scroll works, and the scroll position is preserved.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Workspace reordering&lt;/strong&gt;&lt;br&gt;Drag a workspace label in the tab bar to reorder saved workspaces.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.32"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.33"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.32/PromeFTP-1.1.32-macos-arm64.zip" length="141159471" type="application/octet-stream" sparkle:edSignature="HYAHSfH6XGUw4lJKBw9s3hOzLGoIRLK80JkRDDGFwtxPxbfBAbfRBlSSXXFKdR5emaYE11F57lUSw7nBptjfCA=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.33/PromeFTP-1.1.33-macos-arm64.zip" length="141172902" type="application/octet-stream" sparkle:edSignature="n97TQhh9tqXugVUMUrYseokrGyJvwqJYYoLcMP+h+gSLNKFllwlPjkshUUpfceMaPmQBLbo/+KkvbWaya7C3Ag=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: dXkUDA/dNS3sRvs8+NMPFit+glOv13RPTyUwJHj0rmP3H7vq7sabVnpBrFo1B+8Z8Swdkz6fXzI6nZmynYRECA==
-length: 3800
+edSignature: yjbM6Aajxc/Tm8mK7DEa4YnwEELZ2N1X8rFAE0X/7uMQlghrsbZGydMY3ZcrEfRi3AAVx55tdrtShummBiuJBg==
+length: 3361
 -->
