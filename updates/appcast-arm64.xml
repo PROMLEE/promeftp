@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.33</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.33</link>
-      <pubDate>Fri, 18 Dec 2026 04:17:44 +0000</pubDate>
-      <sparkle:version>1.1.33</sparkle:version>
-      <sparkle:shortVersionString>1.1.33</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.34</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.34</link>
+      <pubDate>Fri, 18 Dec 2026 06:52:13 +0000</pubDate>
+      <sparkle:version>1.1.34</sparkle:version>
+      <sparkle:shortVersionString>1.1.34</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Snippet and favorite copy, unified colors, tab scrolling and workspace reordering&lt;/h2&gt;
-&lt;p&gt;Snippets and SFTP favorites can be duplicated and copied or moved between bookmarks. Workspace, tab bar and tab colors stay in sync, long tab strips scroll more easily, and workspaces can be reordered by dragging.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Snippets and SFTP favorites&lt;/strong&gt;&lt;br&gt;Snippets and SFTP path favorites can be duplicated, copied to another bookmark, or moved to another bookmark. SFTP tabs can view and manage snippets scoped to the current connection, and every favorite can be copied to another bookmark at once while paths already there are skipped.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Unified colors&lt;/strong&gt;&lt;br&gt;Workspace, tab bar workspace, and tab colors stay in sync in both directions. Tabs inherit their parent workspace color automatically, while optional manual per-tab overrides are preserved.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Tab bar overflow&lt;/strong&gt;&lt;br&gt;The Home tab and workspace filter stay pinned. Left and right scroll buttons appear only when tabs overflow, the mouse wheel scrolls the tab strip, drag auto-scroll works, and the scroll position is preserved.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Workspace reordering&lt;/strong&gt;&lt;br&gt;Drag a workspace label in the tab bar to reorder saved workspaces.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Snippet copy buttons, legacy workspace colors, and tab overflow and drag fixes&lt;/h2&gt;
+&lt;p&gt;Snippet rows get direct Duplicate and Copy to Bookmark buttons with smart defaults and status messages. Pre-1.1.33 workspace colors are preserved and unified across tabs and headers, tab scroll buttons are clearer, and workspace drag and tab drop behavior are smoother.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Snippets&lt;/strong&gt;&lt;br&gt;Every snippet row shows direct Duplicate and Copy to Bookmark buttons with accessible labels, copy and move target dialogs default to another saved bookmark when available, a status banner confirms completed actions, and modal dialogs block shortcuts and restore focus. The Korean Home tooltip is fixed.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Legacy workspace colors&lt;/strong&gt;&lt;br&gt;Workspaces saved before 1.1.33 keep their pane groupColor in the sidebar, tab group, tabs, and in-tab header. Restoring a legacy workspace unifies tab colors while preserving explicit colorOverride values, Workspace Manager applies grouping and colors immediately on save, Set Workspace resolves saved colors, and tab and header tinting is stronger in dark and light themes.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Tab bar overflow and workspace drag&lt;/strong&gt;&lt;br&gt;Bordered left and right tab scroll buttons are clearer, tab scrolling only moves the tab strip viewport, the sidebar toggle refreshes scroll buttons, dropping a tab on a workspace label joins that workspace, and workspace drags snap across mid-strip gaps.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.33"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.34"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.33/PromeFTP-1.1.33-macos-arm64.zip" length="141172902" type="application/octet-stream" sparkle:edSignature="n97TQhh9tqXugVUMUrYseokrGyJvwqJYYoLcMP+h+gSLNKFllwlPjkshUUpfceMaPmQBLbo/+KkvbWaya7C3Ag=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.34/PromeFTP-1.1.34-macos-arm64.zip" length="141175003" type="application/octet-stream" sparkle:edSignature="fLanE64jXIDwHkeZAslZndlk1zNx+d+tU6x3IfvyYyhh4sGmmvmNsTclzjCbYe3rWlaZkU6IL2hYKlAlZUYTDw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: yjbM6Aajxc/Tm8mK7DEa4YnwEELZ2N1X8rFAE0X/7uMQlghrsbZGydMY3ZcrEfRi3AAVx55tdrtShummBiuJBg==
-length: 3361
+edSignature: KKM5A4JhmboMwxio+6fiQFoD8DBAAVMf6/QT9t0M3EpaUuYkSQSZ2CS+qj3Izu39W/N+V0Dlh3nAGOiYc7QKCQ==
+length: 3529
 -->
