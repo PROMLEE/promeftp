@@ -100,4 +100,26 @@ function workspaceColor(value) {
   return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : undefined;
 }
 
-module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, workspaceColor, MAX_LOCAL_PANES };
+// Tab and workspace preset colors, kept in step with tabColors in renderer.js. Pane colors may be saved as a preset
+// name (any case) or a #rrggbb value, and are stored as canonical lowercase #rrggbb; anything else is dropped.
+const workspaceColorPresets = {
+  red: '#ef626b', orange: '#e68c45', yellow: '#d5a631', green: '#55ab73', blue: '#559cf2', purple: '#a582e5',
+  pink: '#e879a8', cyan: '#48b9c7', indigo: '#7777e8', teal: '#32a995', lime: '#98b94d', brown: '#b17a57',
+};
+function workspacePaneColor(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return '';
+  if (/^#[\da-f]{6}$/i.test(text)) return text.toLowerCase();
+  return workspaceColorPresets[text.toLowerCase()] || '';
+}
+// Applies freshly captured workspace fields to an existing saved workspace. A missing layout color means the workspace
+// has no color now (cleared to Default), so the old color is removed instead of being carried over by the spread.
+function mergeWorkspaceUpdate(existing, fields) {
+  const updated = { ...existing, ...fields };
+  if (!fields.panes) delete updated.panes;
+  if (fields.color) updated.color = fields.color;
+  else delete updated.color;
+  return updated;
+}
+
+module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, workspaceColor, workspacePaneColor, mergeWorkspaceUpdate, MAX_LOCAL_PANES };

@@ -30,6 +30,94 @@ const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceFolderN
 const expandHome = value => stateRules.expandHome(value, app.getPath('home'));
 const profile = input => stateRules.profile(input, app.getPath('home'));
 const snippetScope = context => stateRules.snippetScope(context, app.getPath('home'));
+// Maps the validation errors the pure helpers throw to the active language; unknown messages pass through unchanged.
+function localizedErrorMessage(message) {
+  switch (message) {
+    case 'Bookmark no longer exists.': return localized('Bookmark no longer exists.');
+    case 'Snippet no longer exists.': return localized('Snippet no longer exists.');
+    case 'Enter a name and command.': return localized('Enter a name and command.');
+    case 'Choose a valid target.': return localized('Choose a valid target.');
+    case 'Choose an SSH or local terminal.': return localized('Choose an SSH or local terminal.');
+    case 'Favorite no longer exists.': return localized('Favorite no longer exists.');
+    case 'Favorite path must be absolute.': return localized('Favorite path must be absolute.');
+    case 'This path is already in the target favorites.': return localized('This path is already in the target favorites.');
+    case 'Target favorite limit reached.': return localized('Target favorite limit reached.');
+    case 'Unsupported favorite action.': return localized('Unsupported favorite action.');
+    case 'A folder can only be saved once.': return localized('A folder can only be saved once.');
+    default: return localized(message);
+  }
+}
+// SNIPPET_COPY_HELPERS_START
+function resolveSnippetScope(state, context, home) {
+  if (!context) return '';
+  if (context.mode === 'bookmark') {
+    const bookmark = state.profiles.find(item => item.id === context.bookmarkId);
+    if (!bookmark) throw Error('Bookmark no longer exists.');
+    return stateRules.snippetScope({ mode: 'ssh', input: bookmark }, home);
+  }
+  return stateRules.snippetScope(context, home);
+}
+function listSnippets(state, context, home) {
+  if (context?.mode === 'all') return state.snippets;
+  if (context?.mode === 'bookmark') {
+    const bookmark = state.profiles.find(item => item.id === context.bookmarkId);
+    if (!bookmark) throw Error('Bookmark no longer exists.');
+    const scope = stateRules.snippetScope({ mode: 'ssh', input: bookmark }, home);
+    return state.snippets.filter(snippet => context.onlyScoped ? snippet.scope === scope : !snippet.scope || snippet.scope === scope);
+  }
+  const scope = stateRules.snippetScope(context, home);
+  return state.snippets.filter(snippet => !snippet.scope || snippet.scope === scope);
+}
+function saveSnippetInState(state, name, command, context, id, home) {
+  if (typeof name !== 'string' || typeof command !== 'string' || !name.trim() || !command.trim()) {
+    throw Error('Enter a name and command.');
+  }
+  const existing = id ? state.snippets.find(item => item.id === id) : undefined;
+  let scope;
+  if (context?.mode === 'keep') {
+    if (id && !existing) throw Error('Snippet no longer exists.');
+    scope = existing?.scope;
+  } else {
+    scope = resolveSnippetScope(state, context, home);
+  }
+  const snippet = { id: id || randomUUID(), name: name.trim(), command, ...(scope && { scope }) };
+  if (!id) state.snippets.push(snippet);
+  else {
+    const index = state.snippets.findIndex(item => item.id === id);
+    if (index < 0) throw Error('Snippet no longer exists.');
+    const { lastUsedAt } = state.snippets[index];
+    state.snippets[index] = { ...snippet, ...(lastUsedAt && { lastUsedAt }) };
+  }
+  return id ? state.snippets.find(item => item.id === id) : snippet;
+}
+function copySnippetInState(state, id, target, options, home) {
+  const source = state.snippets.find(item => item.id === id);
+  if (!source) throw Error('Snippet no longer exists.');
+  let nextScope;
+  if (!target || target.mode === 'same') nextScope = source.scope;
+  else if (target.mode === 'global') nextScope = undefined;
+  else if (target.mode === 'local') nextScope = 'local';
+  else if (target.mode === 'bookmark') {
+    const bookmark = state.profiles.find(item => item.id === target.bookmarkId);
+    if (!bookmark) throw Error('Bookmark no longer exists.');
+    nextScope = stateRules.snippetScope({ mode: 'ssh', input: bookmark }, home);
+  } else if (target.mode === 'ssh') nextScope = stateRules.snippetScope({ mode: 'ssh', input: target.input }, home);
+  else throw Error('Choose a valid target.');
+  const nextName = options?.name !== undefined ? String(options.name).trim() : source.name;
+  if (!nextName) throw Error('Enter a name and command.');
+  if (options?.move) {
+    const entry = state.snippets.find(item => item.id === id);
+    if (!entry) throw Error('Snippet no longer exists.');
+    entry.name = nextName;
+    if (nextScope) entry.scope = nextScope;
+    else delete entry.scope;
+    return { ...entry };
+  }
+  const created = { id: randomUUID(), name: nextName, command: source.command, ...(nextScope ? { scope: nextScope } : {}) };
+  state.snippets.push(created);
+  return { ...created };
+}
+// SNIPPET_COPY_HELPERS_END
 
 // Main windows. Each session belongs to the window that opened it; see window-registry.cjs.
 const mainWindows = createWindowRegistry();
@@ -198,6 +286,50 @@ handle('mutate-sftp-favorite', async (id, change) => {
   await updateState(next => pathFavorites.mutate(next, scope, change));
   emitFavorites(scope);
   return pathFavorites.list(state, scope);
+});
+function favoriteSourceScope(source) {
+  if (source === 'local' || source?.mode === 'local') return 'local';
+  if (source?.input) return favoriteScope(source.input);
+  if (source && typeof source === 'object') return favoriteScope(source);
+  throw Error('Choose a valid target.');
+}
+handle('copy-sftp-favorite', async (payload = {}) => {
+  try {
+    const sourceScope = favoriteSourceScope(payload?.source);
+    let result;
+    await updateState(next => {
+      let targetScope = sourceScope;
+      if (payload?.target && payload.target.mode !== 'same') {
+        if (payload.target.mode === 'local') targetScope = 'local';
+        else if (payload.target.mode === 'bookmark') {
+          const bookmark = next.profiles.find(item => item.id === payload.target.bookmarkId);
+          if (!bookmark) throw Error('Bookmark no longer exists.');
+          targetScope = favoriteScope(bookmark);
+        } else throw Error('Choose a valid target.');
+      }
+      const base = { sourceScope, targetScope, id: payload?.id, displayName: payload?.displayName, path: payload?.path };
+      switch (payload?.action) {
+        case 'duplicate':
+          result = pathFavorites.copyFavorite(next, { ...base, targetScope: sourceScope, move: false });
+          break;
+        case 'copy':
+          result = pathFavorites.copyFavorite(next, { ...base, move: false });
+          break;
+        case 'move':
+          result = pathFavorites.copyFavorite(next, { ...base, move: true });
+          break;
+        case 'copy-all':
+          result = pathFavorites.copyAllFavorites(next, { sourceScope, targetScope });
+          break;
+        default:
+          throw Error('Unsupported favorite action.');
+      }
+    });
+    for (const scope of result.changedScopes || []) emitFavorites(scope);
+    return { ...result, favorites: pathFavorites.list(state, sourceScope) };
+  } catch (error) {
+    throw Error(localizedErrorMessage(error.message));
+  }
 });
 handle('bookmark-folders', () => [...bookmarkFolderNames(state)]);
 handle('save-bookmark-folder', (value, previous) => updateState(next => {
@@ -374,7 +506,7 @@ function workspaceLayout(tabs, layout = {}) {
     const root = tree(item.tree);
     const focus = seen.has(item.focus) && !preceding.has(item.focus) ? item.focus : null;
     const localRatio = Number.isFinite(item.localRatio) ? Math.max(0.2, Math.min(0.75, item.localRatio)) : undefined;
-    return { name: clean(item.name, 80), group: clean(item.group, 40), groupColor: clean(item.groupColor, 16), color: clean(item.color, 16), tree: root, focus, localRatio,
+    return { name: clean(item.name, 80), group: clean(item.group, 40), groupColor: stateRules.workspacePaneColor(item.groupColor), color: stateRules.workspacePaneColor(item.color), tree: root, focus, localRatio,
       localSplit: stateRules.workspaceLocalSplit(item.localSplit) };
   });
   if (panes && seen.size !== entries.length) throw Error('Invalid workspace layout.');
@@ -417,9 +549,7 @@ handle('update-workspace', async (id, tabs, layout = {}, options = {}) => {
   await updateState(next => {
     const index = next.workspaces.findIndex(item => item.id === id);
     if (index < 0) throw Error('Workspace no longer exists.');
-    const { panes, ...rest } = next.workspaces[index];
-    updated = { ...rest, ...fields };
-    if (!fields.panes) delete updated.panes;
+    updated = stateRules.mergeWorkspaceUpdate(next.workspaces[index], fields);
     next.workspaces[index] = updated;
   });
   return updated;
@@ -474,9 +604,7 @@ handle('autosave-workspace', async (id, tabs, layout = {}) => {
   await updateState(next => {
     const index = next.workspaces.findIndex(item => item.id === id);
     if (index < 0) return;
-    const { panes, ...rest } = next.workspaces[index];
-    updated = { ...rest, ...fields };
-    if (!fields.panes) delete updated.panes;
+    updated = stateRules.mergeWorkspaceUpdate(next.workspaces[index], fields);
     next.workspaces[index] = updated;
   });
   return updated;
@@ -519,24 +647,27 @@ handle('move-workspace', (id, folder) => updateState(next => {
   saved.folder = folder || '';
 }));
 handle('snippets', context => {
-  const scope = snippetScope(context);
-  return state.snippets.filter(snippet => !snippet.scope || snippet.scope === scope);
+  try {
+    return listSnippets(state, context, app.getPath('home'));
+  } catch (error) {
+    throw Error(localizedErrorMessage(error.message));
+  }
 });
 handle('save-snippet', async (name, command, context, id) => {
-  if (typeof name !== 'string' || typeof command !== 'string' || !name.trim() || !command.trim()) {
-    throw Error('Enter a name and command.');
+  try {
+    await updateState(next => saveSnippetInState(next, name, command, context, id, app.getPath('home')));
+  } catch (error) {
+    throw Error(localizedErrorMessage(error.message));
   }
-  const scope = snippetScope(context);
-  await updateState(next => {
-    const snippet = { id: id || randomUUID(), name: name.trim(), command, ...(scope && { scope }) };
-    if (!id) next.snippets.push(snippet);
-    else {
-      const index = next.snippets.findIndex(item => item.id === id);
-      if (index < 0) throw Error('Snippet no longer exists.');
-      const { lastUsedAt } = next.snippets[index];
-      next.snippets[index] = { ...snippet, ...(lastUsedAt && { lastUsedAt }) };
-    }
-  });
+});
+handle('copy-snippet', async (id, target, options = {}) => {
+  let result;
+  try {
+    await updateState(next => { result = copySnippetInState(next, id, target, options, app.getPath('home')); });
+  } catch (error) {
+    throw Error(localizedErrorMessage(error.message));
+  }
+  return result;
 });
 // Records when a snippet was pasted, so the snippet list can show recent ones first.
 handle('use-snippet', id => updateState(next => {
@@ -865,7 +996,7 @@ function otpStateFor(entryId) {
 }
 function localizedFailure(run) {
   try { return run(); }
-  catch (error) { throw Error(localized(error.message)); }
+  catch (error) { throw Error(localizedErrorMessage(error.message)); }
 }
 function otpFailure(result) {
   return Error(localized(result.reason === 'unchanged' ? 'The authenticator code did not change in time.' : 'Authenticator command failed.'));

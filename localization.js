@@ -454,6 +454,8 @@ PAM authentication settings|PAM 인증 설정|PAM 認証設定|PAM 身份验证�
 Snippets (⌘P)|스니펫 (⌘P)|スニペット (⌘P)|代码片段 (⌘P)
 Resize sidebar|사이드바 크기 조절|サイドバーの幅を変更|调整侧边栏宽度
 Sessions|세션|セッション|会话
+Scroll tabs left|왼쪽으로 탭 스크롤|タブを左にスクロール|向左滚动标签页
+Scroll tabs right|오른쪽으로 탭 스크롤|タブを右にスクロール|向右滚动标签页
 SSH alias|SSH 별칭|SSH エイリアス|SSH 别名
 Use address|주소 사용|アドレスを使用|使用地址
 Hostname or IP|호스트명 또는 IP|ホスト名または IP|主机名或 IP
@@ -961,6 +963,57 @@ Which saved OTP command answers one-time code questions for this bookmark.|이 �
 Enter a name of 1 to 40 characters.|이름은 1~40자로 입력하세요.|名前は 1〜40 文字で入力してください。|请输入 1 到 40 个字符的名称。
 Enter a question or pattern.|질문 또는 패턴을 입력하세요.|質問またはパターンを入力してください。|请输入问题或模式。
 That name is already used by another OTP command.|이 이름은 다른 OTP 명령이 이미 사용 중입니다.|この名前は別の OTP コマンドで使用されています。|该名称已被其他 OTP 命令使用。
+Target|대상|対象|目标
+Snippet scope|스니펫 범위|スニペットの範囲|代码片段范围
+Current connection|현재 연결|現在の接続|当前连接
+All snippets|모든 스니펫|すべてのスニペット|所有代码片段
+Global|전역|グローバル|全局
+Connection|연결|接続|连接
+Paste into {target}|{target}에 붙여넣기|{target} に貼り付け|粘贴到 {target}
+Open a connection to use connection snippets.|연결을 열면 연결 스니펫을 사용할 수 있습니다.|接続を開くと接続スニペットを使用できます。|打开连接后即可使用连接代码片段。
+Connection snippets are shown here. Copy, edit, or remove them from this list. Open an SSH terminal to paste directly.|이 연결의 스니펫이 여기에 표시됩니다. 목록에서 복사, 편집 또는 삭제할 수 있습니다. 직접 붙여넣으려면 SSH 터미널을 여세요.|この接続のスニペットがここに表示されます。この一覧から複製、編集、削除できます。直接貼り付けるには SSH ターミナルを開いてください。|此处显示此连接的代码片段。可以在此列表中复制、编辑或移除。要直接粘贴，请打开 SSH 终端。
+Copy Command|명령 복사|コマンドをコピー|复制命令
+Edit Snippet…|스니펫 편집…|スニペットを編集…|编辑代码片段…
+Duplicate Snippet…|스니펫 복제…|スニペットを複製…|复制代码片段…
+Copy to Bookmark…|북마크로 복사…|ブックマークにコピー…|复制到书签…
+Move to Bookmark…|북마크로 이동…|ブックマークに移動…|移动到书签…
+Remove Snippet|스니펫 삭제|スニペットを削除|移除代码片段
+Duplicate Snippet|스니펫 복제|スニペットを複製|复制代码片段
+Copy Snippet|스니펫 복사|スニペットをコピー|复制代码片段
+Move Snippet|스니펫 이동|スニペットを移動|移动代码片段
+A copy keeps the same command and scope.|복사본은 같은 명령과 범위를 유지합니다.|コピーは同じコマンドと適用範囲を保持します。|副本保留相同的命令和范围。
+Choose where to save the copied snippet.|복사한 스니펫을 저장할 위치를 선택하세요.|コピーしたスニペットの保存先を選択してください。|选择复制后的代码片段的保存位置。
+Choose where to move the snippet. Its scope changes to the selected target.|스니펫을 이동할 위치를 선택하세요. 범위가 선택한 대상으로 바뀝니다.|スニペットの移動先を選択してください。適用範囲は選択した対象に変わります。|选择代码片段的移动目标。其范围将变为所选目标。
+Duplicate|복제|複製|复制
+Copy All|모두 복사|すべてコピー|全部复制
+Move|이동|移動|移动
+Enter a name.|이름을 입력하세요.|名前を入力してください。|请输入名称。
+Duplicate Favorite…|즐겨찾기 복제…|お気に入りを複製…|复制收藏…
+Duplicate Favorite|즐겨찾기 복제|お気に入りを複製|复制收藏
+Copy Favorite to Bookmark|즐겨찾기를 북마크로 복사|お気に入りをブックマークにコピー|复制收藏到书签
+Move Favorite to Bookmark|즐겨찾기를 북마크로 이동|お気に入りをブックマークに移動|移动收藏到书签
+Copy All Favorites to Bookmark…|모든 즐겨찾기를 북마크로 복사…|すべてのお気に入りをブックマークにコピー…|复制所有收藏到书签…
+Copy All Favorites to Bookmark|모든 즐겨찾기를 북마크로 복사|すべてのお気に入りをブックマークにコピー|复制所有收藏到书签
+Choose a name and a different path in this bookmark.|이 북마크에서 이름과 다른 경로를 입력하세요.|このブックマーク内の別のパスと名前を入力してください。|请在此书签中输入名称和不同的路径。
+Choose the bookmark or local shell to copy the favorite to.|즐겨찾기를 복사할 북마크나 로컬 셸을 선택하세요.|お気に入りのコピー先のブックマークまたはローカルシェルを選択してください。|选择要复制收藏到的书签或本地 Shell。
+Choose the bookmark or local shell to move the favorite to.|즐겨찾기를 이동할 북마크나 로컬 셸을 선택하세요.|お気に入りの移動先のブックマークまたはローカルシェルを選択してください。|选择要移动收藏到的书签或本地 Shell。
+Choose where to copy every favorite. Paths already saved in the target are skipped.|모든 즐겨찾기를 복사할 위치를 선택하세요. 대상에 이미 저장된 경로는 건너뜁니다.|すべてのお気に入りのコピー先を選択してください。コピー先にすでにあるパスはスキップされます。|选择复制所有收藏的目标。目标中已有的路径将被跳过。
+Copied {copied} favorites ({skipped} skipped).|즐겨찾기 {copied}개를 복사했습니다({skipped}개 건너뜀).|お気に入りを {copied} 件コピーしました（{skipped} 件スキップ）。|已复制 {copied} 个收藏（跳过 {skipped} 个）。
+The target favorite limit was reached.|대상 즐겨찾기 한도에 도달했습니다.|コピー先のお気に入りの上限に達しました。|已达到目标收藏数量上限。
+Favorite duplicated.|즐겨찾기를 복제했습니다.|お気に入りを複製しました。|已复制收藏。
+Favorite copied.|즐겨찾기를 복사했습니다.|お気に入りをコピーしました。|已复制收藏。
+Favorite moved.|즐겨찾기를 이동했습니다.|お気に入りを移動しました。|已移动收藏。
+Favorite path must be absolute.|즐겨찾기 경로는 절대 경로여야 합니다.|お気に入りのパスは絶対パスである必要があります。|收藏路径必须是绝对路径。
+Favorite no longer exists.|즐겨찾기가 더 이상 없습니다.|お気に入りはもうありません。|收藏已不存在。
+This path is already in the target favorites.|이 경로는 대상 즐겨찾기에 이미 있습니다.|このパスはコピー先のお気に入りにすでにあります。|该路径已在目标收藏中。
+Target favorite limit reached.|대상 즐겨찾기 한도에 도달했습니다.|コピー先のお気に入りの上限に達しました。|已达到目标收藏数量上限。
+Bookmark no longer exists.|북마크가 더 이상 없습니다.|ブックマークはもうありません。|书签已不存在。
+Snippet no longer exists.|스니펫이 더 이상 없습니다.|スニペットはもうありません。|代码片段已不存在。
+Enter a name and command.|이름과 명령을 입력하세요.|名前とコマンドを入力してください。|请输入名称和命令。
+Choose a valid target.|올바른 대상을 선택하세요.|有効なコピー先を選択してください。|请选择有效的目标。
+Unsupported favorite action.|지원하지 않는 즐겨찾기 작업입니다.|サポートされていないお気に入り操作です。|不支持的收藏操作。
+A folder can only be saved once.|폴더는 한 번만 저장할 수 있습니다.|フォルダは一度しか保存できません。|每个文件夹只能保存一次。
+Choose an SSH or local terminal.|SSH 또는 로컬 터미널을 선택하세요.|SSH またはローカルターミナルを選択してください。|请选择 SSH 或本地终端。
 `.trim().split('\n').map(line => {
   const [key, ko, ja, zh] = line.split('|');
   return [key, { ko, ja, 'zh-Hans': zh }];

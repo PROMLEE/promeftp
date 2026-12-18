@@ -13,6 +13,8 @@ const tabRecords = [];
 let terminalPreferences = { ...defaultTerminal };
 try { Object.assign(terminalPreferences, JSON.parse(localStorage.getItem('terminal-preferences'))); } catch {}
 let draggedTab;
+let draggedWorkspaceGroup = '';
+let tabDragScrollTimer = 0;
 let selected;
 let profiles = [];
 let configAliases = [];
@@ -82,6 +84,26 @@ function reorderIds(ids, id, targetId, side) {
 }
 const orderedFolderNames = () => sortByOrder(bookmarkFolders, bookmarkOrder.folders, name => name);
 const orderedBookmarkIds = () => sortByOrder(profiles, bookmarkOrder.bookmarks, entry => entry.id).map(entry => entry.id);
+// Bookmarks in the order the sidebar shows them: folders in their saved order, then top-level bookmarks.
+function orderedBookmarks() {
+  const ordered = sortByOrder(profiles, bookmarkOrder.bookmarks, entry => entry.id);
+  const folderNames = sortByOrder([...new Set([...bookmarkFolders, ...profiles.map(entry => entry.group).filter(Boolean)])], bookmarkOrder.folders, name => name);
+  const groups = new Map(folderNames.map(name => [name, []]));
+  const root = [];
+  for (const entry of ordered) {
+    if (!entry.group) { root.push(entry); continue; }
+    if (!groups.has(entry.group)) groups.set(entry.group, []);
+    groups.get(entry.group).push(entry);
+  }
+  return [...[...groups.values()].flat(), ...root];
+}
+// "Folder / Label (user@host)" for bookmark pickers and scope labels.
+function bookmarkOptionLabel(entry) {
+  const label = entry.label || entry.host || '';
+  const host = entry.host || '';
+  const hostSummary = entry.username ? `${entry.username}@${host}` : host;
+  return entry.group ? `${entry.group} / ${label} (${hostSummary})` : `${label} (${hostSummary})`;
+}
 async function saveBookmarkOrder(change) {
   bookmarkOrder = { ...bookmarkOrder, ...change };
   renderHosts();
@@ -393,8 +415,10 @@ function activate(id, focus = true) {
   session?.fileLayout?.refreshDivider?.();
   syncTerminalTransparency();
   selectedTab?.element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  updateTabScrollButtons();
   reportRemotePaneFocus();
   requestAnimationFrame(() => {
+    updateTabScrollButtons();
     for (const pane of sessions.values()) {
       if (pane.tabRecord !== selectedTab || !pane.pane.getClientRects().length) continue;
       if (pane.terminal && !pane.area.hidden) {
@@ -470,20 +494,37 @@ function showError(error) {
 }
 const homeTab = iconButton('network', 'Hosts', () => activate());
 homeTab.className = 'home-tab';
-tabs.append(homeTab);
+const tabScrollLeft = iconButton('left', 'Scroll tabs left', () => scrollTabStrip(-1));
+tabScrollLeft.classList.add('tab-scroll-button', 'tab-scroll-left');
+tabScrollLeft.hidden = true;
+const tabStripViewport = document.createElement('div');
+tabStripViewport.className = 'tab-strip-viewport';
 const tabGroups = document.createElement('div');
 tabGroups.className = 'tab-groups';
 tabGroups.setAttribute('role', 'tablist');
 tabGroups.setAttribute('aria-label', t('Sessions'));
-tabs.append(tabGroups);
+tabStripViewport.append(tabGroups);
+const tabScrollRight = iconButton('right', 'Scroll tabs right', () => scrollTabStrip(1));
+tabScrollRight.classList.add('tab-scroll-button', 'tab-scroll-right');
+tabScrollRight.hidden = true;
 const groupFilter = document.createElement('select');
 groupFilter.className = 'tab-group-filter';
 groupFilter.setAttribute('aria-label', t('Show workspace'));
-tabs.append(groupFilter);
+tabs.append(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter);
 let selectedTabGroup = localStorage.getItem('tab-group-filter') || '*';
 // A tab group linked to a saved workspace, by group name. Opening a workspace links its group, and saving a group links it too.
 // The link lasts while the group has tabs, so it is dropped once the group is empty.
 const groupWorkspaceIds = new Map();
+// The saved workspaces last loaded from the main process (or opened), so linked open tab groups can resolve their color synchronously.
+let savedWorkspaceList = [];
+function cacheSavedWorkspace(saved) {
+  if (!saved?.id) return;
+  const index = savedWorkspaceList.findIndex(item => item.id === saved.id);
+  if (index < 0) savedWorkspaceList.push({ ...saved });
+  else savedWorkspaceList[index] = { ...savedWorkspaceList[index], ...saved };
+  // A saved object without a color means the workspace has no color; do not keep an older cached color.
+  if (!Object.hasOwn(saved, 'color')) delete savedWorkspaceList[index < 0 ? savedWorkspaceList.length - 1 : index].color;
+}
 groupFilter.addEventListener('change', () => {
   selectedTabGroup = groupFilter.value;
   localStorage.setItem('tab-group-filter', selectedTabGroup);
@@ -493,9 +534,140 @@ groupFilter.addEventListener('change', () => {
 });
 function includeTabInSelectedGroup(tab) {
   if (selectedTabGroup === '*' || selectedTabGroup === '_') return;
-  tab.group = selectedTabGroup;
+  assignTabToWorkspace(tab, selectedTabGroup);
 }
+
+function updateTabScrollButtons() {
+  const maxScroll = Math.max(0, Math.round(tabStripViewport.scrollWidth - tabStripViewport.clientWidth));
+  const hasOverflow = maxScroll > 1;
+  const atStart = tabStripViewport.scrollLeft <= 1;
+  const atEnd = tabStripViewport.scrollLeft >= maxScroll - 1;
+  tabScrollLeft.hidden = !hasOverflow;
+  tabScrollRight.hidden = !hasOverflow;
+  tabScrollLeft.disabled = !hasOverflow || atStart;
+  tabScrollRight.disabled = !hasOverflow || atEnd;
+  tabStripViewport.dataset.overflowLeft = hasOverflow && !atStart ? 'true' : 'false';
+  tabStripViewport.dataset.overflowRight = hasOverflow && !atEnd ? 'true' : 'false';
+}
+function scrollTabStrip(direction) {
+  const step = Math.max(180, Math.round(tabStripViewport.clientWidth * 0.65));
+  const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (typeof tabStripViewport.scrollBy === 'function') tabStripViewport.scrollBy({ left: direction * step, behavior: reduced ? 'auto' : 'smooth' });
+  else tabStripViewport.scrollLeft += direction * step;
+  updateTabScrollButtons();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateTabScrollButtons);
+}
+function bindTabScrollHold(button, direction) {
+  let holdTimer = 0;
+  let holdInterval = 0;
+  const stop = () => { clearTimeout(holdTimer); clearInterval(holdInterval); holdTimer = 0; holdInterval = 0; };
+  button.addEventListener('pointerdown', event => {
+    button._tabHoldRepeat = false;
+    if (event.button !== 0 || button.disabled) return;
+    stop();
+    holdTimer = setTimeout(() => {
+      holdTimer = 0;
+      if (button.disabled) return;
+      button._tabHoldRepeat = true;
+      const tick = () => {
+        if (button.disabled) { stop(); return; }
+        const before = tabStripViewport.scrollLeft;
+        tabStripViewport.scrollLeft += direction * 120;
+        updateTabScrollButtons();
+        if (tabStripViewport.scrollLeft === before) stop();
+      };
+      tick();
+      holdInterval = setInterval(tick, 140);
+    }, 280);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, stop);
+}
+function stopTabDragScroll() {
+  clearInterval(tabDragScrollTimer);
+  tabDragScrollTimer = 0;
+}
+function startTabDragScroll(button, direction) {
+  if (!(draggedTab || draggedWorkspaceGroup || draggedBookmark) || button.disabled) return;
+  stopTabDragScroll();
+  tabDragScrollTimer = setInterval(() => {
+    if (button.disabled || !(draggedTab || draggedWorkspaceGroup || draggedBookmark)) { stopTabDragScroll(); return; }
+    const before = tabStripViewport.scrollLeft;
+    tabStripViewport.scrollLeft += direction * 18;
+    updateTabScrollButtons();
+    if (tabStripViewport.scrollLeft === before) stopTabDragScroll();
+  }, 30);
+}
+tabs.addEventListener('click', event => {
+  const control = event.target.closest?.('.tab-scroll-button');
+  if (!control?._tabHoldRepeat) return;
+  control._tabHoldRepeat = false;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+for (const [control, direction] of [[tabScrollLeft, -1], [tabScrollRight, 1]]) {
+  bindTabScrollHold(control, direction);
+  control.addEventListener('dragover', event => {
+    if (control.disabled || !(draggedTab || draggedWorkspaceGroup || draggedBookmark)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    startTabDragScroll(control, direction);
+  });
+  control.addEventListener('dragleave', event => {
+    if (event.relatedTarget instanceof Node && control.contains(event.relatedTarget)) return;
+    stopTabDragScroll();
+  });
+  control.addEventListener('drop', event => {
+    stopTabDragScroll();
+    if (!(draggedTab || draggedWorkspaceGroup || draggedBookmark)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+}
+tabStripViewport.addEventListener('wheel', event => {
+  if (tabStripViewport.scrollWidth <= tabStripViewport.clientWidth + 1 || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  event.preventDefault();
+  tabStripViewport.scrollLeft += event.deltaY;
+  updateTabScrollButtons();
+}, { passive: false });
+tabStripViewport.addEventListener('scroll', updateTabScrollButtons, { passive: true });
+window.addEventListener('resize', updateTabScrollButtons);
+if (typeof ResizeObserver === 'function') {
+  const tabStripObserver = new ResizeObserver(updateTabScrollButtons);
+  tabStripObserver.observe(tabStripViewport);
+  tabStripObserver.observe(tabGroups);
+}
+
+function reorderWorkspaceGroup(sourceGroupName, targetGroupName, place) {
+  const ordered = new Map();
+  for (const tab of tabRecords) {
+    const key = tab.group || '';
+    if (!ordered.has(key)) ordered.set(key, []);
+    ordered.get(key).push(tab);
+  }
+  const entries = [...ordered];
+  const sourceIndex = entries.findIndex(([key]) => key === sourceGroupName);
+  if (sourceIndex < 0) return false;
+  if (targetGroupName === sourceGroupName) return false;
+  const [sourceEntry] = entries.splice(sourceIndex, 1);
+  let insertIndex;
+  if (targetGroupName === null) {
+    insertIndex = place === 'start' ? 0 : entries.length;
+  } else {
+    const targetIndex = entries.findIndex(([key]) => key === targetGroupName);
+    if (targetIndex < 0) return false;
+    insertIndex = place === 'before' ? targetIndex : targetIndex + 1;
+  }
+  entries.splice(insertIndex, 0, sourceEntry);
+  const next = entries.flatMap(([, tabs]) => tabs);
+  tabRecords.splice(0, tabRecords.length, ...next);
+  renderTabs();
+  syncTabStops();
+  return true;
+}
+
 function renderTabs() {
+  for (const tab of tabRecords) syncTabColor(tab);
   const groups = new Map();
   for (const tab of tabRecords) {
     const name = tab.group;
@@ -508,20 +680,33 @@ function renderTabs() {
   groupFilter.replaceChildren(...options);
   if (![...groupFilter.options].some(option => option.value === selectedTabGroup)) selectedTabGroup = '*';
   groupFilter.value = selectedTabGroup;
+  const prevScrollLeft = tabStripViewport.scrollLeft;
   tabGroups.replaceChildren();
   for (const [name, entries] of groups) {
     if (selectedTabGroup !== '*' && (selectedTabGroup === '_' ? Boolean(name) : name !== selectedTabGroup)) continue;
     const group = document.createElement('div');
     const linked = groupWorkspaceIds.has(name);
     group.className = 'tab-group' + (name ? ' named' : '') + (linked ? ' linked' : '');
+    group.dataset.groupName = name;
     if (name) {
       group.setAttribute('role', 'presentation');
       const title = document.createElement('span');
       title.className = 'tab-group-label';
       title.textContent = name;
       title.title = linked ? name + ' · ' + t('Linked to a saved workspace') : name;
-      const groupColor = entries.find(tab => tab.groupColor)?.groupColor || '';
-      group.style.setProperty('--group-color', validColor(groupColor) || 'var(--accent)');
+      title.draggable = true;
+      title.dataset.groupName = name;
+      title.addEventListener('dragstart', event => {
+        event.stopPropagation();
+        clearLayoutDrag();
+        draggedWorkspaceGroup = name;
+        event.dataTransfer.setData('text/plain', 'PromeFTP workspace-group');
+        event.dataTransfer.effectAllowed = 'move';
+        group.classList.add('dragging');
+      });
+      title.addEventListener('dragend', () => clearLayoutDrag());
+      const groupColor = resolveGroupColor(name);
+      group.style.setProperty('--group-color', groupColor || 'var(--accent)');
       title.addEventListener('contextmenu', event => {
         event.preventDefault();
         chooseMenu([
@@ -539,11 +724,16 @@ function renderTabs() {
             renderTabs();
             activate(active, false);
           }],
-          [t('Workspace Color…'), tabColorAction(groupColor, t('Workspace Color'), color => {
-            for (const tab of entries) tab.groupColor = color;
-            renderTabs();
+          [t('Workspace Color…'), tabColorAction(resolveGroupColor(name), t('Workspace Color'), color => {
+            applyWorkspaceGroupColor(name, color, { syncSaved: true, resetTabOverrides: true });
           })],
-          [t('Remove Tabs from Workspace'), () => { for (const tab of entries) tab.group = ''; groupWorkspaceIds.delete(name); if (selectedTabGroup === name) selectedTabGroup = '_'; renderTabs(); activate(active, false); }],
+          [t('Remove Tabs from Workspace'), () => {
+            for (const tab of entries) assignTabToWorkspace(tab, '');
+            groupWorkspaceIds.delete(name);
+            if (selectedTabGroup === name) selectedTabGroup = '_';
+            renderTabs();
+            activate(active, false);
+          }],
           null,
           [t('Move Workspace to New Window'), () => moveWorkspaceToNewWindow(name).catch(showError), entries.some(tab => !tab.agent)],
           [t('Close Workspace'), () => requestCloseWorkspace(name).catch(showError)],
@@ -552,8 +742,17 @@ function renderTabs() {
       group.append(title);
     }
     for (const tab of entries) group.append(tab.element);
+    bindLayoutDrop(group, event => {
+      if (!draggedWorkspaceGroup || draggedWorkspaceGroup === name) return undefined;
+      const rect = group.getBoundingClientRect();
+      const place = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+      return { zone: place === 'before' ? 'left' : 'right', effect: 'move', apply: () => reorderWorkspaceGroup(draggedWorkspaceGroup, name, place) };
+    });
     tabGroups.append(group);
   }
+  tabStripViewport.scrollLeft = prevScrollLeft;
+  updateTabScrollButtons();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateTabScrollButtons);
   const currentTab = sessions.get(active)?.tabRecord;
     const visibleTabs = tabRecords.filter(tab => selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup));
   if (currentTab && !visibleTabs.includes(currentTab)) activate(visibleTabs[0]?.focus, false);
@@ -579,6 +778,8 @@ tabGroups.addEventListener('keydown', event => {
   const next = buttons[moves[event.key]];
   syncTabStops(next);
   next.focus();
+  next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  updateTabScrollButtons();
 });
 function keyboardChoices(dialog, search, list, selector = 'button') {
   dialog.addEventListener('keydown', event => {
@@ -1412,7 +1613,10 @@ function confirmForceReconnect(mode) {
 }
 const tabColors = { red: '#ef626b', orange: '#e68c45', yellow: '#d5a631', green: '#55ab73', blue: '#559cf2', purple: '#a582e5', pink: '#e879a8', cyan: '#48b9c7', indigo: '#7777e8', teal: '#32a995', lime: '#98b94d', brown: '#b17a57' };
 function validColor(value) {
-  return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : tabColors[value] || '';
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  if (/^#[\da-f]{6}$/i.test(text)) return text.toLowerCase();
+  return tabColors[text.toLowerCase()] || '';
 }
 // Favorite colors: the neutral family first (the default look), then the tab colors. The neutral values differ by theme in style.css.
 const favoriteColorNames = ['charcoal', 'graphite', 'gray', 'silver', 'pearl'];
@@ -1434,9 +1638,11 @@ function pickSwatchColor(current, { title, neutrals = false, allowDefault = fals
   form.method = 'dialog';
   const heading = document.createElement('h3');
   heading.textContent = title;
-  // A hex equal to a preset is shown as that preset.
-  const presetOfHex = Object.keys(tabColors).find(key => tabColors[key] === String(current || '').toLowerCase());
-  const selected = presetOfHex || current || '';
+  // A preset name or hex equal to a preset is shown as that preset, compared by canonical color value.
+  const currentText = typeof current === 'string' ? current.trim() : '';
+  const currentColor = validColor(currentText);
+  const presetOfHex = currentColor && Object.keys(tabColors).find(key => validColor(key) === currentColor);
+  const selected = presetOfHex || (Object.hasOwn(tabColors, currentText.toLowerCase()) ? currentText.toLowerCase() : currentText);
   const keys = [...(allowDefault ? [''] : []), ...(neutrals ? favoriteColorNames : []), ...Object.keys(tabColors)];
   const grid = document.createElement('div');
   grid.className = 'swatch-grid';
@@ -1454,7 +1660,12 @@ function pickSwatchColor(current, { title, neutrals = false, allowDefault = fals
       swatch.style.setProperty('--swatch', favoriteColorValue(key));
       swatch.setAttribute('aria-label', t(key[0].toUpperCase() + key.slice(1)));
     }
-    swatch.setAttribute('aria-pressed', String(key === selected));
+    const pressed = key === ''
+      ? !selected
+      : validColor(key)
+        ? validColor(key) === currentColor
+        : key === selected;
+    swatch.setAttribute('aria-pressed', String(pressed));
     swatch.addEventListener('click', () => { picked = key; dialog.close(); });
     grid.append(swatch);
   }
@@ -1488,6 +1699,119 @@ function tabColorAction(current, title, apply) {
     const color = await pickSwatchColor(current, { title, allowDefault: true });
     if (color !== undefined) apply(color);
   };
+}
+// The canonical color of an open workspace group. A linked saved workspace is authoritative, even when its color is
+// empty (Default), so clearing a saved workspace color clears its open tabs too. Otherwise the member tabs' group color
+// or a saved workspace with the same name supplies it.
+function resolveGroupColor(groupName) {
+  if (!groupName) return '';
+  if (groupWorkspaceIds.has(groupName)) {
+    const saved = savedWorkspaceList.find(item => item.id === groupWorkspaceIds.get(groupName));
+    if (saved) return validColor(saved.color || '');
+  }
+  const member = tabRecords.find(tab => tab.group === groupName && validColor(tab.groupColor));
+  if (member) return validColor(member.groupColor);
+  const named = savedWorkspaceList.find(saved => saved.name === groupName && validColor(saved.color));
+  if (named) return validColor(named.color);
+  return '';
+}
+// A tab's effective color: its own manual override, else the workspace group color, else none.
+function effectiveTabColor(record) {
+  const manual = validColor(record.color);
+  if (manual) return manual;
+  if (record.group) return resolveGroupColor(record.group) || validColor(record.groupColor);
+  return '';
+}
+// Puts the effective color on both the tab strip accent and the in-tab header tint, or removes both when untinted.
+function syncTabColor(record) {
+  if (!record) return;
+  const effective = effectiveTabColor(record);
+  if (effective) {
+    record.element?.style.setProperty('--tab-color', effective);
+    record.root?.style.setProperty('--pane-tint', effective);
+  } else {
+    record.element?.style.removeProperty('--tab-color');
+    record.root?.style.removeProperty('--pane-tint');
+  }
+}
+// Gives a tab a parent workspace (or removes it when groupName is empty). Joining a workspace clears any manual tab
+// color so the tab inherits the workspace color; leaving keeps a manual tab color if there was one.
+function assignTabToWorkspace(record, groupName, explicitGroupColor) {
+  const name = typeof groupName === 'string' ? groupName.trim() : '';
+  if (name) {
+    const resolved = explicitGroupColor !== undefined ? validColor(explicitGroupColor) : resolveGroupColor(name);
+    record.group = name;
+    record.groupColor = resolved;
+    record.color = '';
+  } else {
+    record.group = '';
+    record.groupColor = '';
+  }
+  syncTabColor(record);
+}
+// Keeps the cached saved workspace and any rendered saved workspace row in step with a color change at once.
+function updateSavedWorkspaceColor(id, color, fallbackName = '') {
+  if (!id) return;
+  let saved = savedWorkspaceList.find(item => item.id === id);
+  if (!saved) {
+    saved = { id, name: fallbackName };
+    savedWorkspaceList.push(saved);
+  }
+  if (color) saved.color = color;
+  else delete saved.color;
+  for (const row of document.querySelectorAll('[data-workspace-id]')) {
+    if (row.dataset.workspaceId !== id) continue;
+    if (color) {
+      row.dataset.color = color;
+      row.style.setProperty('--workspace-color', color);
+    } else {
+      delete row.dataset.color;
+      row.style.removeProperty('--workspace-color');
+    }
+  }
+}
+// Saved workspace recolors (from this window or another) flow into every linked open group's members. A changed workspace
+// color re-unifies its tabs, dropping any per-tab manual override.
+function syncLinkedWorkspaceColors() {
+  let dirty = false;
+  for (const [groupName, workspaceId] of [...groupWorkspaceIds]) {
+    const saved = savedWorkspaceList.find(item => item.id === workspaceId);
+    if (!saved) continue;
+    const nextColor = validColor(saved.color || '');
+    const members = tabRecords.filter(tab => tab.group === groupName);
+    if (!members.length) continue;
+    if (!members.some(tab => validColor(tab.groupColor) !== nextColor)) continue;
+    for (const tab of members) {
+      tab.groupColor = nextColor;
+      tab.color = '';
+      syncTabColor(tab);
+    }
+    dirty = true;
+  }
+  if (dirty) renderTabs();
+}
+// Sets one open workspace group's color, unifies its member tabs, and optionally persists it to the linked saved workspace.
+function applyWorkspaceGroupColor(groupName, rawColor, { syncSaved = true, resetTabOverrides = true } = {}) {
+  const name = typeof groupName === 'string' ? groupName.trim() : '';
+  if (!name) return;
+  const normalized = validColor(rawColor);
+  const text = typeof rawColor === 'string' ? rawColor.trim() : '';
+  const memberColor = normalized ? (Object.hasOwn(tabColors, text.toLowerCase()) ? text.toLowerCase() : normalized) : '';
+  // Update the linked saved workspace cache first, so resolving the group color while syncing tabs sees the new color.
+  const savedId = syncSaved && groupWorkspaceIds.has(name) ? groupWorkspaceIds.get(name) : null;
+  if (savedId) updateSavedWorkspaceColor(savedId, normalized, name);
+  for (const tab of tabRecords) {
+    if (tab.group !== name) continue;
+    tab.groupColor = memberColor;
+    if (resetTabOverrides) tab.color = '';
+    syncTabColor(tab);
+  }
+  renderTabs();
+  if (savedId) {
+    Promise.resolve(api['set-workspace-color'](savedId, normalized))
+      .then(() => refreshWorkspaceLists())
+      .catch(showError);
+  }
 }
 // Favorite folder colors: the neutral family, the presets and a custom color. Cancel resolves to undefined.
 function pickFavoriteColor(current) {
@@ -1565,8 +1889,11 @@ function dragStart(event, source) {
 function clearLayoutDrag() {
   draggedTab = undefined;
   draggedBookmark = undefined;
+  draggedWorkspaceGroup = '';
+  stopTabDragScroll();
   for (const element of document.querySelectorAll('[data-layout-drop]')) delete element.dataset.layoutDrop;
   for (const element of document.querySelectorAll('[data-layout-operation]')) delete element.dataset.layoutOperation;
+  for (const element of document.querySelectorAll('.tab-group.dragging')) element.classList.remove('dragging');
 }
 function paneKind(node) {
   const panes = [node, ...node.querySelectorAll('.pane')].filter(item => item.matches('.pane'));
@@ -1712,9 +2039,7 @@ function makeTab(input, mode, options) {
   function updateCaption() {
     caption.textContent = record.name || record.label;
     select.title = caption.textContent + modeSuffix;
-    const tint = validColor(record.color);
-    element.style.setProperty('--tab-color', tint || 'transparent');
-    record.root?.style.setProperty('--pane-tint', tint || 'transparent');
+    syncTabColor(record);
   }
   async function duplicateTab() {
     const saved = tabWorkspace(record);
@@ -1727,7 +2052,11 @@ function makeTab(input, mode, options) {
       if (name !== undefined) { record.name = name.trim().slice(0, 80); updateCaption(); select.blur(); }
     }],
     ...(record.agent ? [] : [[t('Duplicate Tab'), () => duplicateTab().catch(showError)]]),
-    [t('Tab Color…'), tabColorAction(record.color, t('Tab Color'), color => { record.color = color; updateCaption(); })],
+    [t('Tab Color…'), tabColorAction(effectiveTabColor(record), t('Tab Color'), color => {
+      record.color = color;
+      syncTabColor(record);
+      renderTabs();
+    })],
     null,
     [t('Close Tab'), () => requestCloseTab(record).catch(showError)],
     ...tabStripMenu(record),
@@ -1737,15 +2066,16 @@ function makeTab(input, mode, options) {
     [t('Set Workspace…'), async () => {
       const group = await askName(record.group, t('Tab workspace (blank to remove from workspace)'), true);
       if (group !== undefined) {
-        record.group = group.trim().slice(0, 40);
-        record.groupColor = record.group ? tabRecords.find(tab => tab !== record && tab.group === record.group)?.groupColor || '' : '';
+        assignTabToWorkspace(record, group.trim().slice(0, 40));
         renderTabs();
       }
     }],
-    ...(record.group ? [[t('Workspace Color…'), tabColorAction(record.groupColor, t('Workspace Color'), color => {
-      for (const tab of tabRecords) if (tab.group === record.group) tab.groupColor = color;
-      renderTabs();
-    })]] : []),
+    ...(record.group ? [[t('Workspace Color…'), (() => {
+      const groupName = record.group;
+      return tabColorAction(resolveGroupColor(groupName), t('Workspace Color'), color => {
+        applyWorkspaceGroupColor(groupName, color, { syncSaved: true, resetTabOverrides: true });
+      });
+    })()]] : []),
   ]).catch(showError);
   element.addEventListener('contextmenu', event => { event.preventDefault(); menu(); });
   const closeButton = iconButton('close', 'Close tab', () => requestCloseTab(record).catch(showError));
@@ -1763,8 +2093,7 @@ function makeTab(input, mode, options) {
     if (!draggedTab || source === record) return;
     if (source && (x < 0.22 || x > 0.78)) {
       return { zone: x < 0.22 ? 'left' : 'right', apply: () => {
-        source.group = record.group;
-        source.groupColor = record.groupColor;
+        assignTabToWorkspace(source, record.group);
         tabRecords.splice(tabRecords.indexOf(source), 1);
         tabRecords.splice(tabRecords.indexOf(record) + Number(x > 0.78), 0, source);
         renderTabs();
@@ -1775,15 +2104,17 @@ function makeTab(input, mode, options) {
       return { zone: edge, operation: 'move', apply: () => moveLayout(target, edge) };
     }
     if (source) return { zone: 'group', apply: () => {
-      const names = new Set(tabRecords.map(tab => tab.group));
-      if (!record.group) {
+      if (record.group) {
+        assignTabToWorkspace(source, record.group);
+      } else {
+        const names = new Set(tabRecords.map(tab => tab.group));
         const base = (record.name || record.label || 'Tabs').slice(0, 34);
         let group = base;
         for (let i = 2; names.has(group); i++) group = base + ' ' + i;
-        record.group = group;
+        const initialColor = validColor(record.color) || validColor(source.color) || '';
+        assignTabToWorkspace(record, group, initialColor);
+        assignTabToWorkspace(source, group, initialColor);
       }
-      source.group = record.group;
-      source.groupColor = record.groupColor;
       renderTabs();
     } };
   });
@@ -2115,6 +2446,18 @@ function bookmarkTabDrop() {
 }
 bindLayoutDrop(workspace, event => editor.contains(event.target) ? bookmarkTabDrop() : undefined);
 bindLayoutDrop(tabs, event => {
+  if (draggedWorkspaceGroup) {
+    if (event.target.closest('.tab-group')) return undefined;
+    const groups = [...tabGroups.querySelectorAll('.tab-group')];
+    if (!groups.length) return undefined;
+    const first = groups[0].getBoundingClientRect();
+    const last = groups[groups.length - 1].getBoundingClientRect();
+    const beforeFirst = event.clientX < first.left + first.width / 2;
+    const afterLast = event.clientX > last.left + last.width / 2;
+    if (!beforeFirst && !afterLast) return undefined;
+    const place = beforeFirst ? 'start' : 'end';
+    return { zone: beforeFirst ? 'left' : 'right', effect: 'move', apply: () => reorderWorkspaceGroup(draggedWorkspaceGroup, null, place) };
+  }
   if (draggedBookmark && !event.target.closest('.tab')) return bookmarkTabDrop();
   const source = draggedTab;
   if (!source?.pane || source.mode === 'sftp' || event.target.closest('.tab') || !source.pane.parentElement?.axis) return;
@@ -2195,8 +2538,8 @@ function applySharedStateChange(keys) {
   if (['profiles', 'bookmarkFolders', 'bookmarkOrder'].some(key => keys.includes(key))) refresh().catch(showError);
   if (keys.includes('connectionHistory') && !historyPanel.hidden) refreshHistory();
   if (keys.includes('workspaces') || keys.includes('workspaceFolders')) {
-    refreshSidebarWorkspaces().catch(() => {});
-    if (workspaceDialog.open) renderWorkspaces().catch(() => {});
+    refreshSidebarWorkspaces().then(() => syncLinkedWorkspaceColors()).catch(() => {});
+    if (workspaceDialog.open) renderWorkspaces().then(() => syncLinkedWorkspaceColors()).catch(() => {});
   }
 }
 api.onSession(({ id, event, value }) => {
@@ -2463,6 +2806,11 @@ byId('rail-pam').addEventListener('click', () => openPreferences('authentication
 // The tab group filter and the transfer summary are built with t() when they are drawn, so a language change draws them again
 // (review R-16). Pane toolbars keep the language they were made in until their pane is made again.
 function refreshLocalizedViews() {
+  for (const [control, key] of [[tabScrollLeft, 'Scroll tabs left'], [tabScrollRight, 'Scroll tabs right']]) {
+    control.title = t(key);
+    control.dataset.tooltip = t(key);
+    control.setAttribute('aria-label', t(key));
+  }
   renderTabs();
   renderTransferQueue(transferJobs);
 }
@@ -2846,6 +3194,90 @@ function askName(initial, title = 'Name', allowEmpty = false) {
     nameDialog.showModal();
     field.select();
   });
+}
+// The shared Copy/Move/Duplicate dialog. Resolves to the value onConfirm returns, or null on Cancel/Escape.
+// Errors thrown by onConfirm, such as a duplicate favorite path, stay in the dialog so the user can fix the input.
+function openCopyTargetDialog(config = {}) {
+  const dialog = byId('copy-target-dialog');
+  const form = byId('copy-target-form');
+  const title = byId('copy-target-title');
+  const hint = byId('copy-target-hint');
+  const scopeField = byId('copy-target-scope-field');
+  const scopeSelect = byId('copy-target-select');
+  const nameField = byId('copy-target-name-field');
+  const nameInput = byId('copy-target-name');
+  const pathField = byId('copy-target-path-field');
+  const pathInput = byId('copy-target-path');
+  const error = byId('copy-target-error');
+  const submit = byId('copy-target-submit');
+  const cancel = byId('copy-target-cancel');
+  return new Promise(resolve => {
+    let settled = false;
+    let busy = false;
+    const targets = Array.isArray(config.targets) ? config.targets : [];
+    title.textContent = config.title || '';
+    hint.textContent = config.hint || '';
+    hint.hidden = !config.hint;
+    scopeField.hidden = targets.length === 0;
+    scopeSelect.replaceChildren(...targets.map(option => new Option(option.label, option.value)));
+    if (config.targetValue !== undefined) scopeSelect.value = config.targetValue;
+    nameField.hidden = !config.showName;
+    nameInput.value = config.nameValue ?? '';
+    pathField.hidden = !config.showPath;
+    pathInput.value = config.pathValue ?? '';
+    error.textContent = '';
+    submit.textContent = config.confirmLabel || t('Copy');
+    submit.disabled = false;
+    const cleanup = () => {
+      cancel.removeEventListener('click', onCancel);
+      form.removeEventListener('submit', onSubmit);
+      dialog.removeEventListener('close', onClose);
+    };
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+    const onCancel = () => finish(null);
+    const onClose = () => finish(null);
+    const onSubmit = async event => {
+      event.preventDefault();
+      if (busy || settled) return;
+      error.textContent = '';
+      const values = { target: scopeSelect.value, name: nameInput.value, path: pathInput.value };
+      if (!scopeField.hidden && !values.target) { error.textContent = t('Choose a valid target.'); return; }
+      if (!nameField.hidden && config.nameRequired !== false && !values.name.trim()) { error.textContent = t('Enter a name.'); return; }
+      if (!pathField.hidden && (values.path.trim() === '' || !values.path.trim().startsWith('/'))) {
+        error.textContent = t('Favorite path must be absolute.'); return;
+      }
+      busy = true;
+      submit.disabled = true;
+      try {
+        const result = await config.onConfirm?.(values);
+        finish(result === undefined ? true : result);
+      } catch (failure) {
+        error.textContent = failure?.message || String(failure);
+      } finally {
+        busy = false;
+        if (dialog.open) submit.disabled = false;
+      }
+    };
+    cancel.addEventListener('click', onCancel);
+    form.addEventListener('submit', onSubmit);
+    dialog.addEventListener('close', onClose);
+    if (!dialog.open) dialog.showModal();
+    if (!nameField.hidden) { nameInput.focus(); nameInput.select(); }
+    else if (!pathField.hidden) { pathInput.focus(); pathInput.select(); }
+    else scopeSelect.focus();
+  });
+}
+// Pick one entry from a native context menu. Each entry is [label, value, enabled] or null. Resolves to the value or null.
+async function pickMenu(entries) {
+  let picked = null;
+  await chooseMenu(entries.map(entry => entry && [entry[0], () => { picked = entry[1]; }, entry[2]]));
+  return picked;
 }
 const fileExtensions = {
   image: 'png jpg jpeg gif webp heic heif bmp svg ico avif tif tiff raw',
@@ -3482,13 +3914,130 @@ function setupFiles(session) {
     mutateFavorite(side, exists ? { action: 'remove', id: exists.id } : { action: 'add', path: current, displayName: current.split('/').filter(Boolean).at(-1) || '/' })
       .catch(() => status(session, t('Could not save folder favorite.'), true));
   }
+  function favoriteSource(side) {
+    return isLocal(side) ? { mode: 'local' } : { mode: 'sftp', input: session.input };
+  }
+  function favoriteTargetOptions() {
+    return [
+      { value: 'local', label: t('Local shell') },
+      ...orderedBookmarks().map(entry => ({ value: 'bookmark:' + entry.id, label: bookmarkOptionLabel(entry) })),
+    ];
+  }
+  function favoriteTargetFromValue(value) {
+    if (value === 'local') return { mode: 'local' };
+    if (value.startsWith('bookmark:')) return { mode: 'bookmark', bookmarkId: value.slice('bookmark:'.length) };
+    return { mode: 'same' };
+  }
+  function defaultFavoriteTarget(side) {
+    const targets = favoriteTargetOptions();
+    const preferred = targets.find(option => isLocal(side) ? option.value !== 'local' : option.value === 'local');
+    return preferred?.value || targets[0]?.value;
+  }
+  async function applyFavoriteCopyResult(side, result) {
+    if (Array.isArray(result?.favorites)) {
+      favoritesCache.set(side, result.favorites);
+      syncFavoriteControl(side);
+      refreshFavoriteMarks(side);
+    } else {
+      await refreshFavorites(side);
+    }
+  }
+  function favoriteCopySummary(result) {
+    const text = t('Copied {copied} favorites ({skipped} skipped).')
+      .replace('{copied}', String(result?.copied ?? 0)).replace('{skipped}', String(result?.skipped ?? 0));
+    return result?.limitReached ? text + ' ' + t('The target favorite limit was reached.') : text;
+  }
+  async function duplicateFavoriteDialog(side, item) {
+    return openCopyTargetDialog({
+      title: t('Duplicate Favorite'),
+      hint: t('Choose a name and a different path in this bookmark.'),
+      showName: true, nameValue: `${item.displayName} copy`, nameRequired: false,
+      showPath: true, pathValue: item.path, confirmLabel: t('Duplicate'),
+      onConfirm: async values => {
+        const result = await api['copy-sftp-favorite']({
+          action: 'duplicate', source: favoriteSource(side), id: item.id,
+          displayName: values.name.trim() || undefined, path: values.path.trim(),
+        });
+        await applyFavoriteCopyResult(side, result);
+        status(session, t('Favorite duplicated.'));
+        return result;
+      },
+    });
+  }
+  async function copyFavoriteDialog(side, item, move) {
+    return openCopyTargetDialog({
+      title: move ? t('Move Favorite to Bookmark') : t('Copy Favorite to Bookmark'),
+      hint: move ? t('Choose the bookmark or local shell to move the favorite to.')
+        : t('Choose the bookmark or local shell to copy the favorite to.'),
+      targets: favoriteTargetOptions(), targetValue: defaultFavoriteTarget(side),
+      showName: true, nameValue: item.displayName, nameRequired: false,
+      showPath: false, confirmLabel: move ? t('Move') : t('Copy'),
+      onConfirm: async values => {
+        const result = await api['copy-sftp-favorite']({
+          action: move ? 'move' : 'copy', source: favoriteSource(side), target: favoriteTargetFromValue(values.target),
+          id: item.id, displayName: values.name.trim() || undefined,
+        });
+        await applyFavoriteCopyResult(side, result);
+        status(session, move ? t('Favorite moved.') : t('Favorite copied.'));
+        return result;
+      },
+    });
+  }
+  async function copyAllFavoritesDialog(side) {
+    return openCopyTargetDialog({
+      title: t('Copy All Favorites to Bookmark'),
+      hint: t('Choose where to copy every favorite. Paths already saved in the target are skipped.'),
+      targets: favoriteTargetOptions(), targetValue: defaultFavoriteTarget(side),
+      showName: false, showPath: false, confirmLabel: t('Copy All'),
+      onConfirm: async values => {
+        const result = await api['copy-sftp-favorite']({
+          action: 'copy-all', source: favoriteSource(side), target: favoriteTargetFromValue(values.target),
+        });
+        await applyFavoriteCopyResult(side, result);
+        status(session, favoriteCopySummary(result));
+        return result;
+      },
+    });
+  }
+  async function favoriteRowAction(side, item, index, action, render) {
+    if (action === 'rename') {
+      const value = await askName(item.displayName, 'Rename Favorite');
+      if (value === undefined) return;
+      await mutateFavorite(side, { action: 'rename', id: item.id, displayName: value }); render?.(); return;
+    } else if (action === 'edit') {
+      const value = await askName(item.path, 'Edit Favorite Path');
+      if (value === undefined) return;
+      await mutateFavorite(side, { action: 'edit-path', id: item.id, path: value }); render?.(); return;
+    } else if (action === 'color') {
+      const value = await pickFavoriteColor(item.color);
+      if (value === undefined) return;
+      await mutateFavorite(side, { action: 'color', id: item.id, color: value }); render?.(); return;
+    } else if (action === 'duplicate') {
+      const result = await duplicateFavoriteDialog(side, item);
+      if (result) render?.(); return;
+    } else if (action === 'copy') {
+      const result = await copyFavoriteDialog(side, item, false);
+      if (result) render?.(); return;
+    } else if (action === 'move') {
+      const result = await copyFavoriteDialog(side, item, true);
+      if (result) render?.(); return;
+    } else if (action === 'remove') {
+      await mutateFavorite(side, { action, id: item.id }); render?.(); return;
+    } else if (action === 'up' || action === 'down') {
+      const values = [...favoriteFolders(side)];
+      const target = index + (action === 'up' ? -1 : 1);
+      [values[index], values[target]] = [values[target], values[index]];
+      await mutateFavorite(side, { action: 'reorder', ids: values.map(value => value.id) }); render?.(); return;
+    }
+  }
   function showFavorites(side) {
     removeFavoritePopover(side.element.querySelector('.favorite-popover'));
     const popover = document.createElement('div'); popover.className = 'favorite-popover';
     const heading = document.createElement('strong'); heading.textContent = t('Favorite folders'); popover.append(heading);
     let dragging = -1;
+    let popoverStatus = '';
     const render = () => {
-      popover.querySelectorAll('.favorite-popover-row').forEach(row => row.remove());
+      popover.querySelectorAll('.favorite-popover-row, .favorite-empty, .favorite-copy-all, .favorite-popover-status').forEach(row => row.remove());
       favoriteFolders(side).forEach((item, index) => {
         // The name on the left, the full path on the right. The path wraps instead of being cut off.
         const row = document.createElement('button'); row.type = 'button'; row.className = 'favorite-popover-row'; row.draggable = true; row.title = item.path;
@@ -3500,30 +4049,14 @@ function setupFiles(session) {
         row.addEventListener('contextmenu', async event => {
           event.preventDefault(); event.stopPropagation();
           try {
-          const action = await api['context-menu']([
-            { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') }, { id: 'color', label: t('Change Color…') },
-            { id: 'up', label: t('Move Up'), enabled: index > 0 }, { id: 'down', label: t('Move Down'), enabled: index < favoriteFolders(side).length - 1 }, null,
-            { id: 'remove', label: t('Remove from Favorites') },
-          ]);
-          if (!action) return;
-          let values = favoriteFolders(side);
-          if (action === 'rename') {
-            const value = await askName(item.displayName, 'Rename Favorite');
-            if (value === undefined) return;
-            await mutateFavorite(side, { action: 'rename', id: item.id, displayName: value }); render(); return;
-          } else if (action === 'edit') {
-            const value = await askName(item.path, 'Edit Favorite Path');
-            if (value === undefined) return;
-            await mutateFavorite(side, { action: 'edit-path', id: item.id, path: value }); render(); return;
-          } else if (action === 'color') {
-            const value = await pickFavoriteColor(item.color);
-            if (value === undefined) return;
-            await mutateFavorite(side, { action: 'color', id: item.id, color: value }); render(); return;
-          } else if (action === 'remove') { await mutateFavorite(side, { action, id: item.id }); render(); return; }
-          else if (action === 'up' || action === 'down') {
-            const target = index + (action === 'up' ? -1 : 1); [values[index], values[target]] = [values[target], values[index]];
-            await mutateFavorite(side, { action: 'reorder', ids: values.map(value => value.id) }); render(); return;
-          }
+            const action = await pickMenu([
+              [t('Rename'), 'rename'], [t('Edit Path'), 'edit'], [t('Change Color…'), 'color'], null,
+              [t('Duplicate Favorite…'), 'duplicate'], [t('Copy to Bookmark…'), 'copy'], [t('Move to Bookmark…'), 'move'], null,
+              [t('Move Up'), 'up', index > 0], [t('Move Down'), 'down', index < favoriteFolders(side).length - 1],
+              null, [t('Remove from Favorites'), 'remove'],
+            ]);
+            if (!action) return;
+            await favoriteRowAction(side, item, index, action, () => { popoverStatus = ''; render(); });
           } catch (error) { status(session, error.message, true); }
         });
         row.addEventListener('dragstart', event => { dragging = index; event.dataTransfer.effectAllowed = 'move'; });
@@ -3537,13 +4070,31 @@ function setupFiles(session) {
         popover.append(row);
       });
       if (!favoriteFolders(side).length) { const empty = document.createElement('small'); empty.className = 'favorite-empty'; empty.textContent = t('No favorite folders'); popover.append(empty); }
+      if (favoriteFolders(side).length) {
+        const copyAll = button(t('Copy All Favorites to Bookmark…'), () => {
+          copyAllFavoritesDialog(side).then(result => {
+            if (!result) return;
+            popoverStatus = favoriteCopySummary(result);
+            render();
+          }).catch(error => status(session, error.message, true));
+        });
+        copyAll.className = 'favorite-copy-all';
+        popover.append(copyAll);
+      }
+      if (popoverStatus) {
+        const note = document.createElement('small'); note.className = 'favorite-popover-status'; note.textContent = popoverStatus;
+        popover.append(note);
+      }
     };
     render(); side.element.append(popover);
     // The Favorites button can be hidden in the More menu; the popover then opens under the More button.
     const anchor = (side.favorites.offsetParent ? side.favorites : side.moreButton ?? side.favorites).getBoundingClientRect();
     popover.style.position = 'fixed'; popover.style.top = `${Math.min(anchor.bottom + 4, window.innerHeight - 300)}px`;
     popover.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - popover.offsetWidth - 8))}px`; popover.style.right = 'auto';
-    const dismiss = event => { if (!popover.contains(event.target) && !side.favorites.contains(event.target)) removeFavoritePopover(popover); };
+    const dismiss = event => {
+      if (byId('copy-target-dialog')?.open) return;
+      if (!popover.contains(event.target) && !side.favorites.contains(event.target)) removeFavoritePopover(popover);
+    };
     popover.removeDismiss = () => document.removeEventListener('pointerdown', dismiss, true);
     setTimeout(() => { if (popover.isConnected) document.addEventListener('pointerdown', dismiss, true); }, 0);
   }
@@ -3551,33 +4102,24 @@ function setupFiles(session) {
     try { await refreshFavorites(side); } catch (error) { status(session, error.message, true); return; }
     const items = favoriteFolders(side);
     if (!items.length) return showFavorites(side);
-    const chosen = await api['context-menu'](items.map((item, id) => ({ id, label: `${item.displayName} — ${item.path}` })));
-    if (chosen === null) return;
-    const item = items[chosen];
-    const action = await api['context-menu']([
-      { id: 'rename', label: t('Rename') }, { id: 'edit', label: t('Edit Path') }, { id: 'color', label: t('Change Color…') },
-      { id: 'up', label: t('Move Up'), enabled: chosen > 0 }, { id: 'down', label: t('Move Down'), enabled: chosen < items.length - 1 },
-      null, { id: 'remove', label: t('Remove from Favorites') },
+    const chosen = await pickMenu([
+      ...items.map((item, index) => [`${item.displayName} — ${item.path}`, { item, index }]),
+      null,
+      [t('Copy All Favorites to Bookmark…'), { copyAll: true }],
     ]);
-    if (action === null) return;
-    if (!action) return;
-    if (action === 'rename') {
-      const value = await askName(item.displayName, 'Rename Favorite');
-      if (value === undefined) return;
-      await mutateFavorite(side, { action: 'rename', id: item.id, displayName: value });
-    } else if (action === 'edit') {
-      const value = await askName(item.path, 'Edit Favorite Path');
-      if (value === undefined) return;
-      await mutateFavorite(side, { action: 'edit-path', id: item.id, path: value });
-    } else if (action === 'color') {
-      const value = await pickFavoriteColor(item.color);
-      if (value !== undefined) await mutateFavorite(side, { action: 'color', id: item.id, color: value });
-    } else if (action === 'remove') await mutateFavorite(side, { action, id: item.id });
-    else if (action === 'up' || action === 'down') {
-      const values = [...items], target = action === 'up' ? chosen - 1 : chosen + 1;
-      [values[chosen], values[target]] = [values[target], values[chosen]];
-      await mutateFavorite(side, { action: 'reorder', ids: values.map(value => value.id) });
-    }
+    if (!chosen) return;
+    try {
+      if (chosen.copyAll) { await copyAllFavoritesDialog(side); return; }
+      const { item, index } = chosen;
+      const action = await pickMenu([
+        [t('Rename'), 'rename'], [t('Edit Path'), 'edit'], [t('Change Color…'), 'color'], null,
+        [t('Duplicate Favorite…'), 'duplicate'], [t('Copy to Bookmark…'), 'copy'], [t('Move to Bookmark…'), 'move'], null,
+        [t('Move Up'), 'up', index > 0], [t('Move Down'), 'down', index < items.length - 1],
+        null, [t('Remove from Favorites'), 'remove'],
+      ]);
+      if (!action) return;
+      await favoriteRowAction(side, item, index, action);
+    } catch (error) { status(session, error.message, true); }
   }
   function showHistory(side) {
     chooseMenu(recentFolders(side).map(path => [
@@ -5294,8 +5836,10 @@ function newTabGroupName(base) {
 // Opening a saved workspace puts all of its tabs into one tab group named after the workspace, so the tabs open together.
 // That group stays linked to the workspace. Duplicate Tab passes keepGroups to keep the source tab's group and its link.
 function restoreWorkspace(saved, { keepGroups = false } = {}) {
+  if (saved.id) cacheSavedWorkspace(saved);
   const group = keepGroups ? '' : newTabGroupName(saved.name);
   const alreadyOpen = new Set(tabRecords);
+  const wsColor = validColor(saved.color || '');
   let layout = saved.panes;
   if (!layout) {
     layout = saved.tabs.map(({ group }, tree) => ({ group, tree }));
@@ -5310,7 +5854,15 @@ function restoreWorkspace(saved, { keepGroups = false } = {}) {
     while (typeof first !== 'number') first = first.first;
     const tab = saved.tabs[first];
     // A saved workspace's color applies to its open tabs. Older workspaces without a color open as before.
-    const record = makeTab(tab.input, tab.mode, keepGroups ? entry : { ...entry, group, ...(saved.color && { groupColor: saved.color }) });
+    // A manual tab color survives only when it differs from the workspace color; otherwise the tab inherits it.
+    const entryGroupColor = validColor(entry.groupColor || '');
+    const groupColor = keepGroups ? (entryGroupColor || wsColor) : (wsColor || entryGroupColor);
+    const rawEntryColor = typeof entry.color === 'string' ? entry.color.trim() : '';
+    const entryColorValid = validColor(rawEntryColor);
+    const manualColor = entryColorValid && (keepGroups || entryColorValid !== groupColor) ? rawEntryColor : '';
+    const record = makeTab(tab.input, tab.mode, keepGroups
+      ? { ...entry, groupColor, color: manualColor }
+      : { ...entry, group, groupColor, color: manualColor });
     record.localRatio = entry.localRatio;
     record.localSplit = entry.localSplit;
     function onlySftp(tree) {
@@ -5328,7 +5880,10 @@ function restoreWorkspace(saved, { keepGroups = false } = {}) {
     (record.fileLayout?.remotesRoot || record.root).replaceChildren(content);
     record.focus = ids[entry.focus] || record.focus;
   }
-  if (saved.id && !keepGroups && layout.length) groupWorkspaceIds.set(group, saved.id);
+  if (saved.id && !keepGroups && layout.length) {
+    groupWorkspaceIds.set(group, saved.id);
+    syncLinkedWorkspaceColors();
+  }
   renderTabs();
   activate(ids[saved.active] || ids.filter(Boolean).at(-1));
   // A workspace opened from the list (it has an id) sets this window's auto-update target. Duplicate Tab has none.
@@ -5442,7 +5997,10 @@ function autoUpdateTick() {
     if (autoUpdateTarget !== target) return;
     // null means the workspace was removed, or this window no longer holds its auto-update.
     if (!updated) unbindAutoUpdate();
-    else refreshSidebarWorkspaces().catch(() => {});
+    else {
+      if (updated.id && updated.name) cacheSavedWorkspace(updated);
+      refreshSidebarWorkspaces().then(() => syncLinkedWorkspaceColors()).catch(() => {});
+    }
   }).catch(error => {
     if (autoUpdateTarget === target) showError(error);
   }).finally(() => {
@@ -5455,10 +6013,17 @@ function autoUpdateTick() {
   });
 }
 async function setWorkspaceColor(saved, color) {
+  const normalized = validColor(color);
+  updateSavedWorkspaceColor(saved.id, normalized, saved.name);
+  syncLinkedWorkspaceColors();
   try {
-    await api['set-workspace-color'](saved.id, color);
+    await api['set-workspace-color'](saved.id, normalized);
     await refreshWorkspaceLists();
-  } catch (error) { showError(error); }
+  } catch (error) {
+    showError(error);
+    await refreshWorkspaceLists().catch(() => {});
+    syncLinkedWorkspaceColors();
+  }
 }
 async function setWorkspaceAutoUpdate(saved, enabled) {
   try {
@@ -5522,6 +6087,7 @@ async function renderWorkspaces(list = byId('workspace-list')) {
   const sidebar = list.id === 'sidebar-workspace-list';
   const query = sidebar ? byId('workspace-search').value.trim().toLowerCase() : '';
   const [allWorkspaces, folderNames] = await Promise.all([api.workspaces(), api['workspace-folders']()]);
+  savedWorkspaceList = Array.isArray(allWorkspaces) ? allWorkspaces.map(item => ({ ...item })) : [];
   const savedWorkspaces = orderedItems(allWorkspaces, 'workspaces', item => item.id);
   const filtered = savedWorkspaces.filter(saved => !query || saved.name.toLowerCase().includes(query));
   const groups = new Map(folderNames.map(name => [name, []]));
@@ -5549,9 +6115,11 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
   const sidebar = list.id === 'sidebar-workspace-list';
   const row = document.createElement('div');
   row.className = sidebar ? 'bookmark-row workspace-sidebar-row' : 'snippet-row workspace-manager-row';
-  if (validColor(saved.color)) {
-    row.dataset.color = saved.color;
-    row.style.setProperty('--workspace-color', saved.color);
+  row.dataset.workspaceId = saved.id || '';
+  const rowColor = validColor(saved.color || '');
+  if (rowColor) {
+    row.dataset.color = rowColor;
+    row.style.setProperty('--workspace-color', rowColor);
   }
   const count = saved.panes?.length ?? saved.tabs.length;
   const title = button(saved.name, () => {
@@ -5771,12 +6339,14 @@ function captureWorkspace(chosen) {
   }
   const visibleTabs = new Map(tabRecords.map(tab => [tab.element, tab]));
   const panes = [...tabGroups.querySelectorAll('.tab')].filter(element => chosen.has(element)).map(element => {
-    const { name, group, color, root, focus, fileLayout } = visibleTabs.get(element);
+    const { name, group, color, root, focus, fileLayout, groupColor } = visibleTabs.get(element);
     const tree = encode((fileLayout?.remotesRoot || root).firstElementChild);
-    const { groupColor } = visibleTabs.get(element);
-    return { name, group, groupColor, color, tree, focus: indices.get(focus), localRatio: fileLayout?.localRatio, localSplit: fileLayout?.localSplitState?.() };
+    // The saved workspace color is resolved through its linked workspace/group first, so a cleared workspace color is
+    // captured as empty and clears the saved color instead of preserving an old one.
+    const resolvedGroupColor = resolveGroupColor(group) || validColor(groupColor);
+    return { name, group, groupColor: resolvedGroupColor, color: validColor(color) ? color : '', tree, focus: indices.get(focus), localRatio: fileLayout?.localRatio, localSplit: fileLayout?.localSplitState?.() };
   });
-  // The workspace's color is the first chosen tab's color that has one. Saving or updating keeps it with the workspace.
+  // The workspace's color is the first chosen tab's group color that has one. Saving or updating keeps it with the workspace.
   const color = panes.map(pane => validColor(pane.groupColor)).find(Boolean) || '';
   return { entries, layout: { active: activeIndex, panes, ...(color && { color }) } };
 }
@@ -5787,6 +6357,7 @@ async function updateWorkspace(saved, chosen, options = {}) {
   const { entries, layout } = captureWorkspace(chosen);
   const updated = await api['update-workspace'](saved.id, entries, layout, options);
   if (!updated) return false;
+  if (updated.id && updated.name) cacheSavedWorkspace(updated);
   await renderWorkspaces();
   await refreshSidebarWorkspaces();
   return true;
@@ -5916,6 +6487,7 @@ async function saveGroupWorkspace(name, entries) {
   if (title === undefined || !title.trim()) return;
   const { entries: tabEntries, layout } = captureWorkspace(chosen);
   const saved = await api['save-workspace'](title.trim(), tabEntries, layout);
+  cacheSavedWorkspace(saved);
   groupWorkspaceIds.set(name, saved.id);
   renderTabs();
   await refreshWorkspaceLists();
@@ -6132,10 +6704,80 @@ const snippetDialog = byId('snippets-dialog');
 const snippetEditor = byId('snippet-editor-dialog');
 const snippetForm = byId('snippet-form');
 const snippetSearch = byId('snippet-search');
+const snippetFilterSelect = byId('snippet-filter');
 const snippetList = byId('snippet-list');
 let snippetSession;
+let snippetFilter = 'all';
 let editingSnippet;
+let editingSnippetOriginalScope;
 let snippetActive;
+// The context a terminal or SFTP session uses for snippet calls. SFTP tabs browse the same bookmark scope as SSH tabs.
+function snippetContextFor(session) {
+  if (!session) return undefined;
+  if (session.mode === 'local') return { mode: 'local' };
+  if (session.mode === 'ssh' || session.mode === 'sftp') return { mode: 'ssh', input: session.input };
+  return undefined;
+}
+// Mirrors stateRules.snippetScope for a saved bookmark so an all-snippets list can label each scope.
+function snippetScopeForProfile(entry) {
+  if (!entry) return '';
+  const host = String(entry.host || '').toLowerCase();
+  const hostname = entry.usesAlias === true ? entry.hostname || '' : '';
+  return JSON.stringify(['ssh', host, hostname, entry.username || '', entry.port ?? null, entry.configPath || '']);
+}
+function snippetQueryContext() {
+  if (snippetFilter === 'all') return { mode: 'all' };
+  if (snippetFilter === 'local') return { mode: 'local' };
+  if (snippetFilter.startsWith('bookmark:')) return { mode: 'bookmark', bookmarkId: snippetFilter.slice('bookmark:'.length) };
+  return snippetContextFor(snippetSession) ?? { mode: 'all' };
+}
+function snippetEditorScopeContext() {
+  if (snippetFilter.startsWith('bookmark:')) return { mode: 'bookmark', bookmarkId: snippetFilter.slice('bookmark:'.length) };
+  if (snippetFilter === 'local') return { mode: 'local' };
+  if (snippetSession) return snippetContextFor(snippetSession);
+  return undefined;
+}
+function renderSnippetFilterOptions() {
+  const options = [];
+  if (snippetSession) options.push(new Option(t('Current connection'), 'current'));
+  options.push(new Option(t('All snippets'), 'all'));
+  options.push(new Option(t('Local shell'), 'local'));
+  for (const entry of orderedBookmarks()) options.push(new Option(bookmarkOptionLabel(entry), 'bookmark:' + entry.id));
+  const fallback = snippetSession ? 'current' : 'all';
+  const nextValue = options.some(option => option.value === snippetFilter) ? snippetFilter : fallback;
+  snippetFilterSelect.replaceChildren(...options);
+  snippetFilter = nextValue;
+  snippetFilterSelect.value = nextValue;
+}
+function canPasteSnippet() {
+  return Boolean(snippetSession && snippetSession.mode !== 'sftp' && snippetSession.ready && sessions.has(snippetSession.id));
+}
+function updateSnippetHint() {
+  const hint = byId('snippet-hint');
+  if (canPasteSnippet()) {
+    const target = snippetSession.input?.label || snippetSession.input?.host || '';
+    hint.textContent = t('Paste into {target}').replace('{target}', target);
+  } else if (snippetSession) {
+    hint.textContent = t('Connection snippets are shown here. Copy, edit, or remove them from this list. Open an SSH terminal to paste directly.');
+  } else {
+    hint.textContent = t('Open a connection to use connection snippets.');
+  }
+}
+function snippetScopeLabel(snippet) {
+  if (!snippet.scope) return t('Global');
+  if (snippet.scope === 'local') return t('Local');
+  const match = profiles.find(entry => snippetScopeForProfile(entry) === snippet.scope);
+  if (match) return match.label || match.host || t('Connection');
+  if (snippetSession && snippetFilter === 'current') {
+    return snippetSession.input?.label || snippetSession.input?.host || t('Connection');
+  }
+  if (snippetFilter.startsWith('bookmark:') && profiles.some(entry => 'bookmark:' + entry.id === snippetFilter)) {
+    const entry = profiles.find(item => 'bookmark:' + item.id === snippetFilter);
+    return entry?.label || entry?.host || t('Connection');
+  }
+  if (snippetFilter === 'local') return t('Local');
+  return t('Connection');
+}
 // Higher scores come first: name prefix, then a word start in the name, then anywhere in the name, then the command.
 function snippetScore(snippet, query) {
   if (!query) return 0;
@@ -6169,11 +6811,25 @@ function filterSnippets() {
   highlightSnippet(query && ranked[0] ? ranked[0].row : undefined);
 }
 snippetSearch.addEventListener('input', filterSnippets);
+snippetFilterSelect.addEventListener('change', () => {
+  snippetFilter = snippetFilterSelect.value;
+  syncSnippetScopeOptions();
+  refreshSnippets().catch(showError);
+});
+function syncSnippetScopeOptions(snippet) {
+  const options = snippetForm.elements.scope.options;
+  if (!options[1]) return;
+  const canTarget = Boolean(snippetEditorScopeContext());
+  options[1].disabled = !(canTarget || snippet?.scope);
+  options[1].textContent = t('This connection');
+}
 function setSnippetEditor(snippet) {
   editingSnippet = snippet?.id;
+  editingSnippetOriginalScope = snippet ? (snippet.scope ? 'session' : 'global') : undefined;
   snippetForm.elements.name.value = snippet?.name || '';
   snippetForm.elements.command.value = snippet?.command || '';
-  snippetForm.elements.scope.value = snippet ? (snippet.scope ? 'session' : 'global') : (snippetSession ? 'session' : 'global');
+  syncSnippetScopeOptions(snippet);
+  snippetForm.elements.scope.value = snippet ? editingSnippetOriginalScope : (snippetEditorScopeContext() ? 'session' : 'global');
   byId('save-snippet').textContent = t(snippet ? 'Save Changes' : 'Save');
   byId('snippet-error').textContent = '';
 }
@@ -6185,15 +6841,84 @@ function openSnippetEditor(snippet) {
 // Pastes into the connection when one is ready; otherwise the snippet can only be edited.
 function runSnippet(snippet) {
   const target = snippetSession;
-  if (!target?.ready || !sessions.has(target.id)) { openSnippetEditor(snippet); return; }
+  if (!canPasteSnippet()) {
+    if (!target || target.mode !== 'sftp') openSnippetEditor(snippet);
+    return;
+  }
   api['use-snippet'](snippet.id).catch(() => {});
   snippetDialog.close();
   target.terminal.paste(snippet.command);
   target.terminal.focus();
 }
+function snippetTargetOptions() {
+  return [
+    { value: 'global', label: t('All sessions') },
+    { value: 'local', label: t('Local shell') },
+    ...orderedBookmarks().map(entry => ({ value: 'bookmark:' + entry.id, label: bookmarkOptionLabel(entry) })),
+  ];
+}
+function snippetTargetFromValue(value) {
+  if (value === 'global') return { mode: 'global' };
+  if (value === 'local') return { mode: 'local' };
+  if (value.startsWith('bookmark:')) return { mode: 'bookmark', bookmarkId: value.slice('bookmark:'.length) };
+  return { mode: 'same' };
+}
+async function duplicateSnippet(snippet) {
+  return openCopyTargetDialog({
+    title: t('Duplicate Snippet'),
+    hint: t('A copy keeps the same command and scope.'),
+    showName: true, nameValue: snippet.name + ' copy', confirmLabel: t('Duplicate'),
+    onConfirm: async values => {
+      const created = await api['copy-snippet'](snippet.id, { mode: 'same' }, { name: values.name });
+      await refreshSnippets();
+      return created;
+    },
+  });
+}
+async function copySnippetToTarget(snippet, move) {
+  return openCopyTargetDialog({
+    title: move ? t('Move Snippet') : t('Copy Snippet'),
+    hint: move ? t('Choose where to move the snippet. Its scope changes to the selected target.')
+      : t('Choose where to save the copied snippet.'),
+    targets: snippetTargetOptions(),
+    targetValue: 'global',
+    showName: true, nameValue: snippet.name, confirmLabel: move ? t('Move') : t('Copy'),
+    onConfirm: async values => {
+      const result = await api['copy-snippet'](snippet.id, snippetTargetFromValue(values.target), { name: values.name, move });
+      await refreshSnippets();
+      return result;
+    },
+  });
+}
+function copySnippetCommand(snippet) {
+  try {
+    const result = navigator.clipboard?.writeText?.(snippet.command);
+    if (result && typeof result.catch === 'function') return result.catch(() => api['write-clipboard']?.(snippet.command).catch(() => {}));
+    if (result !== undefined) return Promise.resolve(result);
+  } catch {}
+  return Promise.resolve(api['write-clipboard']?.(snippet.command)).catch(() => {});
+}
+async function removeSnippet(snippet) {
+  try {
+    await api['remove-snippet'](snippet.id);
+    await refreshSnippets();
+  } catch (error) { showError(error); }
+}
+function openSnippetMenu(snippet) {
+  const entries = [
+    ...(canPasteSnippet() ? [[t('Paste'), () => runSnippet(snippet)]] : []),
+    [t('Copy Command'), () => copySnippetCommand(snippet)],
+    [t('Edit Snippet…'), () => openSnippetEditor(snippet)],
+    [t('Duplicate Snippet…'), () => duplicateSnippet(snippet)],
+    [t('Copy to Bookmark…'), () => copySnippetToTarget(snippet, false)],
+    [t('Move to Bookmark…'), () => copySnippetToTarget(snippet, true)],
+    null,
+    [t('Remove Snippet'), () => removeSnippet(snippet)],
+  ];
+  chooseMenu(entries).catch(error => showError(error));
+}
 async function refreshSnippets() {
-  const context = snippetSession && { mode: snippetSession.mode, input: snippetSession.input };
-  const snippets = await api.snippets(context);
+  const snippets = await api.snippets(snippetQueryContext());
   snippetList.replaceChildren(...snippets.map(snippet => {
     const row = document.createElement('div');
     row.className = 'snippet-row';
@@ -6205,34 +6930,34 @@ async function refreshSnippets() {
     text.className = 'snippet-text';
     const title = document.createElement('strong');
     title.textContent = snippet.name;
-    if (snippet.scope) title.title = t('This connection');
+    const scopeLabel = snippetScopeLabel(snippet);
+    title.title = scopeLabel;
+    const badge = document.createElement('span');
+    badge.className = 'snippet-scope-badge';
+    badge.textContent = scopeLabel;
     const preview = document.createElement('small');
     preview.textContent = snippet.command.split('\n')[0];
-    text.append(title, preview);
+    text.append(title, badge, preview);
     row.append(text);
-    if (snippetSession?.ready) {
+    if (canPasteSnippet()) {
       const paste = button(t('Paste into terminal'), () => runSnippet(snippet));
       paste.className = 'paste-snippet';
       row.append(paste);
     }
-    row.append(iconButton('edit', 'Edit snippet', () => openSnippetEditor(snippet)), iconButton('trash', 'Remove snippet', async () => {
-      try {
-        await api['remove-snippet'](snippet.id);
-        await refreshSnippets();
-      }
-      catch (error) { showError(error); }
-    }));
+    row.append(iconButton('edit', 'Edit snippet', () => openSnippetEditor(snippet)), iconButton('trash', 'Remove snippet', () => removeSnippet(snippet)),
+      iconButton('more', 'More actions', () => openSnippetMenu(snippet)));
     row.addEventListener('click', event => { if (!event.target.closest('button')) highlightSnippet(row); });
+    row.addEventListener('contextmenu', event => { event.preventDefault(); openSnippetMenu(snippet); });
     return row;
   }));
   filterSnippets();
+  updateSnippetHint();
 }
 function showSnippets(session) {
-  snippetSession = session && session.mode !== 'sftp' ? session : undefined;
-  snippetForm.elements.scope.options[1].disabled = !snippetSession;
-  byId('snippet-hint').textContent = snippetSession
-    ? 'Paste into ' + (snippetSession.input.label || snippetSession.input.host)
-    : 'Open a terminal to use connection snippets.';
+  snippetSession = session && ['local', 'ssh', 'sftp'].includes(session.mode) ? session : undefined;
+  snippetFilter = snippetSession ? 'current' : 'all';
+  renderSnippetFilterOptions();
+  syncSnippetScopeOptions();
   snippetSearch.value = '';
   refreshSnippets().then(() => {
     if (!snippetDialog.open) snippetDialog.showModal();
@@ -6270,7 +6995,9 @@ snippetEditor.addEventListener('close', () => setSnippetEditor());
 snippetForm.addEventListener('submit', async event => {
   event.preventDefault();
   const { name, command, scope } = Object.fromEntries(new FormData(snippetForm));
-  const context = scope === 'session' && snippetSession ? { mode: snippetSession.mode, input: snippetSession.input } : undefined;
+  let context;
+  if (editingSnippet && scope === editingSnippetOriginalScope) context = { mode: 'keep' };
+  else if (scope === 'session') context = snippetEditorScopeContext();
   try {
     await api['save-snippet'](name, command, context, editingSnippet);
     snippetEditor.close();

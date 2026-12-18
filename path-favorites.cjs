@@ -2,6 +2,7 @@ const path = require('node:path').posix;
 const { createHash, randomUUID } = require('node:crypto');
 // Colors a favorite can take. The neutral family comes first and is the default look; '' means no color was chosen.
 const favoriteColors = ['charcoal', 'graphite', 'gray', 'silver', 'pearl', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'cyan', 'indigo', 'teal', 'lime', 'brown'];
+const MAX_FAVORITES = 200;
 // Any other color is a custom #rrggbb hex value, stored in lowercase.
 const hexColor = /^#[\da-f]{6}$/i;
 function normalizeColor(value) {
@@ -28,7 +29,7 @@ function list(state, scope) {
   return items.sort(state.sftpFavoriteManual?.[scope] ? (a, b) => a.order - b.order : (a, b) => a.displayName.localeCompare(b.displayName) || a.path.localeCompare(b.path));
 }
 function replace(state, scope, values, manualOrder = false) {
-  if (!Array.isArray(values) || values.length > 200) throw Error('Invalid folder favorites.');
+  if (!Array.isArray(values) || values.length > MAX_FAVORITES) throw Error('Invalid folder favorites.');
   const seen = new Set();
   const items = values.map((item, order) => { const favorite = makeFavorite(scope, item, order); if (seen.has(favorite.path)) throw Error('A folder can only be saved once.'); seen.add(favorite.path); return favorite; });
   state.sftpFavoriteManual ??= {};
@@ -74,9 +75,77 @@ function mutate(state, scope, change) {
 }
 function migrate(state, scope, paths) {
   if (list(state, scope).length || !Array.isArray(paths)) return false;
-  const unique = [...new Set(paths.slice(0, 200).map(normalizePath))].sort((a, b) => a.split('/').at(-1).localeCompare(b.split('/').at(-1)) || a.localeCompare(b));
+  const unique = [...new Set(paths.slice(0, MAX_FAVORITES).map(normalizePath))].sort((a, b) => a.split('/').at(-1).localeCompare(b.split('/').at(-1)) || a.localeCompare(b));
   if (!unique.length) return false;
   replace(state, scope, unique.map(path => ({ path })));
   return true;
 }
-module.exports = { scopeFor, normalizePath, list, replace, mutate, migrate, favoriteColors, normalizeColor };
+function favoriteDisplayName(value, target) {
+  const name = typeof value === 'string' ? value.trim().slice(0, 80) : '';
+  return name || path.basename(target) || '/';
+}
+// Copies, duplicates or moves one favorite. Pure over state: the caller saves state and broadcasts changedScopes.
+function copyFavorite(state, { sourceScope, targetScope, id, displayName, path: requestedPath, move = false, now = Date.now() }) {
+  const favorites = state.sftpPathFavorites || (state.sftpPathFavorites = []);
+  const source = favorites.find(item => item.id === id && item.scope === sourceScope);
+  if (!source) throw Error('Favorite no longer exists.');
+  const target = normalizePath(requestedPath ?? source.path);
+  const nextName = favoriteDisplayName(displayName ?? source.displayName, target);
+  const color = source.color || '';
+  if (move && targetScope === sourceScope) {
+    if (target !== source.path && favorites.some(item => item.scope === sourceScope && item.id !== source.id && item.path === target)) {
+      throw Error('This path is already in the target favorites.');
+    }
+    source.path = target;
+    source.displayName = nextName;
+    source.updatedAt = now;
+    return { item: source, changedScopes: [sourceScope] };
+  }
+  const targetItems = favorites.filter(item => item.scope === targetScope);
+  if (targetItems.some(item => item.path === target)) throw Error('This path is already in the target favorites.');
+  if (targetItems.length >= MAX_FAVORITES) throw Error('Target favorite limit reached.');
+  const nextOrder = targetItems.length ? Math.max(...targetItems.map(item => item.order ?? 0)) + 1 : 0;
+  const created = {
+    id: randomUUID(), scope: targetScope, path: target, displayName: nextName, color,
+    order: nextOrder, createdAt: now, updatedAt: now,
+  };
+  favorites.push(created);
+  if (move) {
+    state.sftpPathFavorites = favorites.filter(item => !(item.id === source.id && item.scope === sourceScope));
+    return { item: created, changedScopes: [sourceScope, targetScope] };
+  }
+  return { item: created, changedScopes: [targetScope] };
+}
+// Copies every favorite in sourceScope to targetScope in the source's displayed order, skipping duplicate paths and
+// stopping at the favorite limit. Pure over state: the caller saves state and broadcasts changedScopes.
+function copyAllFavorites(state, { sourceScope, targetScope, now = Date.now() }) {
+  if (sourceScope === targetScope) return { copied: 0, skipped: 0, changedScopes: [] };
+  const favorites = state.sftpPathFavorites || (state.sftpPathFavorites = []);
+  const sourceItems = list(state, sourceScope);
+  const targetItems = favorites.filter(item => item.scope === targetScope);
+  const targetCountBefore = targetItems.length;
+  const seen = new Set(targetItems.map(item => normalizePath(item.path)));
+  let targetCount = targetCountBefore;
+  let nextOrder = targetItems.length ? Math.max(...targetItems.map(item => item.order ?? 0)) + 1 : 0;
+  let copied = 0;
+  let skipped = 0;
+  let limitReached = false;
+  for (const item of sourceItems) {
+    const target = normalizePath(item.path);
+    if (seen.has(target)) { skipped += 1; continue; }
+    if (targetCount >= MAX_FAVORITES) { limitReached = true; skipped += 1; continue; }
+    favorites.push({
+      id: randomUUID(), scope: targetScope, path: target, displayName: item.displayName, color: item.color || '',
+      order: nextOrder++, createdAt: now, updatedAt: now,
+    });
+    seen.add(target);
+    targetCount += 1;
+    copied += 1;
+  }
+  if (copied > 0 && targetCountBefore === 0 && state.sftpFavoriteManual?.[sourceScope]) {
+    state.sftpFavoriteManual ??= {};
+    state.sftpFavoriteManual[targetScope] = true;
+  }
+  return { copied, skipped, limitReached, changedScopes: copied > 0 ? [targetScope] : [] };
+}
+module.exports = { scopeFor, normalizePath, list, replace, mutate, migrate, copyFavorite, copyAllFavorites, favoriteColors, normalizeColor, MAX_FAVORITES };

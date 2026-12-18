@@ -60,8 +60,9 @@ test('preferences allow-list only names handled methods', () => {
 // then 125 with the OTP command channels (otp-list, save-otp-command, remove-otp-command, set-global-otp, test-otp-command, use-otp-for-prompt).
 // then 127 with the regex helper channels (check-auth-question, build-auth-pattern).
 // then 128 with remote-pane-focus (enables the File > Force Reconnect item while a remote pane is focused).
+// then 130 with copy-snippet and copy-sftp-favorite (duplicate/copy/move snippets and SFTP path favorites).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (128 handlers)', () => {
-  assert.equal(handledSet.size, 128);
-  assert.equal(exposedSet.size, 128);
+test('the surface sizes match the current app (130 handlers)', () => {
+  assert.equal(handledSet.size, 130);
+  assert.equal(exposedSet.size, 130);
 });

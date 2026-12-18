@@ -186,3 +186,135 @@ test('a custom #rrggbb color is stored in lowercase, and it survives later edits
 test('the neutral family comes first, so the default look is achromatic', () => {
   assert.deepEqual(pathFavorites.favoriteColors.slice(0, 5), ['charcoal', 'graphite', 'gray', 'silver', 'pearl']);
 });
+
+test('copyFavorite duplicates within a scope when given a new path and preserves the color', () => {
+  const state = {};
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/srv/alpha', displayName: 'Alpha' });
+  const [original] = pathFavorites.list(state, scope);
+  pathFavorites.mutate(state, scope, { action: 'color', id: original.id, color: 'teal' });
+  const result = pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: scope, id: original.id, displayName: '  Alpha Copy  ', path: '/srv/alpha-copy', now: 1000 });
+  assert.deepEqual(result.changedScopes, [scope]);
+  assert.notEqual(result.item.id, original.id);
+  assert.equal(result.item.scope, scope);
+  assert.equal(result.item.path, '/srv/alpha-copy');
+  assert.equal(result.item.displayName, 'Alpha Copy');
+  assert.equal(result.item.color, 'teal');
+  assert.equal(result.item.createdAt, 1000);
+  assert.equal(result.item.updatedAt, 1000);
+  const items = pathFavorites.list(state, scope);
+  assert.equal(items.length, 2);
+  assert.equal(items.find(item => item.path === '/srv/alpha').displayName, 'Alpha');
+});
+
+test('copyFavorite rejects a duplicate path and a missing favorite', () => {
+  const state = {};
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/one' });
+  const [original] = pathFavorites.list(state, scope);
+  assert.throws(() => pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: scope, id: original.id }),
+    { message: 'This path is already in the target favorites.' });
+  assert.throws(() => pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: 'other', id: 'missing' }),
+    { message: 'Favorite no longer exists.' });
+  assert.throws(() => pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: scope, id: original.id, path: 'relative' }),
+    { message: 'Favorite path must be absolute.' });
+});
+
+test('copyFavorite copies to another scope preserving color and copying display name', () => {
+  const state = {};
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/srv/alpha', displayName: 'Alpha' });
+  const [original] = pathFavorites.list(state, scope);
+  pathFavorites.mutate(state, scope, { action: 'color', id: original.id, color: '#123456' });
+  const result = pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: 'other', id: original.id, now: 2000 });
+  assert.deepEqual(result.changedScopes, ['other']);
+  assert.equal(result.item.scope, 'other');
+  assert.equal(result.item.path, '/srv/alpha');
+  assert.equal(result.item.displayName, 'Alpha');
+  assert.equal(result.item.color, '#123456');
+  assert.equal(result.item.order, 0);
+  assert.equal(result.item.createdAt, 2000);
+  assert.equal(result.item.updatedAt, 2000);
+  assert.equal(itemsFor(state, scope).length, 1, 'the source favorite stays');
+  assert.equal(itemsFor(state, 'other').length, 1);
+});
+
+test('copyFavorite move cross-scope removes the source and reports both scopes', () => {
+  const state = {};
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/srv/alpha', displayName: 'Alpha' });
+  pathFavorites.mutate(state, 'other', { action: 'add', path: '/srv/beta' });
+  const [original] = pathFavorites.list(state, scope);
+  const result = pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: 'other', id: original.id, displayName: 'Moved', move: true, now: 3000 });
+  assert.deepEqual(result.changedScopes, [scope, 'other']);
+  assert.equal(itemsFor(state, scope).length, 0);
+  assert.equal(itemsFor(state, 'other').length, 2);
+  assert.equal(result.item.scope, 'other');
+  assert.equal(result.item.displayName, 'Moved');
+  assert.equal(result.item.order, 1, 'appended after existing favorites');
+});
+
+test('copyFavorite move within the same scope edits in place and rejects a used path', () => {
+  const state = {};
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/one' });
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/two' });
+  const [first] = pathFavorites.list(state, scope);
+  const result = pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: scope, id: first.id, path: '/renamed', displayName: 'Renamed', move: true, now: 4000 });
+  assert.deepEqual(result.changedScopes, [scope]);
+  assert.equal(result.item.id, first.id);
+  assert.equal(result.item.path, '/renamed');
+  assert.equal(result.item.displayName, 'Renamed');
+  assert.equal(result.item.updatedAt, 4000);
+  assert.equal(itemsFor(state, scope).length, 2, 'no new favorite is created');
+  assert.throws(() => pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: scope, id: first.id, path: '/two', move: true }),
+    { message: 'This path is already in the target favorites.' });
+  // The same path with a new name is allowed.
+  const renamed = pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: scope, id: first.id, path: '/renamed', displayName: 'Again', move: true, now: 5000 });
+  assert.equal(renamed.item.displayName, 'Again');
+  assert.equal(itemsFor(state, scope).length, 2);
+});
+
+test('copyFavorite refuses more than the scope limit', () => {
+  const state = {};
+  pathFavorites.replace(state, 'full', Array.from({ length: 200 }, (_, i) => ({ path: `/p${i}` })));
+  pathFavorites.mutate(state, scope, { action: 'add', path: '/one' });
+  const [original] = pathFavorites.list(state, scope);
+  assert.throws(() => pathFavorites.copyFavorite(state, { sourceScope: scope, targetScope: 'full', id: original.id }),
+    { message: 'Target favorite limit reached.' });
+});
+
+test('copyAllFavorites copies every source favorite preserving order, colors and names', () => {
+  const state = {};
+  pathFavorites.replace(state, scope, [{ path: '/z', displayName: 'Zeta' }, { path: '/a', displayName: 'Alpha' }], true);
+  const [zeta] = pathFavorites.list(state, scope);
+  pathFavorites.mutate(state, scope, { action: 'color', id: zeta.id, color: 'blue' });
+  const result = pathFavorites.copyAllFavorites(state, { sourceScope: scope, targetScope: 'other', now: 7000 });
+  assert.deepEqual(result, { copied: 2, skipped: 0, limitReached: false, changedScopes: ['other'] });
+  const copied = pathFavorites.list(state, 'other');
+  assert.deepEqual(copied.map(item => [item.path, item.displayName, item.color, item.order]), [['/z', 'Zeta', 'blue', 0], ['/a', 'Alpha', '', 1]]);
+  assert.ok(copied.every(item => item.createdAt === 7000 && item.updatedAt === 7000));
+  assert.equal(state.sftpFavoriteManual.other, true, 'manual order carries to a previously empty target');
+});
+
+test('copyAllFavorites skips duplicate paths and respects the target limit', () => {
+  const state = {};
+  pathFavorites.replace(state, scope, [{ path: '/one' }, { path: '/two' }, { path: '/three' }], true);
+  pathFavorites.replace(state, 'other', [{ path: '/two', displayName: 'Existing' }], true);
+  const partial = pathFavorites.copyAllFavorites(state, { sourceScope: scope, targetScope: 'other' });
+  assert.equal(partial.copied, 2);
+  assert.equal(partial.skipped, 1);
+  assert.equal(partial.limitReached, false);
+  assert.equal(itemsFor(state, 'other').length, 3);
+
+  const full = {};
+  pathFavorites.replace(full, scope, [{ path: '/one' }, { path: '/two' }], true);
+  pathFavorites.replace(full, 'full', Array.from({ length: 199 }, (_, i) => ({ path: `/p${i}` })));
+  const limited = pathFavorites.copyAllFavorites(full, { sourceScope: scope, targetScope: 'full' });
+  assert.equal(limited.copied, 1);
+  assert.equal(limited.skipped, 1);
+  assert.equal(limited.limitReached, true);
+  assert.equal(itemsFor(full, 'full').length, 200);
+});
+
+test('copyAllFavorites is a no-op for the same scope', () => {
+  const state = {};
+  pathFavorites.replace(state, scope, [{ path: '/one' }]);
+  assert.deepEqual(pathFavorites.copyAllFavorites(state, { sourceScope: scope, targetScope: scope }), { copied: 0, skipped: 0, changedScopes: [] });
+  assert.equal(itemsFor(state, scope).length, 1);
+});

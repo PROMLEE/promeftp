@@ -195,7 +195,10 @@
 </dialog>
 <dialog id="snippets-dialog" aria-labelledby="snippets-title">
   <div class="dialog-heading"><h2 id="snippets-title">Snippets</h2><div class="dialog-heading-actions"><button type="button" id="add-snippet" class="primary">Add</button><button type="button" id="close-snippets" data-icon="close" title="Close" aria-label="Close"></button></div></div>
-  <input id="snippet-search" type="search" role="combobox" aria-expanded="true" aria-controls="snippet-list" aria-autocomplete="list" placeholder="Find a snippet" aria-label="Find a snippet">
+  <div class="snippet-toolbar">
+    <input id="snippet-search" type="search" role="combobox" aria-expanded="true" aria-controls="snippet-list" aria-autocomplete="list" placeholder="Find a snippet" aria-label="Find a snippet">
+    <select id="snippet-filter" aria-label="Snippet scope"></select>
+  </div>
   <div id="snippet-list" role="listbox" aria-label="Snippets"></div>
   <p id="snippet-empty" role="status" hidden></p>
   <p id="snippet-hint"></p>
@@ -267,6 +270,17 @@
   <form method="dialog">
     <label><span id="name-label">Name</span><input id="entry-name" required></label>
     <div class="actions"><button id="cancel-name" type="button">Cancel</button><button type="submit" value="ok" class="primary">Done</button></div>
+  </form>
+</dialog>
+<dialog id="copy-target-dialog" data-blocking>
+  <form id="copy-target-form">
+    <h2 id="copy-target-title"></h2>
+    <p id="copy-target-hint" class="hint" hidden></p>
+    <label id="copy-target-scope-field"><span>Target</span><select id="copy-target-select"></select></label>
+    <label id="copy-target-name-field"><span>Name</span><input id="copy-target-name" type="text" maxlength="80" autocomplete="off"></label>
+    <label id="copy-target-path-field"><span>Path</span><input id="copy-target-path" type="text" autocomplete="off" spellcheck="false"></label>
+    <p id="copy-target-error" class="form-error" role="status"></p>
+    <div class="actions"><button id="copy-target-cancel" type="button">Cancel</button><button id="copy-target-submit" type="submit" class="primary">Copy</button></div>
   </form>
 </dialog>
 </body>
