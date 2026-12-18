@@ -414,7 +414,7 @@ function activate(id, focus = true) {
   session?.fileLayout?.refreshLocalControls?.();
   session?.fileLayout?.refreshDivider?.();
   syncTerminalTransparency();
-  selectedTab?.element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  scrollElementIntoTabViewport(selectedTab?.element);
   updateTabScrollButtons();
   reportRemotePaneFocus();
   requestAnimationFrame(() => {
@@ -493,7 +493,7 @@ function showError(error) {
   message.className = 'error';
 }
 const homeTab = iconButton('network', 'Hosts', () => activate());
-homeTab.className = 'home-tab';
+homeTab.classList.add('home-tab');
 const tabScrollLeft = iconButton('left', 'Scroll tabs left', () => scrollTabStrip(-1));
 tabScrollLeft.classList.add('tab-scroll-button', 'tab-scroll-left');
 tabScrollLeft.hidden = true;
@@ -517,6 +517,18 @@ let selectedTabGroup = localStorage.getItem('tab-group-filter') || '*';
 const groupWorkspaceIds = new Map();
 // The saved workspaces last loaded from the main process (or opened), so linked open tab groups can resolve their color synchronously.
 let savedWorkspaceList = [];
+let savedWorkspacesLoaded = false;
+async function ensureSavedWorkspacesLoaded() {
+  if (savedWorkspacesLoaded) return;
+  try {
+    const all = await api.workspaces();
+    if (savedWorkspacesLoaded) return;
+    const loaded = Array.isArray(all) ? all.map(item => ({ ...item })) : [];
+    for (const cached of savedWorkspaceList) if (!loaded.some(item => item.id === cached.id)) loaded.push(cached);
+    savedWorkspaceList = loaded;
+    savedWorkspacesLoaded = true;
+  } catch {}
+}
 function cacheSavedWorkspace(saved) {
   if (!saved?.id) return;
   const index = savedWorkspaceList.findIndex(item => item.id === saved.id);
@@ -524,6 +536,19 @@ function cacheSavedWorkspace(saved) {
   else savedWorkspaceList[index] = { ...savedWorkspaceList[index], ...saved };
   // A saved object without a color means the workspace has no color; do not keep an older cached color.
   if (!Object.hasOwn(saved, 'color')) delete savedWorkspaceList[index < 0 ? savedWorkspaceList.length - 1 : index].color;
+}
+// A saved workspace's color is its top-level color. Workspaces saved before colors existed keep their color on the pane
+// entries instead, so fall back to the first pane groupColor unless the workspace explicitly has no color.
+function savedWorkspaceColor(saved) {
+  if (!saved) return '';
+  const top = validColor(saved.color || '');
+  if (top) return top;
+  if (saved.color === '') return '';
+  for (const pane of saved.panes || []) {
+    const color = validColor(pane?.groupColor || '');
+    if (color) return color;
+  }
+  return '';
 }
 groupFilter.addEventListener('change', () => {
   selectedTabGroup = groupFilter.value;
@@ -538,8 +563,9 @@ function includeTabInSelectedGroup(tab) {
 }
 
 function updateTabScrollButtons() {
-  const maxScroll = Math.max(0, Math.round(tabStripViewport.scrollWidth - tabStripViewport.clientWidth));
-  const hasOverflow = maxScroll > 1;
+  const rawOverflow = tabStripViewport.scrollWidth - tabStripViewport.clientWidth;
+  const maxScroll = Math.max(0, Math.round(rawOverflow));
+  const hasOverflow = rawOverflow > 0.5;
   const atStart = tabStripViewport.scrollLeft <= 1;
   const atEnd = tabStripViewport.scrollLeft >= maxScroll - 1;
   tabScrollLeft.hidden = !hasOverflow;
@@ -548,6 +574,18 @@ function updateTabScrollButtons() {
   tabScrollRight.disabled = !hasOverflow || atEnd;
   tabStripViewport.dataset.overflowLeft = hasOverflow && !atStart ? 'true' : 'false';
   tabStripViewport.dataset.overflowRight = hasOverflow && !atEnd ? 'true' : 'false';
+}
+// Scrolls only the tab strip viewport so an activated or focused tab stays visible; never scrolls #tabs or the page.
+function scrollElementIntoTabViewport(el) {
+  if (!el) {
+    updateTabScrollButtons();
+    return;
+  }
+  const elRect = el.getBoundingClientRect();
+  const vpRect = tabStripViewport.getBoundingClientRect();
+  if (elRect.left < vpRect.left + 8) tabStripViewport.scrollLeft -= (vpRect.left + 8 - elRect.left);
+  else if (elRect.right > vpRect.right - 8) tabStripViewport.scrollLeft += (elRect.right - (vpRect.right - 8));
+  updateTabScrollButtons();
 }
 function scrollTabStrip(direction) {
   const step = Math.max(180, Math.round(tabStripViewport.clientWidth * 0.65));
@@ -743,6 +781,23 @@ function renderTabs() {
     }
     for (const tab of entries) group.append(tab.element);
     bindLayoutDrop(group, event => {
+      if (!draggedWorkspaceGroup && draggedTab?.tab && draggedTab.tab.group !== name) {
+        return {
+          zone: 'group', effect: 'move', apply: () => {
+            const source = draggedTab.tab;
+            assignTabToWorkspace(source, name);
+            const index = tabRecords.indexOf(source);
+            if (index >= 0) tabRecords.splice(index, 1);
+            let insertAt = tabRecords.length;
+            for (let i = tabRecords.length - 1; i >= 0; i--) {
+              if ((tabRecords[i].group || '') === name) { insertAt = i + 1; break; }
+            }
+            tabRecords.splice(insertAt, 0, source);
+            renderTabs();
+            syncTabStops();
+          },
+        };
+      }
       if (!draggedWorkspaceGroup || draggedWorkspaceGroup === name) return undefined;
       const rect = group.getBoundingClientRect();
       const place = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
@@ -778,7 +833,7 @@ tabGroups.addEventListener('keydown', event => {
   const next = buttons[moves[event.key]];
   syncTabStops(next);
   next.focus();
-  next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  scrollElementIntoTabViewport(next);
   updateTabScrollButtons();
 });
 function keyboardChoices(dialog, search, list, selector = 'button') {
@@ -1161,6 +1216,7 @@ function resizeSidebar(value) {
   const width = Math.max(164, Math.min(360, Math.round(value)));
   document.body.style.setProperty('--sidebar-width', width + 'px');
   sidebarResize.setAttribute('aria-valuenow', width);
+  updateTabScrollButtons();
   return width;
 }
 let sidebarWidth = resizeSidebar(Number(localStorage.getItem('sidebar-width')) || 184);
@@ -1181,6 +1237,8 @@ sidebarResize.addEventListener('keydown', event => {
 byId('toggle-sidebar').addEventListener('click', event => {
   const collapsed = document.body.classList.toggle('sidebar-hidden');
   event.currentTarget.setAttribute('aria-expanded', String(!collapsed));
+  updateTabScrollButtons();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateTabScrollButtons);
 });
 byId('rail-local').addEventListener('click', () => start({ label: 'Local Shell' }, 'local'));
 byId('rail-sftp').addEventListener('click', () => edit(undefined, 'sftp'));
@@ -1707,12 +1765,12 @@ function resolveGroupColor(groupName) {
   if (!groupName) return '';
   if (groupWorkspaceIds.has(groupName)) {
     const saved = savedWorkspaceList.find(item => item.id === groupWorkspaceIds.get(groupName));
-    if (saved) return validColor(saved.color || '');
+    if (saved) return savedWorkspaceColor(saved);
   }
   const member = tabRecords.find(tab => tab.group === groupName && validColor(tab.groupColor));
   if (member) return validColor(member.groupColor);
-  const named = savedWorkspaceList.find(saved => saved.name === groupName && validColor(saved.color));
-  if (named) return validColor(named.color);
+  const named = savedWorkspaceList.find(saved => saved.name === groupName && savedWorkspaceColor(saved));
+  if (named) return savedWorkspaceColor(named);
   return '';
 }
 // A tab's effective color: its own manual override, else the workspace group color, else none.
@@ -1758,7 +1816,10 @@ function updateSavedWorkspaceColor(id, color, fallbackName = '') {
     savedWorkspaceList.push(saved);
   }
   if (color) saved.color = color;
-  else delete saved.color;
+  else {
+    delete saved.color;
+    for (const pane of saved.panes || []) delete pane.groupColor;
+  }
   for (const row of document.querySelectorAll('[data-workspace-id]')) {
     if (row.dataset.workspaceId !== id) continue;
     if (color) {
@@ -1772,15 +1833,15 @@ function updateSavedWorkspaceColor(id, color, fallbackName = '') {
 }
 // Saved workspace recolors (from this window or another) flow into every linked open group's members. A changed workspace
 // color re-unifies its tabs, dropping any per-tab manual override.
-function syncLinkedWorkspaceColors() {
+function syncLinkedWorkspaceColors({ forceResetOverrides = false } = {}) {
   let dirty = false;
   for (const [groupName, workspaceId] of [...groupWorkspaceIds]) {
     const saved = savedWorkspaceList.find(item => item.id === workspaceId);
     if (!saved) continue;
-    const nextColor = validColor(saved.color || '');
+    const nextColor = savedWorkspaceColor(saved);
     const members = tabRecords.filter(tab => tab.group === groupName);
     if (!members.length) continue;
-    if (!members.some(tab => validColor(tab.groupColor) !== nextColor)) continue;
+    if (!members.some(tab => validColor(tab.groupColor) !== nextColor || (forceResetOverrides && Boolean(tab.color)))) continue;
     for (const tab of members) {
       tab.groupColor = nextColor;
       tab.color = '';
@@ -2066,6 +2127,7 @@ function makeTab(input, mode, options) {
     [t('Set Workspace…'), async () => {
       const group = await askName(record.group, t('Tab workspace (blank to remove from workspace)'), true);
       if (group !== undefined) {
+        await ensureSavedWorkspacesLoaded();
         assignTabToWorkspace(record, group.trim().slice(0, 40));
         renderTabs();
       }
@@ -2448,15 +2510,17 @@ bindLayoutDrop(workspace, event => editor.contains(event.target) ? bookmarkTabDr
 bindLayoutDrop(tabs, event => {
   if (draggedWorkspaceGroup) {
     if (event.target.closest('.tab-group')) return undefined;
-    const groups = [...tabGroups.querySelectorAll('.tab-group')];
+    const groups = [...tabGroups.querySelectorAll('.tab-group')].filter(group => group.dataset.groupName !== draggedWorkspaceGroup);
     if (!groups.length) return undefined;
-    const first = groups[0].getBoundingClientRect();
-    const last = groups[groups.length - 1].getBoundingClientRect();
-    const beforeFirst = event.clientX < first.left + first.width / 2;
-    const afterLast = event.clientX > last.left + last.width / 2;
-    if (!beforeFirst && !afterLast) return undefined;
-    const place = beforeFirst ? 'start' : 'end';
-    return { zone: beforeFirst ? 'left' : 'right', effect: 'move', apply: () => reorderWorkspaceGroup(draggedWorkspaceGroup, null, place) };
+    const next = groups.find(group => {
+      const rect = group.getBoundingClientRect();
+      return rect.left + rect.width / 2 > event.clientX;
+    });
+    if (next) {
+      const target = next.dataset.groupName;
+      return { zone: 'left', effect: 'move', apply: () => reorderWorkspaceGroup(draggedWorkspaceGroup, target, 'before') };
+    }
+    return { zone: 'right', effect: 'move', apply: () => reorderWorkspaceGroup(draggedWorkspaceGroup, null, 'end') };
   }
   if (draggedBookmark && !event.target.closest('.tab')) return bookmarkTabDrop();
   const source = draggedTab;
@@ -2806,7 +2870,7 @@ byId('rail-pam').addEventListener('click', () => openPreferences('authentication
 // The tab group filter and the transfer summary are built with t() when they are drawn, so a language change draws them again
 // (review R-16). Pane toolbars keep the language they were made in until their pane is made again.
 function refreshLocalizedViews() {
-  for (const [control, key] of [[tabScrollLeft, 'Scroll tabs left'], [tabScrollRight, 'Scroll tabs right']]) {
+  for (const [control, key] of [[homeTab, 'Hosts'], [tabScrollLeft, 'Scroll tabs left'], [tabScrollRight, 'Scroll tabs right']]) {
     control.title = t(key);
     control.dataset.tooltip = t(key);
     control.setAttribute('aria-label', t(key));
@@ -3238,6 +3302,7 @@ function openCopyTargetDialog(config = {}) {
       settled = true;
       cleanup();
       if (dialog.open) dialog.close();
+      if (byId('snippets-dialog')?.open) requestAnimationFrame(() => byId('snippet-search')?.focus());
       resolve(value);
     };
     const onCancel = () => finish(null);
@@ -3928,10 +3993,24 @@ function setupFiles(session) {
     if (value.startsWith('bookmark:')) return { mode: 'bookmark', bookmarkId: value.slice('bookmark:'.length) };
     return { mode: 'same' };
   }
+  function favoriteConnectionKey(input) {
+    const value = input || {};
+    const host = String(value.host || '').trim();
+    const hostname = value.usesAlias === true ? String(value.hostname || '').trim() : '';
+    return JSON.stringify([host, hostname, value.port ?? null, String(value.username || '').trim(), String(value.configPath || '').trim()]);
+  }
   function defaultFavoriteTarget(side) {
     const targets = favoriteTargetOptions();
-    const preferred = targets.find(option => isLocal(side) ? option.value !== 'local' : option.value === 'local');
-    return preferred?.value || targets[0]?.value;
+    const bookmarks = targets.filter(option => option.value.startsWith('bookmark:'));
+    if (isLocal(side)) return bookmarks[0]?.value || targets.find(option => option.value === 'local')?.value || targets[0]?.value;
+    const sourceKey = favoriteConnectionKey(session.input);
+    const otherBookmark = bookmarks.find(option => {
+      const id = option.value.slice('bookmark:'.length);
+      const entry = profiles.find(profile => profile.id === id) || orderedBookmarks().find(profile => profile.id === id);
+      return Boolean(entry) && favoriteConnectionKey(entry) !== sourceKey;
+    });
+    if (otherBookmark) return otherBookmark.value;
+    return targets.find(option => option.value === 'local')?.value || bookmarks[0]?.value || targets[0]?.value;
   }
   async function applyFavoriteCopyResult(side, result) {
     if (Array.isArray(result?.favorites)) {
@@ -5839,7 +5918,7 @@ function restoreWorkspace(saved, { keepGroups = false } = {}) {
   if (saved.id) cacheSavedWorkspace(saved);
   const group = keepGroups ? '' : newTabGroupName(saved.name);
   const alreadyOpen = new Set(tabRecords);
-  const wsColor = validColor(saved.color || '');
+  const wsColor = savedWorkspaceColor(saved);
   let layout = saved.panes;
   if (!layout) {
     layout = saved.tabs.map(({ group }, tree) => ({ group, tree }));
@@ -5859,7 +5938,12 @@ function restoreWorkspace(saved, { keepGroups = false } = {}) {
     const groupColor = keepGroups ? (entryGroupColor || wsColor) : (wsColor || entryGroupColor);
     const rawEntryColor = typeof entry.color === 'string' ? entry.color.trim() : '';
     const entryColorValid = validColor(rawEntryColor);
-    const manualColor = entryColorValid && (keepGroups || entryColorValid !== groupColor) ? rawEntryColor : '';
+    // Only an explicit manual override (colorOverride) survives, and only when it differs from the workspace color.
+    // Legacy pre-1.1.33 panes inherit the workspace color so all tabs unify instead of keeping stale tints.
+    const manualColor = entryColorValid && (keepGroups
+      ? true
+      : entry.colorOverride === true && entryColorValid !== groupColor)
+      ? rawEntryColor : '';
     const record = makeTab(tab.input, tab.mode, keepGroups
       ? { ...entry, groupColor, color: manualColor }
       : { ...entry, group, groupColor, color: manualColor });
@@ -6015,14 +6099,14 @@ function autoUpdateTick() {
 async function setWorkspaceColor(saved, color) {
   const normalized = validColor(color);
   updateSavedWorkspaceColor(saved.id, normalized, saved.name);
-  syncLinkedWorkspaceColors();
+  syncLinkedWorkspaceColors({ forceResetOverrides: true });
   try {
     await api['set-workspace-color'](saved.id, normalized);
     await refreshWorkspaceLists();
   } catch (error) {
     showError(error);
     await refreshWorkspaceLists().catch(() => {});
-    syncLinkedWorkspaceColors();
+    syncLinkedWorkspaceColors({ forceResetOverrides: true });
   }
 }
 async function setWorkspaceAutoUpdate(saved, enabled) {
@@ -6088,6 +6172,7 @@ async function renderWorkspaces(list = byId('workspace-list')) {
   const query = sidebar ? byId('workspace-search').value.trim().toLowerCase() : '';
   const [allWorkspaces, folderNames] = await Promise.all([api.workspaces(), api['workspace-folders']()]);
   savedWorkspaceList = Array.isArray(allWorkspaces) ? allWorkspaces.map(item => ({ ...item })) : [];
+  savedWorkspacesLoaded = true;
   const savedWorkspaces = orderedItems(allWorkspaces, 'workspaces', item => item.id);
   const filtered = savedWorkspaces.filter(saved => !query || saved.name.toLowerCase().includes(query));
   const groups = new Map(folderNames.map(name => [name, []]));
@@ -6116,7 +6201,7 @@ function workspaceRow(saved, list, savedWorkspaces, folderNames) {
   const row = document.createElement('div');
   row.className = sidebar ? 'bookmark-row workspace-sidebar-row' : 'snippet-row workspace-manager-row';
   row.dataset.workspaceId = saved.id || '';
-  const rowColor = validColor(saved.color || '');
+  const rowColor = savedWorkspaceColor(saved);
   if (rowColor) {
     row.dataset.color = rowColor;
     row.style.setProperty('--workspace-color', rowColor);
@@ -6344,7 +6429,8 @@ function captureWorkspace(chosen) {
     // The saved workspace color is resolved through its linked workspace/group first, so a cleared workspace color is
     // captured as empty and clears the saved color instead of preserving an old one.
     const resolvedGroupColor = resolveGroupColor(group) || validColor(groupColor);
-    return { name, group, groupColor: resolvedGroupColor, color: validColor(color) ? color : '', tree, focus: indices.get(focus), localRatio: fileLayout?.localRatio, localSplit: fileLayout?.localSplitState?.() };
+    const manualColor = validColor(color) ? color : '';
+    return { name, group, groupColor: resolvedGroupColor, color: manualColor, ...(manualColor ? { colorOverride: true } : {}), tree, focus: indices.get(focus), localRatio: fileLayout?.localRatio, localSplit: fileLayout?.localSplitState?.() };
   });
   // The workspace's color is the first chosen tab's group color that has one. Saving or updating keeps it with the workspace.
   const color = panes.map(pane => validColor(pane.groupColor)).find(Boolean) || '';
@@ -6360,7 +6446,19 @@ async function updateWorkspace(saved, chosen, options = {}) {
   if (updated.id && updated.name) cacheSavedWorkspace(updated);
   await renderWorkspaces();
   await refreshSidebarWorkspaces();
-  return true;
+  return updated;
+}
+// Groups, links and colors the open tabs chosen in the Workspace Manager as a saved workspace.
+function linkSavedWorkspaceToChosenTabs(saved, chosen) {
+  if (!saved?.id || !saved?.name) return;
+  cacheSavedWorkspace(saved);
+  const wsColor = savedWorkspaceColor(saved);
+  groupWorkspaceIds.set(saved.name, saved.id);
+  for (const tab of tabRecords) {
+    if (!chosen.has(tab.element)) continue;
+    assignTabToWorkspace(tab, saved.name, wsColor);
+  }
+  renderTabs();
 }
 // The remote folders that a tab's SFTP panes show, joined for display. Empty for terminal-only tabs.
 function tabFolder(tab) {
@@ -6512,17 +6610,20 @@ workspaceForm.addEventListener('submit', async event => {
     const key = String(name || '').trim().toLowerCase();
     const existing = key && (await api.workspaces()).find(item => item.name.toLowerCase() === key);
     if (existing) {
-      if (await updateWorkspace(existing, chosen)) {
+      const updated = await updateWorkspace(existing, chosen);
+      if (updated) {
+        linkSavedWorkspaceToChosenTabs(updated, chosen);
+        await refreshWorkspaceLists();
         workspaceForm.elements.name.value = '';
         workspaceMessage.textContent = t('Workspace updated');
       }
       return;
     }
     const { entries, layout } = captureWorkspace(chosen);
-    await api['save-workspace'](name, entries, layout);
+    const saved = await api['save-workspace'](name, entries, layout);
+    linkSavedWorkspaceToChosenTabs(saved, chosen);
     workspaceForm.elements.name.value = '';
-    await renderWorkspaces();
-    await refreshSidebarWorkspaces();
+    await refreshWorkspaceLists();
     workspaceMessage.textContent = t('Layout saved');
   } catch (error) { workspaceMessage.textContent = error.message; }
   finally { for (const control of controls) control.disabled = false; }
@@ -6706,6 +6807,7 @@ const snippetForm = byId('snippet-form');
 const snippetSearch = byId('snippet-search');
 const snippetFilterSelect = byId('snippet-filter');
 const snippetList = byId('snippet-list');
+const snippetStatus = byId('snippet-status');
 let snippetSession;
 let snippetFilter = 'all';
 let editingSnippet;
@@ -6787,14 +6889,24 @@ function snippetScore(snippet, query) {
   if (name.includes(query)) return 2;
   return snippet.command.toLowerCase().includes(query) ? 1 : -1;
 }
+function setSnippetStatus(text) {
+  snippetStatus.textContent = text || '';
+  snippetStatus.hidden = !text;
+}
 // The highlighted row is announced through aria-activedescendant; keyboard focus stays in the search field.
 function highlightSnippet(row) {
   snippetActive = row;
-  for (const item of snippetList.children) item.setAttribute('aria-selected', String(item === row));
+  for (const item of snippetList.children) {
+    const current = item === row;
+    item.classList.toggle('selected', current);
+    if (current) item.setAttribute('aria-current', 'true');
+    else item.removeAttribute('aria-current');
+  }
   snippetSearch.setAttribute('aria-activedescendant', row ? row.id : '');
   row?.scrollIntoView({ block: 'nearest' });
 }
 function filterSnippets() {
+  setSnippetStatus('');
   const query = snippetSearch.value.trim().toLowerCase();
   const rows = [...snippetList.children];
   const ranked = rows
@@ -6806,7 +6918,7 @@ function filterSnippets() {
   for (const row of rows.filter(item => item.hidden)) snippetList.append(row);
   const empty = byId('snippet-empty');
   empty.hidden = ranked.length > 0;
-  empty.textContent = rows.length ? t('No matching snippets. Use + to add one.') : t('No snippets yet. Use + to add one.');
+  empty.textContent = rows.length ? t('No matching snippets.') : t('No snippets yet. Click Add to create one.');
   snippetSearch.setAttribute('aria-expanded', String(ranked.length > 0));
   highlightSnippet(query && ranked[0] ? ranked[0].row : undefined);
 }
@@ -6863,6 +6975,18 @@ function snippetTargetFromValue(value) {
   if (value.startsWith('bookmark:')) return { mode: 'bookmark', bookmarkId: value.slice('bookmark:'.length) };
   return { mode: 'same' };
 }
+// The default target for Copy/Move: the first saved bookmark with a different connection scope, else Local shell
+// (unless the snippet is already local), else All sessions.
+function defaultSnippetTarget(snippet) {
+  const scope = snippet.scope || '';
+  for (const option of snippetTargetOptions()) {
+    if (!option.value.startsWith('bookmark:')) continue;
+    const id = option.value.slice('bookmark:'.length);
+    const entry = profiles.find(profile => profile.id === id) || orderedBookmarks().find(profile => profile.id === id);
+    if (entry && snippetScopeForProfile(entry) !== scope) return option.value;
+  }
+  return scope !== 'local' ? 'local' : 'global';
+}
 async function duplicateSnippet(snippet) {
   return openCopyTargetDialog({
     title: t('Duplicate Snippet'),
@@ -6871,32 +6995,39 @@ async function duplicateSnippet(snippet) {
     onConfirm: async values => {
       const created = await api['copy-snippet'](snippet.id, { mode: 'same' }, { name: values.name });
       await refreshSnippets();
+      setSnippetStatus(t('Snippet duplicated.'));
       return created;
     },
   });
 }
 async function copySnippetToTarget(snippet, move) {
+  if (!profiles.length) await refresh().catch(() => {});
+  const targets = snippetTargetOptions();
   return openCopyTargetDialog({
     title: move ? t('Move Snippet') : t('Copy Snippet'),
     hint: move ? t('Choose where to move the snippet. Its scope changes to the selected target.')
       : t('Choose where to save the copied snippet.'),
-    targets: snippetTargetOptions(),
-    targetValue: 'global',
+    targets,
+    targetValue: defaultSnippetTarget(snippet),
     showName: true, nameValue: snippet.name, confirmLabel: move ? t('Move') : t('Copy'),
     onConfirm: async values => {
       const result = await api['copy-snippet'](snippet.id, snippetTargetFromValue(values.target), { name: values.name, move });
       await refreshSnippets();
+      const targetLabel = targets.find(option => option.value === values.target)?.label || '';
+      setSnippetStatus((move ? t('Snippet moved to') : t('Snippet copied to')) + ' ' + targetLabel);
       return result;
     },
   });
 }
-function copySnippetCommand(snippet) {
+async function copySnippetCommand(snippet) {
   try {
     const result = navigator.clipboard?.writeText?.(snippet.command);
-    if (result && typeof result.catch === 'function') return result.catch(() => api['write-clipboard']?.(snippet.command).catch(() => {}));
-    if (result !== undefined) return Promise.resolve(result);
-  } catch {}
-  return Promise.resolve(api['write-clipboard']?.(snippet.command)).catch(() => {});
+    if (result && typeof result.then === 'function') await result;
+    else if (result === undefined) await Promise.resolve(api['write-clipboard']?.(snippet.command));
+  } catch {
+    await Promise.resolve(api['write-clipboard']?.(snippet.command)).catch(() => {});
+  }
+  setSnippetStatus(t('Command copied.'));
 }
 async function removeSnippet(snippet) {
   try {
@@ -6923,8 +7054,7 @@ async function refreshSnippets() {
     const row = document.createElement('div');
     row.className = 'snippet-row';
     row.id = 'snippet-option-' + snippet.id;
-    row.setAttribute('role', 'option');
-    row.setAttribute('aria-selected', 'false');
+    row.setAttribute('role', 'listitem');
     row.snippet = snippet;
     const text = document.createElement('span');
     text.className = 'snippet-text';
@@ -6940,11 +7070,20 @@ async function refreshSnippets() {
     text.append(title, badge, preview);
     row.append(text);
     if (canPasteSnippet()) {
-      const paste = button(t('Paste into terminal'), () => runSnippet(snippet));
-      paste.className = 'paste-snippet';
+      const paste = button(t('Paste'), () => runSnippet(snippet));
+      paste.className = 'paste-snippet snippet-action-btn';
+      paste.title = t('Paste into terminal');
+      paste.setAttribute('aria-label', t('Paste into terminal'));
       row.append(paste);
     }
-    row.append(iconButton('edit', 'Edit snippet', () => openSnippetEditor(snippet)), iconButton('trash', 'Remove snippet', () => removeSnippet(snippet)),
+    const duplicate = button(t('Duplicate'), () => duplicateSnippet(snippet).catch(showError));
+    duplicate.className = 'snippet-duplicate snippet-action-btn';
+    duplicate.title = t('Duplicate Snippet…');
+    const copyTo = button(t('Copy to…'), () => copySnippetToTarget(snippet, false).catch(showError));
+    copyTo.className = 'snippet-copy snippet-action-btn';
+    copyTo.title = t('Copy to Bookmark…');
+    row.append(duplicate, copyTo,
+      iconButton('edit', 'Edit snippet', () => openSnippetEditor(snippet)), iconButton('trash', 'Remove snippet', () => removeSnippet(snippet)),
       iconButton('more', 'More actions', () => openSnippetMenu(snippet)));
     row.addEventListener('click', event => { if (!event.target.closest('button')) highlightSnippet(row); });
     row.addEventListener('contextmenu', event => { event.preventDefault(); openSnippetMenu(snippet); });
@@ -6953,16 +7092,19 @@ async function refreshSnippets() {
   filterSnippets();
   updateSnippetHint();
 }
-function showSnippets(session) {
+async function showSnippets(session) {
   snippetSession = session && ['local', 'ssh', 'sftp'].includes(session.mode) ? session : undefined;
   snippetFilter = snippetSession ? 'current' : 'all';
+  setSnippetStatus('');
+  if (!profiles.length) await refresh().catch(() => {});
   renderSnippetFilterOptions();
   syncSnippetScopeOptions();
   snippetSearch.value = '';
-  refreshSnippets().then(() => {
+  try {
+    await refreshSnippets();
     if (!snippetDialog.open) snippetDialog.showModal();
     snippetSearch.focus();
-  }).catch(showError);
+  } catch (error) { showError(error); }
 }
 // Snippets opens as a modal on top of any open dialog, so an unsaved editor is never closed.
 // Prompts that wait for a decision (name, conflict, compare, color) keep the shortcut out.
@@ -6991,7 +7133,10 @@ byId('rail-snippets').addEventListener('click', () => showSnippets(sessions.get(
 byId('close-snippets').addEventListener('click', () => snippetDialog.close());
 byId('add-snippet').addEventListener('click', () => openSnippetEditor());
 byId('cancel-snippet-edit').addEventListener('click', () => snippetEditor.close());
-snippetEditor.addEventListener('close', () => setSnippetEditor());
+snippetEditor.addEventListener('close', () => {
+  setSnippetEditor();
+  if (snippetDialog.open) requestAnimationFrame(() => snippetSearch.focus());
+});
 snippetForm.addEventListener('submit', async event => {
   event.preventDefault();
   const { name, command, scope } = Object.fromEntries(new FormData(snippetForm));

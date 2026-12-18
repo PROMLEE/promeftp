@@ -506,8 +506,10 @@ function workspaceLayout(tabs, layout = {}) {
     const root = tree(item.tree);
     const focus = seen.has(item.focus) && !preceding.has(item.focus) ? item.focus : null;
     const localRatio = Number.isFinite(item.localRatio) ? Math.max(0.2, Math.min(0.75, item.localRatio)) : undefined;
-    return { name: clean(item.name, 80), group: clean(item.group, 40), groupColor: stateRules.workspacePaneColor(item.groupColor), color: stateRules.workspacePaneColor(item.color), tree: root, focus, localRatio,
+    const entry = { name: clean(item.name, 80), group: clean(item.group, 40), groupColor: stateRules.workspacePaneColor(item.groupColor), color: stateRules.workspacePaneColor(item.color), tree: root, focus, localRatio,
       localSplit: stateRules.workspaceLocalSplit(item.localSplit) };
+    if (item.colorOverride === true && entry.color) entry.colorOverride = true;
+    return entry;
   });
   if (panes && seen.size !== entries.length) throw Error('Invalid workspace layout.');
   const color = stateRules.workspaceColor(layout.color);
@@ -562,7 +564,10 @@ handle('set-workspace-color', (id, value) => {
     const saved = next.workspaces.find(item => item.id === id);
     if (!saved) throw Error('Workspace no longer exists.');
     if (color) saved.color = color;
-    else delete saved.color;
+    else {
+      delete saved.color;
+      for (const pane of saved.panes || []) delete pane.groupColor;
+    }
   });
 });
 // Auto-update keeps a workspace with its flag on in step with the tabs of the one window that opened it. Only that window

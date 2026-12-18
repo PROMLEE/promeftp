@@ -46,6 +46,23 @@ test('main.cjs sanitizes pane colors and merges update-workspace and autosave-wo
   assert.ok((main.match(/stateRules\.mergeWorkspaceUpdate\(/g) || []).length >= 2);
 });
 
+test('main.cjs preserves colorOverride on panes and clears pane groupColor with set-workspace-color', () => {
+  const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+  assert.match(main, /if \(item\.colorOverride === true && entry\.color\) entry\.colorOverride = true;/);
+  assert.match(main, /if \(color\) saved\.color = color;\s*\n\s*else \{\s*\n\s*delete saved\.color;\s*\n\s*for \(const pane of saved\.panes \|\| \[\]\) delete pane\.groupColor;/);
+});
+
+test('style.css gives unified workspace and tab colors a stronger bar, tint and header echo', () => {
+  const styles = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+  assert.match(styles, /\.tab-group\.named \.tab\.active \{ background: color-mix\(in srgb, var\(--tab-color, var\(--group-color, var\(--accent\)\)\) 16%, var\(--selection\)\); \}/);
+  assert.match(styles, /\.tab \{\s*\n\s*min-width: 0; border-radius: var\(--radius-sm\); color: var\(--muted\);\s*\n\s*background: color-mix\(in srgb, var\(--tab-color, transparent\) 7%, transparent\);\s*\n\s*box-shadow: inset 0 -2\.5px var\(--tab-color, transparent\); cursor: grab;/);
+  assert.match(styles, /\.tab\.active \{ background: color-mix\(in srgb, var\(--tab-color, transparent\) 16%, var\(--selection\)\); color: var\(--ink\); \}/);
+  assert.match(styles, /\.session-tools \{[^}]*background: color-mix\(in srgb, var\(--pane-tint, transparent\) 15%, var\(--terminal\)\);\s*\n\s*box-shadow: inset 0 -2px 0 color-mix\(in srgb, var\(--pane-tint, transparent\) 55%, transparent\);/);
+  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\s*\n\s*\.session-tools \{ background: color-mix\(in srgb, var\(--pane-tint, transparent\) 20%, var\(--terminal\)\); \}\s*\n\}/);
+  assert.match(styles, /\.file-heading \{[^}]*background: color-mix\(in srgb, var\(--pane-tint, transparent\) 15%, var\(--paper\)\);\s*\n\s*box-shadow: inset 0 -2px 0 color-mix\(in srgb, var\(--pane-tint, transparent\) 55%, transparent\);/);
+  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\s*\n\s*\.file-heading \{ background: color-mix\(in srgb, var\(--pane-tint, transparent\) 20%, var\(--paper\)\); \}\s*\n\}/);
+});
+
 function stubBridge() {
   const defaults = { profiles: [], 'bookmark-folders': [], 'connection-history': [], snippets: [], workspaces: [], 'workspace-folders': [],
     'transfer-list': [], 'config-aliases': [], 'config-files': [], 'terminal-triggers': [], 'keyboard-shortcuts': {}, appearance: {},
@@ -53,6 +70,7 @@ function stubBridge() {
   window.__calls = [];
   window.__menus = [];
   window.__pick = null;
+  window.__replies = {};
   window.__workspaceList = [];
   let onSession = () => {};
   window.__emit = payload => onSession(payload);
@@ -70,11 +88,18 @@ function stubBridge() {
         return Promise.resolve(item ? item.id : null);
       }
       if (name === 'workspaces') return Promise.resolve(window.__workspaceList || []);
+      if (window.__replies && Object.hasOwn(window.__replies, name)) {
+        const reply = window.__replies[name];
+        return Promise.resolve(typeof reply === 'function' ? reply(...args) : reply);
+      }
       if (name === 'set-workspace-color') {
         const saved = (window.__workspaceList || []).find(item => item.id === args[0]);
         if (saved) {
           if (args[1]) saved.color = args[1];
-          else delete saved.color;
+          else {
+            delete saved.color;
+            for (const pane of saved.panes || []) delete pane.groupColor;
+          }
         }
         return Promise.resolve(true);
       }
@@ -370,7 +395,7 @@ test('restoring a workspace inherits its color and keeps only differing manual t
       panes: [
         { name: 'Inherit', group: 'Old', groupColor: '', color: '', tree: 0, focus: 0 },
         { name: 'Same', group: 'Old', groupColor: '#00ff00', color: 'red', tree: 1, focus: 1 },
-        { name: 'Manual', group: 'Old', groupColor: '', color: '#123456', tree: 2, focus: 2 },
+        { name: 'Manual', group: 'Old', groupColor: '', color: '#123456', colorOverride: true, tree: 2, focus: 2 },
       ],
     });
     return tabRecords.map(tab => ({
@@ -442,4 +467,222 @@ test('Remove Tabs from Workspace untints the tabs and drops the saved workspace 
     };
   }, savedWorkspace());
   assert.deepEqual(result, { linked: false, groups: ['', ''], groupColors: ['', ''], tabs: ['', ''], panes: ['', ''] });
+}));
+
+test('legacy saved workspaces show and restore their pane groupColor, and clearing to Default removes it permanently', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const legacy = { id: 'legacy1', name: 'Legacy', ratio: 0.5, active: 0,
+      tabs: [{ mode: 'local', input: { label: 'Local Shell' } }, { mode: 'local', input: { label: 'Local Shell' } }],
+      panes: [
+        { name: 'One', group: '', groupColor: 'blue', color: '#123456', tree: 0, focus: 0 },
+        { name: 'Two', group: '', groupColor: '', color: '', tree: 1, focus: 1 },
+      ] };
+    window.__workspaceList = [legacy];
+    await renderWorkspaces(byId('sidebar-workspace-list'));
+    const row = document.querySelector('#sidebar-workspace-list .workspace-sidebar-row');
+    const rowBefore = { color: row?.dataset.color || '', bar: row?.style.getPropertyValue('--workspace-color') || '' };
+    restoreWorkspace(legacy);
+    const opened = {
+      groupColors: tabRecords.map(tab => tab.groupColor),
+      colors: tabRecords.map(tab => tab.color),
+      tabs: tabRecords.map(tab => tab.element.style.getPropertyValue('--tab-color')),
+      panes: tabRecords.map(tab => tab.root.style.getPropertyValue('--pane-tint')),
+      groupColor: document.querySelector('.tab-group.named')?.style.getPropertyValue('--group-color'),
+      saveColor: savedWorkspaceColor(legacy),
+    };
+    await setWorkspaceColor(legacy, '');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const cleared = {
+      rowColor: document.querySelector('#sidebar-workspace-list .workspace-sidebar-row')?.dataset.color || '',
+      groupColors: tabRecords.map(tab => tab.groupColor),
+      colors: tabRecords.map(tab => tab.color),
+      tabs: tabRecords.map(tab => tab.element.style.getPropertyValue('--tab-color')),
+      panes: tabRecords.map(tab => tab.root.style.getPropertyValue('--pane-tint')),
+      groupColor: document.querySelector('.tab-group.named')?.style.getPropertyValue('--group-color'),
+      savedHasColor: Object.hasOwn(window.__workspaceList[0], 'color'),
+      paneGroupColors: (window.__workspaceList[0].panes || []).map(pane => pane.groupColor || ''),
+      cacheColor: savedWorkspaceColor(savedWorkspaceList.find(item => item.id === 'legacy1')),
+    };
+    return { rowBefore, opened, cleared };
+  });
+  assert.deepEqual(result.rowBefore, { color: '#559cf2', bar: '#559cf2' });
+  assert.deepEqual(result.opened, {
+    groupColors: ['#559cf2', '#559cf2'], colors: ['', ''], tabs: ['#559cf2', '#559cf2'],
+    panes: ['#559cf2', '#559cf2'], groupColor: '#559cf2', saveColor: '#559cf2',
+  });
+  assert.deepEqual(result.cleared, {
+    rowColor: '', groupColors: ['', ''], colors: ['', ''], tabs: ['', ''],
+    panes: ['', ''], groupColor: 'var(--accent)', savedHasColor: false, paneGroupColors: ['', ''], cacheColor: '',
+  });
+}));
+
+test('legacy pane colors without colorOverride inherit the workspace color; explicit overrides survive only when different', t => withPage(t, async page => {
+  const result = await page.evaluate(() => {
+    restoreWorkspace({ id: 'w1', name: 'Work', color: '#ef626b', active: 0,
+      tabs: [0, 1, 2, 3].map(() => ({ mode: 'local', input: { label: 'Local Shell' } })),
+      panes: [
+        { name: 'Legacy no flag', group: 'Old', groupColor: '', color: 'blue', tree: 0, focus: 0 },
+        { name: 'Explicit manual', group: 'Old', groupColor: '', color: '#123456', colorOverride: true, tree: 1, focus: 1 },
+        { name: 'Explicit same', group: 'Old', groupColor: '', color: 'red', colorOverride: true, tree: 2, focus: 2 },
+        { name: 'Explicit other', group: 'Old', groupColor: '', color: '#654321', colorOverride: true, tree: 3, focus: 3 },
+      ] });
+    const colored = tabRecords.map(tab => ({ color: tab.color, groupColor: tab.groupColor,
+      tab: tab.element.style.getPropertyValue('--tab-color'), pane: tab.root.style.getPropertyValue('--pane-tint') }));
+    restoreWorkspace({ id: 'w2', name: 'Plain', color: '', active: 0,
+      tabs: [0, 1].map(() => ({ mode: 'local', input: { label: 'Local Shell' } })),
+      panes: [
+        { name: 'Legacy', group: 'Old', groupColor: '', color: 'blue', tree: 0, focus: 0 },
+        { name: 'Explicit', group: 'Old', groupColor: '', color: '#123456', colorOverride: true, tree: 1, focus: 1 },
+      ] });
+    const uncolored = tabRecords.slice(-2).map(tab => ({ color: tab.color, groupColor: tab.groupColor,
+      tab: tab.element.style.getPropertyValue('--tab-color'), pane: tab.root.style.getPropertyValue('--pane-tint') }));
+    return { colored, uncolored, clearedBlocksFallback: savedWorkspaceColor({ id: 'x', name: 'X', color: '', panes: [{ groupColor: 'blue' }] }) };
+  });
+  assert.deepEqual(result.colored, [
+    { color: '', groupColor: '#ef626b', tab: '#ef626b', pane: '#ef626b' },
+    { color: '#123456', groupColor: '#ef626b', tab: '#123456', pane: '#123456' },
+    { color: '', groupColor: '#ef626b', tab: '#ef626b', pane: '#ef626b' },
+    { color: '#654321', groupColor: '#ef626b', tab: '#654321', pane: '#654321' },
+  ]);
+  assert.deepEqual(result.uncolored, [
+    { color: '', groupColor: '', tab: '', pane: '' },
+    { color: '#123456', groupColor: '', tab: '#123456', pane: '#123456' },
+  ]);
+  assert.equal(result.clearedBlocksFallback, '');
+}));
+
+test('captureWorkspace records colorOverride only for manual tab colors', t => withPage(t, async page => {
+  const result = await page.evaluate(() => {
+    restoreWorkspace({ id: 'w1', name: 'Work', color: '#ef626b', active: 0,
+      tabs: [0, 1].map(() => ({ mode: 'local', input: { label: 'Local Shell' } })),
+      panes: [{ name: 'A', group: '', tree: 0, focus: 0 }, { name: 'B', group: '', tree: 1, focus: 1 }] });
+    tabRecords[0].color = 'blue';
+    syncTabColor(tabRecords[0]);
+    const captured = captureWorkspace(new Set(tabRecords.map(tab => tab.element)));
+    return captured.layout.panes.map(pane => ({ color: pane.color, groupColor: pane.groupColor,
+      override: pane.colorOverride === true, hasOverride: Object.hasOwn(pane, 'colorOverride') }));
+  });
+  assert.deepEqual(result, [
+    { color: 'blue', groupColor: '#ef626b', override: true, hasOverride: true },
+    { color: '', groupColor: '#ef626b', override: false, hasOverride: false },
+  ]);
+}));
+
+test('Set Workspace hydrates saved workspaces and inherits the saved color without visiting the Workspaces sidebar', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    window.__workspaceList = [{ id: 'hydrate1', name: 'Hydrated', ratio: 0.5, active: 0, color: '#00ff00',
+      tabs: [{ mode: 'local', input: { label: 'Local Shell' } }],
+      panes: [{ name: 'Hydrated', group: '', groupColor: '', color: '', tree: 0, focus: 0 }] }];
+    const id = start({ label: 'Solo' }, 'local', {});
+    await wait(5);
+    const tab = sessions.get(id).tabRecord;
+    askName = async () => 'Hydrated';
+    window.__pick = 'Set Workspace…';
+    tab.element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    for (let i = 0; i < 100 && tab.group !== 'Hydrated'; i++) await wait(5);
+    await wait(20);
+    return {
+      group: tab.group, groupColor: tab.groupColor, color: tab.color,
+      tab: tab.element.style.getPropertyValue('--tab-color'), pane: tab.root.style.getPropertyValue('--pane-tint'),
+      workspaceCalls: window.__calls.filter(call => call.name === 'workspaces').length,
+    };
+  });
+  assert.deepEqual(result, { group: 'Hydrated', groupColor: '#00ff00', color: '', tab: '#00ff00', pane: '#00ff00', workspaceCalls: 1 });
+}));
+
+test('setting the same workspace color from the sidebar clears per-tab overrides', t => withPage(t, async page => {
+  const result = await page.evaluate(async workspace => {
+    window.__workspaceList = [workspace];
+    await renderWorkspaces(byId('sidebar-workspace-list'));
+    restoreWorkspace(window.__workspaceList[0]);
+    tabRecords[0].color = '#123456';
+    syncTabColor(tabRecords[0]);
+    await setWorkspaceColor(window.__workspaceList[0], '#ef626b');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return {
+      colors: tabRecords.map(tab => tab.color),
+      groupColors: tabRecords.map(tab => tab.groupColor),
+      tabs: tabRecords.map(tab => tab.element.style.getPropertyValue('--tab-color')),
+      calls: window.__calls.filter(call => call.name === 'set-workspace-color').map(call => call.args),
+    };
+  }, savedWorkspace());
+  assert.deepEqual(result.colors, ['', '']);
+  assert.deepEqual(result.groupColors, ['#ef626b', '#ef626b']);
+  assert.deepEqual(result.tabs, ['#ef626b', '#ef626b']);
+  assert.deepEqual(result.calls, [['w1', '#ef626b']]);
+}));
+
+test('Workspace Manager save groups, links and colors chosen open tabs, and same-name save updates them', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    window.__workspaceList = [];
+    window.__replies['save-workspace'] = (name, tabs, layout) => {
+      const saved = { id: 'wm1', name, tabs, ...layout };
+      window.__workspaceList = [saved];
+      return saved;
+    };
+    window.__replies['update-workspace'] = (id, tabs, layout) => {
+      const saved = { id, name: 'Manager Saved', tabs, ...layout };
+      window.__workspaceList = [saved];
+      return saved;
+    };
+    for (const label of ['One', 'Two']) {
+      const id = start({ label }, 'local', {});
+      await wait(5);
+      const record = sessions.get(id).tabRecord;
+      record.group = 'Colored';
+      record.groupColor = '#00ff00';
+      syncTabColor(record);
+    }
+    renderTabs();
+    const form = document.getElementById('workspace-form');
+    const submit = async name => {
+      form.elements.name.value = name;
+      for (const input of form.querySelectorAll('input[name="tab"]')) input.checked = true;
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      for (let i = 0; i < 100 && !document.getElementById('workspace-message').textContent; i++) await wait(5);
+      await wait(20);
+    };
+    await openWorkspaceManager();
+    await submit('Manager Saved');
+    const saved = {
+      message: document.getElementById('workspace-message').textContent,
+      linked: groupWorkspaceIds.get('Manager Saved') || '',
+      groups: tabRecords.map(tab => tab.group),
+      groupColors: tabRecords.map(tab => tab.groupColor),
+      colors: tabRecords.map(tab => tab.color),
+      tabs: tabRecords.map(tab => tab.element.style.getPropertyValue('--tab-color')),
+      panes: tabRecords.map(tab => tab.root.style.getPropertyValue('--pane-tint')),
+      groupColorBar: document.querySelector('.tab-group.named')?.style.getPropertyValue('--group-color'),
+      rowColor: document.querySelector('#sidebar-workspace-list .workspace-sidebar-row')?.dataset.color || '',
+      formName: form.elements.name.value,
+      saveCalls: window.__calls.filter(call => call.name === 'save-workspace').length,
+    };
+    tabRecords[0].color = '#123456';
+    syncTabColor(tabRecords[0]);
+    await openWorkspaceManager();
+    await submit('Manager Saved');
+    const updated = {
+      message: document.getElementById('workspace-message').textContent,
+      linked: groupWorkspaceIds.get('Manager Saved') || '',
+      groups: tabRecords.map(tab => tab.group),
+      groupColors: tabRecords.map(tab => tab.groupColor),
+      colors: tabRecords.map(tab => tab.color),
+      tabs: tabRecords.map(tab => tab.element.style.getPropertyValue('--tab-color')),
+      panes: tabRecords.map(tab => tab.root.style.getPropertyValue('--pane-tint')),
+      updateCalls: window.__calls.filter(call => call.name === 'update-workspace').length,
+    };
+    return { saved, updated };
+  });
+  assert.deepEqual(result.saved, {
+    message: 'Layout saved', linked: 'wm1', groups: ['Manager Saved', 'Manager Saved'],
+    groupColors: ['#00ff00', '#00ff00'], colors: ['', ''], tabs: ['#00ff00', '#00ff00'],
+    panes: ['#00ff00', '#00ff00'], groupColorBar: '#00ff00', rowColor: '#00ff00', formName: '', saveCalls: 1,
+  });
+  assert.deepEqual(result.updated, {
+    message: 'Workspace updated', linked: 'wm1', groups: ['Manager Saved', 'Manager Saved'],
+    groupColors: ['#00ff00', '#00ff00'], colors: ['', ''], tabs: ['#00ff00', '#00ff00'],
+    panes: ['#00ff00', '#00ff00'], updateCalls: 1,
+  });
 }));

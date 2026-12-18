@@ -59,7 +59,7 @@ async function withPage(t, run) {
 const openTabs = (page, panes) => page.evaluate(panes => {
   restoreWorkspace({ name: 'Work', tabs: panes.map(() => ({ mode: 'local', input: { label: 'Local Shell' } })),
     panes: panes.map((pane, index) => ({ name: pane.name || '', group: '', groupColor: '', color: pane.color || '',
-      tree: index, focus: index })), active: 0 });
+      ...(pane.color ? { colorOverride: true } : {}), tree: index, focus: index })), active: 0 });
   panes.forEach((pane, index) => {
     tabRecords[index].group = pane.group || '';
     tabRecords[index].groupColor = pane.groupColor || '';

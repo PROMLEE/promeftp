@@ -128,11 +128,11 @@ try { ({ chromium } = require('playwright')); } catch {}
 
 function stubBridge() {
   const scope = JSON.stringify(['ssh', 'box.example', '', 'alice', null, '']);
-  const snippets = [
+  const baseSnippets = [
     { id: 'g1', name: 'Global one', command: 'echo global' },
     { id: 's1', name: 'Scoped one', command: 'echo scoped', scope },
   ];
-  const defaults = { profiles: [{ id: 'b1', label: 'Box', host: 'box.example', username: 'alice', port: null, group: '', configPath: '' }],
+  const defaults = {
     'bookmark-folders': [], 'connection-history': [], workspaces: [], 'workspace-folders': [], 'transfer-list': [],
     'config-aliases': [], 'config-files': [], 'terminal-triggers': [], 'keyboard-shortcuts': {}, appearance: {},
     'preferences-data': {}, 'application-info': {}, 'local-shortcuts': [], 'global-auth-rules': [], 'sftp-favorites': [],
@@ -140,14 +140,21 @@ function stubBridge() {
   window.__calls = [];
   window.__menuLabels = [];
   window.__menuPick = null;
+  window.__commands = [];
+  window.__profiles = [];
+  window.__snippets = undefined;
   let onSession = () => {};
   window.__emit = payload => onSession(payload);
   window.promeftp = new Proxy({}, { get(_, name) {
     if (name === 'onSession') return callback => { onSession = callback; };
+    if (name === 'onCommand') return callback => { window.__commands.push(callback); };
     if (name.startsWith('on')) return () => {};
     return (...args) => {
       window.__calls.push({ name, args });
+      if (name === 'profiles') return Promise.resolve([{ id: 'b1', label: 'Box', host: 'box.example', username: 'alice', port: null, group: '', configPath: '' }, ...(window.__profiles || [])]);
+      if (name === 'bookmark-order') return Promise.resolve({ folders: [], bookmarks: [] });
       if (name === 'snippets') {
+        const snippets = window.__snippets || baseSnippets;
         const context = args[0];
         if (context?.mode === 'all') return Promise.resolve(snippets);
         if (context?.mode === 'bookmark') return Promise.resolve(context.onlyScoped ? snippets.filter(item => item.scope) : snippets);
@@ -262,4 +269,171 @@ test('without a session snippets default to All snippets and duplicate opens the
   assert.equal(result.targetHidden, true);
   assert.equal(result.closed, true);
   assert.deepEqual(result.copies, [['g1', { mode: 'same' }, { name: 'Global one copy' }]]);
+}));
+
+test('snippet rows expose direct visible Duplicate and Copy to… buttons, accessible list items, a status banner and focus restoration', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const id = start({ label: 'Box', host: 'box.example', username: 'alice', id: 'b1' }, 'ssh', {});
+    window.__emit({ id, event: 'ready' });
+    await wait(30);
+    document.getElementById('rail-snippets').click();
+    for (let i = 0; i < 50 && document.querySelectorAll('#snippet-list .snippet-row').length < 2; i++) await wait(10);
+    await wait(20);
+    const dialog = document.getElementById('snippets-dialog');
+    const rows = [...document.querySelectorAll('#snippet-list .snippet-row')];
+    const first = rows[0];
+    const before = {
+      blocking: dialog.hasAttribute('data-blocking') && dialog.dataset.blocking === '',
+      listRole: document.getElementById('snippet-list').getAttribute('role'),
+      rowRoles: rows.map(row => row.getAttribute('role')),
+      optionCount: document.querySelectorAll('#snippet-list [role="option"]').length,
+      pasteText: first.querySelector('.paste-snippet')?.textContent,
+      pasteTitle: first.querySelector('.paste-snippet')?.dataset.tooltip,
+      duplicateVisible: [...first.querySelectorAll('button')].some(button => button.textContent === 'Duplicate' && button.classList.contains('snippet-action-btn') && button.dataset.tooltip === 'Duplicate Snippet…'),
+      copyVisible: [...first.querySelectorAll('button')].some(button => button.textContent === 'Copy to…' && button.classList.contains('snippet-action-btn') && button.dataset.tooltip === 'Copy to Bookmark…'),
+      allButtons: [...first.querySelectorAll('button')].every(button => button.tagName === 'BUTTON' && !button.disabled && (button.textContent.trim().length > 0 || button.hasAttribute('aria-label'))),
+      buttonLabels: [...first.querySelectorAll('button')].map(button => button.getAttribute('aria-label') || button.textContent.trim()),
+      statusHidden: document.getElementById('snippet-status').hidden,
+    };
+    const tabCount = tabRecords.length;
+    window.__commands.at(-1)('close-tab');
+    await wait(20);
+    const blockedClose = { tabCount: tabRecords.length, expected: tabCount };
+    first.querySelector('.snippet-duplicate').click();
+    await wait(20);
+    const copyDialog = document.getElementById('copy-target-dialog');
+    const opened = { open: copyDialog.open, title: document.getElementById('copy-target-title').textContent, name: document.getElementById('copy-target-name').value };
+    document.getElementById('copy-target-submit').click();
+    await wait(100);
+    const afterDuplicate = {
+      statusText: document.getElementById('snippet-status').textContent,
+      statusHidden: document.getElementById('snippet-status').hidden,
+      focus: document.activeElement?.id,
+      closed: !copyDialog.open,
+    };
+    const search = document.getElementById('snippet-search');
+    search.value = 'zzzz';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(10);
+    const afterSearch = {
+      statusHidden: document.getElementById('snippet-status').hidden,
+      emptyHidden: document.getElementById('snippet-empty').hidden,
+      emptyText: document.getElementById('snippet-empty').textContent,
+    };
+    return { before, blockedClose, opened, afterDuplicate, afterSearch };
+  });
+  assert.deepEqual(result.before, {
+    blocking: true, listRole: 'list', rowRoles: ['listitem', 'listitem'], optionCount: 0,
+    pasteText: 'Paste', pasteTitle: 'Paste into terminal', duplicateVisible: true, copyVisible: true, allButtons: true,
+    buttonLabels: ['Paste into terminal', 'Duplicate', 'Copy to…', 'Edit snippet', 'Remove snippet', 'More actions'],
+    statusHidden: true,
+  });
+  assert.deepEqual(result.blockedClose, { tabCount: 1, expected: 1 });
+  assert.deepEqual(result.opened, { open: true, title: 'Duplicate Snippet', name: 'Global one copy' });
+  assert.deepEqual(result.afterDuplicate, { statusText: 'Snippet duplicated.', statusHidden: false, focus: 'snippet-search', closed: true });
+  assert.deepEqual(result.afterSearch, { statusHidden: true, emptyHidden: false, emptyText: 'No matching snippets.' });
+}));
+
+test('copying a snippet defaults to the first differing bookmark, falls back to Local shell, and confirms the target', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    window.__profiles = [{ id: 'b2', label: 'Other', host: 'other.example', username: 'bob', port: null, group: '', configPath: '' }];
+    await refresh();
+    showSnippets();
+    for (let i = 0; i < 50 && document.querySelectorAll('#snippet-list .snippet-row').length < 2; i++) await wait(10);
+    await wait(20);
+    const row = name => [...document.querySelectorAll('#snippet-list .snippet-row')].find(item => item.snippet.name === name);
+    row('Global one').querySelector('.snippet-copy').click();
+    await wait(20);
+    const options = [...document.getElementById('copy-target-select').options].map(option => option.value);
+    const globalTarget = document.getElementById('copy-target-select').value;
+    document.getElementById('copy-target-submit').click();
+    await wait(100);
+    const copyStatus = document.getElementById('snippet-status').textContent;
+    const copies = window.__calls.filter(call => call.name === 'copy-snippet').map(call => call.args.slice(0, 3));
+    row('Scoped one').querySelector('.snippet-copy').click();
+    await wait(20);
+    const scopedTarget = document.getElementById('copy-target-select').value;
+    document.getElementById('copy-target-cancel').click();
+    await wait(60);
+    window.__profiles = [];
+    await refresh();
+    row('Scoped one').querySelector('.snippet-copy').click();
+    await wait(20);
+    const scopedFallback = document.getElementById('copy-target-select').value;
+    document.getElementById('copy-target-cancel').click();
+    await wait(30);
+    return { options, globalTarget, scopedTarget, scopedFallback, copyStatus, copies, focus: document.activeElement?.id };
+  });
+  assert.deepEqual(result.options, ['global', 'local', 'bookmark:b1', 'bookmark:b2']);
+  assert.equal(result.globalTarget, 'bookmark:b1');
+  assert.equal(result.scopedTarget, 'bookmark:b2');
+  assert.equal(result.scopedFallback, 'local');
+  assert.equal(result.copyStatus, 'Snippet copied to Box (alice@box.example)');
+  assert.deepEqual(result.copies, [['g1', { mode: 'bookmark', bookmarkId: 'b1' }, { name: 'Global one', move: false }]]);
+  assert.equal(result.focus, 'snippet-search');
+}));
+
+test('Copy Command and Move confirmations show in the status banner, and closing the snippet editor restores search focus', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    showSnippets();
+    for (let i = 0; i < 50 && document.querySelectorAll('#snippet-list .snippet-row').length < 2; i++) await wait(10);
+    await wait(20);
+    window.__menuPick = 'Copy Command';
+    document.querySelector('#snippet-list .snippet-row button[aria-label="More actions"]').click();
+    for (let i = 0; i < 50 && document.getElementById('snippet-status').hidden; i++) await wait(10);
+    const commandStatus = document.getElementById('snippet-status').textContent;
+    window.__menuPick = 'Move to Bookmark…';
+    document.querySelector('#snippet-list .snippet-row button[aria-label="More actions"]').click();
+    for (let i = 0; i < 50 && !document.getElementById('copy-target-dialog').open; i++) await wait(10);
+    await wait(10);
+    const moveDialog = { title: document.getElementById('copy-target-title').textContent, target: document.getElementById('copy-target-select').value };
+    document.getElementById('copy-target-submit').click();
+    await wait(100);
+    const moveStatus = document.getElementById('snippet-status').textContent;
+    const moved = window.__calls.filter(call => call.name === 'copy-snippet').map(call => call.args.slice(0, 3));
+    const focusAfterMove = document.activeElement?.id;
+    document.getElementById('add-snippet').click();
+    await wait(20);
+    const editorOpen = document.getElementById('snippet-editor-dialog').open;
+    document.getElementById('cancel-snippet-edit').click();
+    await wait(60);
+    return { commandStatus, moveDialog, moveStatus, moved, focusAfterMove, editorOpen, focusAfterEditor: document.activeElement?.id };
+  });
+  assert.equal(result.commandStatus, 'Command copied.');
+  assert.deepEqual(result.moveDialog, { title: 'Move Snippet', target: 'bookmark:b1' });
+  assert.equal(result.moveStatus, 'Snippet moved to Box (alice@box.example)');
+  assert.deepEqual(result.moved, [['g1', { mode: 'bookmark', bookmarkId: 'b1' }, { name: 'Global one', move: true }]]);
+  assert.equal(result.focusAfterMove, 'snippet-search');
+  assert.equal(result.editorOpen, true);
+  assert.equal(result.focusAfterEditor, 'snippet-search');
+}));
+
+test('homeTab keeps its icon-button class and localizes Hosts; empty snippet copy names the Add button', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const classes = [...homeTab.classList];
+    applyPreferences({ locale: 'ko' });
+    await wait(20);
+    const ko = { tooltip: homeTab.dataset.tooltip, aria: homeTab.getAttribute('aria-label') };
+    applyPreferences({ locale: 'en' });
+    await wait(20);
+    const en = { tooltip: homeTab.dataset.tooltip, aria: homeTab.getAttribute('aria-label') };
+    window.__snippets = [];
+    showSnippets();
+    for (let i = 0; i < 50 && document.getElementById('snippets-dialog').open !== true; i++) await wait(10);
+    await wait(20);
+    const empty = { hidden: document.getElementById('snippet-empty').hidden, text: document.getElementById('snippet-empty').textContent };
+    return { classes, ko, en, empty };
+  });
+  assert.ok(result.classes.includes('icon-button'));
+  assert.ok(result.classes.includes('home-tab'));
+  assert.deepEqual(result.ko, { tooltip: '호스트', aria: '호스트' });
+  assert.deepEqual(result.en, { tooltip: 'Hosts', aria: 'Hosts' });
+  assert.deepEqual(result.empty, { hidden: false, text: 'No snippets yet. Click Add to create one.' });
+  const rendererSource = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  assert.match(rendererSource, /\[homeTab, 'Hosts'\], \[tabScrollLeft, 'Scroll tabs left'\], \[tabScrollRight, 'Scroll tabs right'\]/);
+  assert.match(rendererSource, /homeTab\.classList\.add\('home-tab'\);/);
 }));

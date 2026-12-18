@@ -62,6 +62,14 @@ test('tab overflow state hides buttons when tabs fit and disables the edge that 
   update();
   assert.deepEqual([left.hidden, right.hidden, left.disabled, right.disabled], [false, false, false, true]);
   assert.deepEqual([viewport.dataset.overflowLeft, viewport.dataset.overflowRight], ['true', 'false']);
+
+  // Fractional overflow above 0.5px still counts as overflow; 0.5px or less does not.
+  viewport.scrollWidth = 400.6; viewport.clientWidth = 400; viewport.scrollLeft = 0;
+  update();
+  assert.deepEqual([left.hidden, right.hidden], [false, false]);
+  viewport.scrollWidth = 400.4;
+  update();
+  assert.deepEqual([left.hidden, right.hidden], [true, true]);
 });
 
 function reorderHarness(spec) {
@@ -159,9 +167,14 @@ test('the strip has wheel scrolling, hold-to-scroll buttons, drag auto-scroll an
 test('renderTabs, activate and keyboard navigation preserve scroll and keep off-screen tabs visible', () => {
   assert.match(renderer, /const prevScrollLeft = tabStripViewport\.scrollLeft;\s*\n\s*tabGroups\.replaceChildren\(\);/);
   assert.match(renderer, /tabStripViewport\.scrollLeft = prevScrollLeft;\s*\n\s*updateTabScrollButtons\(\);\s*\n\s*if \(typeof requestAnimationFrame === 'function'\) requestAnimationFrame\(updateTabScrollButtons\);/);
-  assert.match(renderer, /selectedTab\?\.element\.scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\);\s*\n\s*updateTabScrollButtons\(\);/);
+  assert.match(renderer, /function scrollElementIntoTabViewport\(el\) \{\s*\n\s*if \(!el\) \{\s*\n\s*updateTabScrollButtons\(\);\s*\n\s*return;\s*\n\s*\}\s*\n\s*const elRect = el\.getBoundingClientRect\(\);\s*\n\s*const vpRect = tabStripViewport\.getBoundingClientRect\(\);\s*\n\s*if \(elRect\.left < vpRect\.left \+ 8\) tabStripViewport\.scrollLeft -= \(vpRect\.left \+ 8 - elRect\.left\);\s*\n\s*else if \(elRect\.right > vpRect\.right - 8\) tabStripViewport\.scrollLeft \+= \(elRect\.right - \(vpRect\.right - 8\)\);\s*\n\s*updateTabScrollButtons\(\);/);
+  assert.match(renderer, /scrollElementIntoTabViewport\(selectedTab\?\.element\);\s*\n\s*updateTabScrollButtons\(\);/);
   assert.match(renderer, /requestAnimationFrame\(\(\) => \{\s*\n\s*updateTabScrollButtons\(\);/);
-  assert.match(renderer, /next\.focus\(\);\s*\n\s*next\.scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\);\s*\n\s*updateTabScrollButtons\(\);/);
+  assert.match(renderer, /next\.focus\(\);\s*\n\s*scrollElementIntoTabViewport\(next\);\s*\n\s*updateTabScrollButtons\(\);/);
+  assert.ok(!/selectedTab\?\.element\.scrollIntoView/.test(renderer));
+  assert.ok(!/next\.scrollIntoView/.test(renderer));
+  assert.match(renderer, /function resizeSidebar\(value\) \{[\s\S]*?updateTabScrollButtons\(\);[\s\S]*?\n\}/);
+  assert.match(renderer, /byId\('toggle-sidebar'\)\.addEventListener\('click', event => \{[\s\S]*?updateTabScrollButtons\(\);[\s\S]*?\n\}\);/);
 });
 
 test('workspace labels are drag handles, groups accept before/after drops and clearLayoutDrag resets drag state', () => {
@@ -169,11 +182,16 @@ test('workspace labels are drag handles, groups accept before/after drops and cl
   assert.match(renderer, /title\.addEventListener\('dragstart', event => \{[\s\S]*?clearLayoutDrag\(\);\s*\n\s*draggedWorkspaceGroup = name;[\s\S]*?setData\('text\/plain', 'PromeFTP workspace-group'\);[\s\S]*?group\.classList\.add\('dragging'\);/);
   assert.match(renderer, /title\.addEventListener\('dragend', \(\) => clearLayoutDrag\(\)\);/);
   assert.match(renderer, /group\.dataset\.groupName = name;/);
-  assert.match(renderer, /bindLayoutDrop\(group, event => \{\s*\n\s*if \(!draggedWorkspaceGroup \|\| draggedWorkspaceGroup === name\) return undefined;/);
+  assert.match(renderer, /bindLayoutDrop\(group, event => \{\s*\n\s*if \(!draggedWorkspaceGroup && draggedTab\?\.tab && draggedTab\.tab\.group !== name\) \{/);
+  assert.match(renderer, /assignTabToWorkspace\(source, name\);/);
+  assert.match(renderer, /if \(!draggedWorkspaceGroup \|\| draggedWorkspaceGroup === name\) return undefined;/);
   assert.match(renderer, /const place = event\.clientX < rect\.left \+ rect\.width \/ 2 \? 'before' : 'after';/);
   assert.match(renderer, /apply: \(\) => reorderWorkspaceGroup\(draggedWorkspaceGroup, name, place\)/);
   assert.match(renderer, /bindLayoutDrop\(tabs, event => \{\s*\n\s*if \(draggedWorkspaceGroup\) \{/);
-  assert.match(renderer, /reorderWorkspaceGroup\(draggedWorkspaceGroup, null, place\)/);
+  assert.match(renderer, /const groups = \[\.\.\.tabGroups\.querySelectorAll\('\.tab-group'\)\]\.filter\(group => group\.dataset\.groupName !== draggedWorkspaceGroup\);/);
+  assert.match(renderer, /const next = groups\.find\(group => \{\s*\n\s*const rect = group\.getBoundingClientRect\(\);\s*\n\s*return rect\.left \+ rect\.width \/ 2 > event\.clientX;\s*\n\s*\}\);/);
+  assert.match(renderer, /apply: \(\) => reorderWorkspaceGroup\(draggedWorkspaceGroup, target, 'before'\)/);
+  assert.match(renderer, /apply: \(\) => reorderWorkspaceGroup\(draggedWorkspaceGroup, null, 'end'\)/);
   assert.match(renderer, /function clearLayoutDrag\(\) \{[\s\S]*?draggedWorkspaceGroup = '';[\s\S]*?stopTabDragScroll\(\);[\s\S]*?querySelectorAll\('\.tab-group\.dragging'\)/);
   // Existing label context menu and title stay intact alongside the new drag attributes.
   assert.match(renderer, /title\.title = linked \? name \+ ' · ' \+ t\('Linked to a saved workspace'\) : name;/);
@@ -199,10 +217,12 @@ test('CSS styles the pinned strip, masks, scroll buttons, drag cursor and drop b
   assert.match(styles, /\.tab-strip-viewport\[data-overflow-left="true"\]\[data-overflow-right="false"\] \{[^}]*mask-image: linear-gradient\(to right, transparent, #000 14px, #000\);/);
   assert.match(styles, /\.tab-strip-viewport\[data-overflow-left="false"\]\[data-overflow-right="true"\] \{[^}]*mask-image: linear-gradient\(to left, transparent, #000 14px, #000\);/);
   assert.match(styles, /\.tab-strip-viewport\[data-overflow-left="true"\]\[data-overflow-right="true"\] \{[^}]*mask-image: linear-gradient\(to right, transparent, #000 14px, #000 calc\(100% - 14px\), transparent\);/);
-  assert.match(styles, /\.tab-scroll-button \{[^}]*width: 24px; height: 26px; flex: none; border-radius: 6px;/);
+  assert.match(styles, /\.tab-scroll-button \{[^}]*width: 26px; height: 26px; flex: none; border-radius: 6px;[^}]*background: var\(--field\); border: 1px solid var\(--line\); color: var\(--ink\);/);
+  assert.match(styles, /\.tab-scroll-button:hover:not\(:disabled\) \{[^}]*background: var\(--hover\); border-color: color-mix\(in srgb, var\(--accent\) 45%, var\(--line\)\);/);
   assert.match(styles, /\.tab-scroll-button\[hidden\] \{ display: none; \}/);
-  assert.match(styles, /\.tab-scroll-button:disabled \{ opacity: 0\.35; cursor: default; \}/);
+  assert.match(styles, /\.tab-scroll-button:disabled \{[^}]*opacity: 0\.42; background: transparent; border-color: color-mix\(in srgb, var\(--line\) 65%, transparent\); cursor: default;/);
   assert.match(styles, /\.tab-scroll-button svg \{ width: 14px; height: 14px; \}/);
+  assert.match(styles, /@media \(max-width: 799px\) \{\s*\n\s*\.tab-group-filter \{ max-width: 100px; \}\s*\n\}/);
   const filterStart = styles.indexOf('\n.tab-group-filter {') + 1;
   const filterRule = styles.slice(filterStart, styles.indexOf('}', filterStart));
   assert.match(filterRule, /flex: none; max-width: 140px;/);
@@ -573,6 +593,126 @@ test('UI: dragging a tab still reorders and groups tabs alongside workspace drag
   assert.deepEqual(result.afterMove, { labels: ['A2', 'A1', 'B1'], groups: ['Alpha', 'Beta', 'Beta'] });
   assert.equal(result.grouped.marker, 'group');
   assert.deepEqual(result.afterGroup, { labels: ['A2', 'A1', 'B1'], groups: ['Beta', 'Beta', 'Beta'], rendered: ['Beta'] });
+}));
+
+test('UI: sidebar toggle and resize refresh scroll buttons, and tab activation scrolls only the viewport', t => withPage(t, async page => {
+  await openLayout(page, [{ name: 'Many', labels: Array.from({ length: 24 }, (_, index) => `Long Workspace Tab ${index + 1} label`) }]);
+  await settle(page);
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const tabsElement = document.getElementById('tabs');
+    tabStripViewport.scrollLeft = 0;
+    updateTabScrollButtons();
+    const last = tabRecords.at(-1);
+    activate(last.focus, false);
+    const activated = {
+      viewportScroll: tabStripViewport.scrollLeft,
+      tabsScrollLeft: tabsElement.scrollLeft,
+      tabsScrollTop: tabsElement.scrollTop,
+      pageScroll: document.scrollingElement.scrollTop,
+    };
+    tabStripViewport.scrollLeft = 0;
+    updateTabScrollButtons();
+    const state = () => ({
+      overflow: tabStripViewport.scrollWidth - tabStripViewport.clientWidth > 0.5,
+      leftHidden: tabScrollLeft.hidden,
+      rightHidden: tabScrollRight.hidden,
+      overflowLeft: tabStripViewport.dataset.overflowLeft,
+      overflowRight: tabStripViewport.dataset.overflowRight,
+    });
+    document.getElementById('toggle-sidebar').click();
+    await wait(50);
+    const hidden = { sidebarHidden: document.body.classList.contains('sidebar-hidden'), ...state() };
+    document.getElementById('toggle-sidebar').click();
+    await wait(50);
+    const shown = { sidebarHidden: document.body.classList.contains('sidebar-hidden'), ...state() };
+    resizeSidebar(300);
+    await wait(50);
+    const resized = state();
+    return { activated, hidden, shown, resized };
+  });
+  assert.ok(result.activated.viewportScroll > 0);
+  assert.deepEqual({ tabsScrollLeft: result.activated.tabsScrollLeft, tabsScrollTop: result.activated.tabsScrollTop, pageScroll: result.activated.pageScroll }, { tabsScrollLeft: 0, tabsScrollTop: 0, pageScroll: 0 });
+  for (const snapshot of [result.hidden, result.shown, result.resized]) {
+    assert.equal(snapshot.leftHidden, !snapshot.overflow);
+    assert.equal(snapshot.rightHidden, !snapshot.overflow);
+    assert.equal(snapshot.overflowLeft, 'false');
+    assert.equal(snapshot.overflowRight, snapshot.overflow ? 'true' : 'false');
+  }
+  assert.equal(result.hidden.sidebarHidden, true);
+  assert.equal(result.shown.sidebarHidden, false);
+}));
+
+test('UI: dropping a tab on a workspace label joins the workspace and inherits its color', t => withPage(t, async page => {
+  await openLayout(page, [
+    { id: 'wa', name: 'Alpha', color: '#ff0000', labels: ['A1', 'A2'] },
+    { id: 'wb', name: 'Beta', color: '#00ff00', labels: ['B1'] },
+    { labels: ['Solo'] },
+  ]);
+  await settle(page);
+  const result = await page.evaluate(() => {
+    const source = tabRecords.find(tab => tab.label === 'Solo');
+    const label = document.querySelector('.tab-group-label[data-group-name="Alpha"]');
+    const dataTransfer = new DataTransfer();
+    source.element.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer }));
+    const rect = label.getBoundingClientRect();
+    const clientX = rect.left + rect.width / 2;
+    const clientY = rect.top + rect.height / 2;
+    label.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
+    const marker = label.closest('.tab-group').dataset.layoutDrop;
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer, clientX, clientY });
+    label.dispatchEvent(drop);
+    source.element.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer }));
+    return {
+      marker, dropPrevented: drop.defaultPrevented,
+      cleared: !document.querySelector('[data-layout-drop]') && draggedTab === undefined,
+      labels: tabRecords.map(tab => tab.label),
+      groups: tabRecords.map(tab => tab.group),
+      solo: { group: source.group, groupColor: source.groupColor, color: source.color,
+        tab: source.element.style.getPropertyValue('--tab-color'), pane: source.root.style.getPropertyValue('--pane-tint') },
+      internalOrder: Object.fromEntries([...new Set(tabRecords.map(tab => tab.group))].map(group =>
+        [group, tabRecords.filter(tab => tab.group === group).map(tab => tab.label)])),
+    };
+  });
+  assert.equal(result.marker, 'group');
+  assert.equal(result.dropPrevented, true);
+  assert.equal(result.cleared, true);
+  assert.deepEqual(result.labels, ['A1', 'A2', 'Solo', 'B1']);
+  assert.deepEqual(result.groups, ['Alpha', 'Alpha', 'Alpha', 'Beta']);
+  assert.deepEqual(result.internalOrder, { Alpha: ['A1', 'A2', 'Solo'], Beta: ['B1'] });
+  assert.deepEqual(result.solo, { group: 'Alpha', groupColor: '#ff0000', color: '', tab: '#ff0000', pane: '#ff0000' });
+}));
+
+test('UI: dropping a workspace in a mid-strip gap snaps to the nearest workspace group', t => withPage(t, async page => {
+  await openLayout(page, [
+    { id: 'wa', name: 'Alpha', color: '#ff0000', labels: ['A1'] },
+    { id: 'wb', name: 'Beta', color: '#00ff00', labels: ['B1'] },
+    { id: 'wc', name: 'Gamma', color: '#0000ff', labels: ['G1'] },
+  ]);
+  await settle(page);
+  const result = await page.evaluate(() => {
+    const sourceLabel = document.querySelector('.tab-group-label[data-group-name="Gamma"]');
+    const alpha = document.querySelector('.tab-group[data-group-name="Alpha"]').getBoundingClientRect();
+    const beta = document.querySelector('.tab-group[data-group-name="Beta"]').getBoundingClientRect();
+    const clientX = (alpha.right + beta.left) / 2;
+    const clientY = alpha.top + alpha.height / 2;
+    const dataTransfer = new DataTransfer();
+    sourceLabel.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer }));
+    tabGroups.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
+    const marker = document.getElementById('tabs').dataset.layoutDrop || '';
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer, clientX, clientY });
+    tabGroups.dispatchEvent(drop);
+    sourceLabel.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer }));
+    return {
+      marker, dropPrevented: drop.defaultPrevented,
+      groupOrder: [...tabGroups.querySelectorAll('.tab-group')].map(group => group.dataset.groupName),
+      cleared: !document.querySelector('[data-layout-drop]') && draggedWorkspaceGroup === '',
+    };
+  });
+  assert.equal(result.marker, 'left');
+  assert.equal(result.dropPrevented, true);
+  assert.deepEqual(result.groupOrder, ['Alpha', 'Gamma', 'Beta']);
+  assert.equal(result.cleared, true);
 }));
 
 test('UI: scroll buttons update their tooltip and aria-label when the language changes', t => withPage(t, async page => {

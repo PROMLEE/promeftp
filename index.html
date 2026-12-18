@@ -193,13 +193,14 @@
     <p id="workspace-message" role="status"></p>
   </form>
 </dialog>
-<dialog id="snippets-dialog" aria-labelledby="snippets-title">
+<dialog id="snippets-dialog" data-blocking aria-labelledby="snippets-title">
   <div class="dialog-heading"><h2 id="snippets-title">Snippets</h2><div class="dialog-heading-actions"><button type="button" id="add-snippet" class="primary">Add</button><button type="button" id="close-snippets" data-icon="close" title="Close" aria-label="Close"></button></div></div>
   <div class="snippet-toolbar">
     <input id="snippet-search" type="search" role="combobox" aria-expanded="true" aria-controls="snippet-list" aria-autocomplete="list" placeholder="Find a snippet" aria-label="Find a snippet">
     <select id="snippet-filter" aria-label="Snippet scope"></select>
   </div>
-  <div id="snippet-list" role="listbox" aria-label="Snippets"></div>
+  <p id="snippet-status" class="snippet-status" role="status" aria-live="polite" hidden></p>
+  <div id="snippet-list" role="list" aria-label="Snippets"></div>
   <p id="snippet-empty" role="status" hidden></p>
   <p id="snippet-hint"></p>
 </dialog>

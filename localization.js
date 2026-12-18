@@ -117,8 +117,8 @@ Transfers finished|전송 완료|転送完了|传输完成
 Auth|인증|認証|认证
 Auth response rule|인증 응답 규칙|認証応答ルール|认证应答规则
 Authentication settings|인증 설정|認証設定|身份验证设置
-No matching snippets. Use + to add one.|일치하는 스니펫이 없습니다. +로 추가하세요.|一致するスニペットがありません。+ で追加してください。|没有匹配的代码片段。使用 + 添加。
-No snippets yet. Use + to add one.|아직 스니펫이 없습니다. +로 추가하세요.|まだスニペットがありません。+ で追加してください。|暂无代码片段。使用 + 添加。
+No matching snippets.|일치하는 스니펫이 없습니다.|一致するスニペットがありません。|没有匹配的代码片段。
+No snippets yet. Click Add to create one.|아직 스니펫이 없습니다. 추가를 눌러 새 스니펫을 만드세요.|まだスニペットがありません。追加を押して新規作成してください。|暂无代码片段。点击“添加”创建一个。
 Snippet|스니펫|スニペット|代码片段
 Master switch. Turns on both all-host rules and per-host answers for connections. When it is off, neither is used.|마스터 스위치입니다. 켜면 모든 호스트 규칙과 호스트별 응답을 연결에 사용하고, 끄면 둘 다 사용하지 않습니다.|マスタースイッチです。オンにすると全ホスト向けルールとホストごとの応答を接続に使用し、オフにすると両方とも使用しません。|总开关。开启后连接会同时使用全局主机规则和按主机保存的应答；关闭后两者都不使用。
 Rules that answer prompts on every SSH and SFTP connection. Match the exact text or a regular expression.|모든 SSH·SFTP 연결의 질문에 응답하는 규칙입니다. 질문 문장을 정확히 일치시키거나 정규식을 사용합니다.|すべての SSH・SFTP 接続でプロンプトに応答するルールです。質問文を完全一致させるか、正規表現を使います。|在每个 SSH 和 SFTP 连接中应答提示的规则。可按完整文本或正则表达式匹配。
@@ -977,10 +977,15 @@ Edit Snippet…|스니펫 편집…|スニペットを編集…|编辑代码片�
 Duplicate Snippet…|스니펫 복제…|スニペットを複製…|复制代码片段…
 Copy to Bookmark…|북마크로 복사…|ブックマークにコピー…|复制到书签…
 Move to Bookmark…|북마크로 이동…|ブックマークに移動…|移动到书签…
+Copy to…|북마크로 복사…|ブックマークへコピー…|复制到书签…
 Remove Snippet|스니펫 삭제|スニペットを削除|移除代码片段
 Duplicate Snippet|스니펫 복제|スニペットを複製|复制代码片段
 Copy Snippet|스니펫 복사|スニペットをコピー|复制代码片段
 Move Snippet|스니펫 이동|スニペットを移動|移动代码片段
+Snippet duplicated.|스니펫을 복제했습니다.|スニペットを複製しました。|已复制代码片段。
+Snippet copied to|스니펫 복사 위치|スニペットのコピー先|代码片段已复制到
+Snippet moved to|스니펫 이동 위치|スニペットの移動先|代码片段已移动到
+Command copied.|명령을 복사했습니다.|コマンドをコピーしました。|命令已复制。
 A copy keeps the same command and scope.|복사본은 같은 명령과 범위를 유지합니다.|コピーは同じコマンドと適用範囲を保持します。|副本保留相同的命令和范围。
 Choose where to save the copied snippet.|복사한 스니펫을 저장할 위치를 선택하세요.|コピーしたスニペットの保存先を選択してください。|选择复制后的代码片段的保存位置。
 Choose where to move the snippet. Its scope changes to the selected target.|스니펫을 이동할 위치를 선택하세요. 범위가 선택한 대상으로 바뀝니다.|スニペットの移動先を選択してください。適用範囲は選択した対象に変わります。|选择代码片段的移动目标。其范围将变为所选目标。

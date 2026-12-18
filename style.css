@@ -193,11 +193,20 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   -webkit-mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent);
 }
 .tab-scroll-button {
-  width: 24px; height: 26px; flex: none; border-radius: 6px;
+  width: 26px; height: 26px; flex: none; border-radius: 6px;
+  background: var(--field); border: 1px solid var(--line); color: var(--ink);
+}
+.tab-scroll-button:hover:not(:disabled) {
+  background: var(--hover); border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
 }
 .tab-scroll-button[hidden] { display: none; }
-.tab-scroll-button:disabled { opacity: 0.35; cursor: default; }
+.tab-scroll-button:disabled {
+  opacity: 0.42; background: transparent; border-color: color-mix(in srgb, var(--line) 65%, transparent); cursor: default;
+}
 .tab-scroll-button svg { width: 14px; height: 14px; }
+@media (max-width: 799px) {
+  .tab-group-filter { max-width: 100px; }
+}
 .home-tab.active { color: var(--accent); background: var(--selection); }
 .tab-groups, .tab-group, .tab { display: flex; align-items: center; flex: none; }
 .tab-groups { gap: var(--space-5); }
@@ -233,10 +242,13 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tab-group-label::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 /* A group linked to a saved workspace shows a small sync mark, so it reads as the workspace it came from. */
 .tab-group.linked .tab-group-label::after { content: '⟳'; opacity: 0.7; font-weight: 500; }
-.tab-group.named .tab.active { background: color-mix(in srgb, var(--group-color, var(--accent)) 12%, var(--selection)); }
-.tab { min-width: 0; border-radius: var(--radius-sm); color: var(--muted); }
-.tab.active { background: var(--selection); color: var(--ink); }
-.tab { box-shadow: inset 0 -2px var(--tab-color, transparent); cursor: grab; }
+.tab-group.named .tab.active { background: color-mix(in srgb, var(--tab-color, var(--group-color, var(--accent))) 16%, var(--selection)); }
+.tab {
+  min-width: 0; border-radius: var(--radius-sm); color: var(--muted);
+  background: color-mix(in srgb, var(--tab-color, transparent) 7%, transparent);
+  box-shadow: inset 0 -2.5px var(--tab-color, transparent); cursor: grab;
+}
+.tab.active { background: color-mix(in srgb, var(--tab-color, transparent) 16%, var(--selection)); color: var(--ink); }
 .tab button { cursor: pointer; }
 .tab button:hover { background: transparent; color: inherit; }
 .tab > button:first-child { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); max-width: 180px; }
@@ -354,7 +366,11 @@ body.terminal-transparent .auth-requests { background: var(--paper); }
 .terminal-area .xterm-decoration-overview-ruler { display: none; }
 .session-tools {
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-1);
-  padding: 1px var(--space-4); background: color-mix(in srgb, var(--pane-tint, transparent) 13%, var(--terminal));
+  padding: 1px var(--space-4); background: color-mix(in srgb, var(--pane-tint, transparent) 15%, var(--terminal));
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--pane-tint, transparent) 55%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  .session-tools { background: color-mix(in srgb, var(--pane-tint, transparent) 20%, var(--terminal)); }
 }
 .session-tools-leading, .session-tools-actions { display: flex; align-items: center; min-width: 0; }
 .session-tools-actions { justify-content: flex-end; flex-wrap: wrap; }
@@ -417,7 +433,11 @@ body.terminal-transparent .auth-requests { background: var(--paper); }
 .file-heading {
   flex: none; min-height: 36px; display: flex; align-items: center;
   justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4) var(--space-1) 11px;
-  background: color-mix(in srgb, var(--pane-tint, transparent) 12%, var(--paper));
+  background: color-mix(in srgb, var(--pane-tint, transparent) 15%, var(--paper));
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--pane-tint, transparent) 55%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  .file-heading { background: color-mix(in srgb, var(--pane-tint, transparent) 20%, var(--paper)); }
 }
 .file-heading.sftp-session-tools {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -514,9 +534,23 @@ dialog .actions { margin-top: var(--space-5); justify-content: flex-end; }
 .ssh-config-section-tools { display: flex; gap: var(--space-2); margin-top: var(--space-4); }
 #ssh-config-editor-message { min-height: 17px; font-size: var(--fs-xs); }
 
+#snippets-dialog { width: min(660px, 92vw); }
 .snippet-toolbar { display: flex; align-items: center; gap: var(--space-4); }
 .snippet-toolbar #snippet-search { flex: 1; min-width: 0; }
 .snippet-toolbar #snippet-filter { width: auto; max-width: 46%; flex: 0 1 auto; }
+.snippet-status {
+  margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, var(--line));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--success) 10%, var(--field));
+  color: var(--ink); font-size: var(--fs-xs); font-weight: 600;
+}
+.snippet-action-btn {
+  flex: none; height: 26px; min-height: 26px; padding: 0 var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--field); color: var(--ink); font-size: var(--fs-xs); font-weight: 600;
+}
+.snippet-action-btn:hover { background: var(--hover); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .snippet-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .snippet-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .snippet-row .snippet-text { display: grid; gap: 2px; }
@@ -1014,7 +1048,7 @@ label:has(> .info-tip) > input:not([type=checkbox]):not([type=radio]), label:has
 #preferences-window .segmented .info-tip { margin-inline-start: 0; padding-inline-end: var(--space-2); }
 
 /* Snippet list: highlighted row follows the search, text truncates instead of wrapping. */
-.snippet-row[aria-selected=true] { background: var(--selection); }
+.snippet-row.selected, .snippet-row[aria-current="true"] { background: var(--selection); }
 .snippet-row .snippet-text { display: grid; min-width: 0; flex: 1; }
 .snippet-row .snippet-text strong, .snippet-row .snippet-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snippet-row .snippet-text small { color: var(--muted); }
