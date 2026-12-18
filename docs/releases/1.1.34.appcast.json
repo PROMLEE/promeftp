@@ -1,0 +1,19 @@
+{
+  "heading": "Snippet copy buttons, legacy workspace colors, and tab overflow and drag fixes",
+  "summary": "Snippet rows get direct Duplicate and Copy to Bookmark buttons with smart defaults and status messages. Pre-1.1.33 workspace colors are preserved and unified across tabs and headers, tab scroll buttons are clearer, and workspace drag and tab drop behavior are smoother.",
+  "changes": [
+    [
+      "Snippets",
+      "Every snippet row shows direct Duplicate and Copy to Bookmark buttons with accessible labels, copy and move target dialogs default to another saved bookmark when available, a status banner confirms completed actions, and modal dialogs block shortcuts and restore focus. The Korean Home tooltip is fixed."
+    ],
+    [
+      "Legacy workspace colors",
+      "Workspaces saved before 1.1.33 keep their pane groupColor in the sidebar, tab group, tabs, and in-tab header. Restoring a legacy workspace unifies tab colors while preserving explicit colorOverride values, Workspace Manager applies grouping and colors immediately on save, Set Workspace resolves saved colors, and tab and header tinting is stronger in dark and light themes."
+    ],
+    [
+      "Tab bar overflow and workspace drag",
+      "Bordered left and right tab scroll buttons are clearer, tab scrolling only moves the tab strip viewport, the sidebar toggle refreshes scroll buttons, dropping a tab on a workspace label joins that workspace, and workspace drags snap across mid-strip gaps."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
