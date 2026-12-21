@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.34</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.34</link>
-      <pubDate>Fri, 18 Dec 2026 06:52:13 +0000</pubDate>
-      <sparkle:version>1.1.34</sparkle:version>
-      <sparkle:shortVersionString>1.1.34</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.35</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.35</link>
+      <pubDate>Mon, 21 Dec 2026 04:49:06 +0000</pubDate>
+      <sparkle:version>1.1.35</sparkle:version>
+      <sparkle:shortVersionString>1.1.35</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Snippet copy buttons, legacy workspace colors, and tab overflow and drag fixes&lt;/h2&gt;
-&lt;p&gt;Snippet rows get direct Duplicate and Copy to Bookmark buttons with smart defaults and status messages. Pre-1.1.33 workspace colors are preserved and unified across tabs and headers, tab scroll buttons are clearer, and workspace drag and tab drop behavior are smoother.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Snippets&lt;/strong&gt;&lt;br&gt;Every snippet row shows direct Duplicate and Copy to Bookmark buttons with accessible labels, copy and move target dialogs default to another saved bookmark when available, a status banner confirms completed actions, and modal dialogs block shortcuts and restore focus. The Korean Home tooltip is fixed.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Legacy workspace colors&lt;/strong&gt;&lt;br&gt;Workspaces saved before 1.1.33 keep their pane groupColor in the sidebar, tab group, tabs, and in-tab header. Restoring a legacy workspace unifies tab colors while preserving explicit colorOverride values, Workspace Manager applies grouping and colors immediately on save, Set Workspace resolves saved colors, and tab and header tinting is stronger in dark and light themes.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Tab bar overflow and workspace drag&lt;/strong&gt;&lt;br&gt;Bordered left and right tab scroll buttons are clearer, tab scrolling only moves the tab strip viewport, the sidebar toggle refreshes scroll buttons, dropping a tab on a workspace label joins that workspace, and workspace drags snap across mid-strip gaps.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Auto-send triggers on completed lines, pre-ready SSH fix, and once-per-session triggers&lt;/h2&gt;
+&lt;p&gt;Auto-send terminal triggers match completed lines such as login banners and MOTD again while keeping chunk-boundary deduplication. SSH output arriving before a session is ready is buffered and scanned instead of dropped, triggers get a Run once per session option, and editing a scoped trigger keeps its original connection scope.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Terminal triggers on completed lines&lt;/strong&gt;&lt;br&gt;Auto-send (send) triggers match completed lines that end with a newline, such as login banners and MOTD, as well as unfinished prompt lines. Text that was already scanned never fires the same trigger again.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;SSH pre-ready output&lt;/strong&gt;&lt;br&gt;Output arriving before the SSH session is ready is no longer dropped. The ControlMaster socket is probed as soon as terminal data arrives, pre-ready output is buffered and scanned once ready, and the buffer is cleared on authentication prompts so credentials cannot trigger shell rules.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Run once per session and scoped editing&lt;/strong&gt;&lt;br&gt;Triggers can be set to run once per session, shown with an Once badge and reset on reconnect. Editing a trigger scoped to one connection keeps its original scope instead of overwriting it with the current session&amp;#x27;s scope.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.34"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.35"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.34/PromeFTP-1.1.34-macos-arm64.zip" length="141175003" type="application/octet-stream" sparkle:edSignature="fLanE64jXIDwHkeZAslZndlk1zNx+d+tU6x3IfvyYyhh4sGmmvmNsTclzjCbYe3rWlaZkU6IL2hYKlAlZUYTDw=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.35/PromeFTP-1.1.35-macos-arm64.zip" length="141176137" type="application/octet-stream" sparkle:edSignature="kbE2/btd+TGyA8sWWxLnub5n3+pocPPs96r1bBnOCj35aWEAEuxvaSDHimEm30FQzqDnwXIWulgYDgpDaUH0CQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: KKM5A4JhmboMwxio+6fiQFoD8DBAAVMf6/QT9t0M3EpaUuYkSQSZ2CS+qj3Izu39W/N+V0Dlh3nAGOiYc7QKCQ==
-length: 3529
+edSignature: 04FMEMFKhGTCWpIjote0Dz5NuUa0JwiB3FQkvOFNLdqEE36E70BJPGlBvOGjHIzZGSaJznJXDha1hdt74ByFAg==
+length: 3418
 -->
