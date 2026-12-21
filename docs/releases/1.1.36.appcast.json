@@ -1,0 +1,15 @@
+{
+  "heading": "Send line by line for snippets and triggers, and a compact Once badge",
+  "summary": "Command snippets and send terminal triggers can now send each non-empty line separately with Return at a 150 ms interval, bypassing bracketed paste for PAM compatibility, and the Once badge in the Triggers popup keeps a compact single-line pill layout next to any trigger title.",
+  "changes": [
+    [
+      "Send line by line",
+      "Command snippets and send terminal triggers have an optional Send line by line mode that sends each non-empty line with Return at a 150 ms interval, skips blank lines, and bypasses bracketed paste for PAM compatibility. The setting is preserved when snippets are copied, duplicated, or moved, and pending timers are cleared on session close or reconnect."
+    ],
+    [
+      "Once badge layout",
+      "The Once badge in the Triggers popup stays a compact single-line pill regardless of whether the trigger title is short or long."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
