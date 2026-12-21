@@ -39,15 +39,18 @@ function stubBridge() {
         return Promise.resolve(rules.filter(rule => !rule.scope));
       }
       if (name === 'save-terminal-trigger') {
-        const [triggerName, pattern, action, response, context, id, once] = args;
+        const [triggerName, pattern, action, response, context, id, once, lineByLine] = args;
         const existing = window.__rules.find(rule => rule.id === id);
         if (existing) {
           Object.assign(existing, { name: triggerName, pattern, action, response });
           if (once) existing.once = true;
           else delete existing.once;
+          if (action === 'send' && lineByLine) existing.lineByLine = true;
+          else delete existing.lineByLine;
         } else {
           window.__rules.push({ id: 'new-' + (window.__rules.length + 1), name: triggerName, pattern, action, response,
-            ...(once ? { once: true } : {}), ...(context?.mode === 'ssh' ? { scope } : {}) });
+            ...(once ? { once: true } : {}), ...(action === 'send' && lineByLine ? { lineByLine: true } : {}),
+            ...(context?.mode === 'ssh' ? { scope } : {}) });
         }
         return Promise.resolve(null);
       }
@@ -127,6 +130,169 @@ test('the trigger editor once checkbox persists and the trigger list shows the O
   assert.equal(result.saveArgs[6], true);
   assert.equal(result.editorOpen, false);
   assert.deepEqual(result.afterBadges, ['Once', 'Once']);
+}));
+
+test('the Once badge keeps a compact size for short and long trigger titles', t => withPage(t, async page => {
+  await openTriggers(page, [
+    { id: 'short', name: 'a', pattern: 'x', action: 'notify', response: '', once: true },
+    { id: 'long', name: 'Very long trigger name '.repeat(6), pattern: 'y', action: 'notify', response: '', once: true },
+  ]);
+  const result = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#terminal-trigger-rules .snippet-row')];
+    const measure = row => {
+      const badge = row.querySelector('.trigger-once-badge');
+      const rect = badge.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const style = getComputedStyle(badge);
+      const range = document.createRange();
+      range.selectNodeContents(badge);
+      const textRects = [...range.getClientRects()].map(r => ({ width: r.width, height: r.height }));
+      return {
+        text: badge.textContent, width: rect.width, height: rect.height,
+        left: rect.left, right: rect.right, rowLeft: rowRect.left, rowRight: rowRect.right,
+        whiteSpace: style.whiteSpace, lineHeight: parseFloat(style.lineHeight),
+        fontSize: parseFloat(style.fontSize), textRects,
+      };
+    };
+    return { rows: rows.length, badges: rows.map(measure) };
+  });
+  assert.equal(result.rows, 2);
+  const [short, long] = result.badges;
+  assert.equal(short.text, 'Once');
+  assert.equal(long.text, 'Once');
+  assert.ok(short.width < 80, `short-title badge too wide: ${short.width}`);
+  assert.ok(long.width < 80, `long-title badge too wide: ${long.width}`);
+  assert.ok(Math.abs(short.width - long.width) <= 2, `badge widths differ: ${short.width} vs ${long.width}`);
+  assert.ok(Math.abs(short.height - long.height) <= 2, `badge heights differ: ${short.height} vs ${long.height}`);
+  for (const [label, badge] of [['short', short], ['long', long]]) {
+    assert.ok(badge.height >= 16 && badge.height <= 28, `${label}-title badge height out of range: ${badge.height}`);
+    assert.equal(badge.whiteSpace, 'nowrap');
+    assert.equal(badge.textRects.length, 1, `${label}-title badge text wrapped: ${JSON.stringify(badge.textRects)}`);
+    assert.ok(badge.textRects[0].height <= badge.lineHeight * 1.5, `${label}-title badge text is not single-line`);
+    assert.ok(badge.left >= badge.rowLeft - 1, `${label}-title badge overflows row on the left`);
+    assert.ok(badge.right <= badge.rowRight + 1, `${label}-title badge overflows row on the right`);
+  }
+}));
+
+test('the line-by-line checkbox is send-only, persists and the trigger list shows the line-by-line badge', t => withPage(t, async page => {
+  const scope = JSON.stringify(['ssh', 'box.example', '', 'alice', null, '']);
+  await openTriggers(page, [
+    { id: 'r1', name: 'Multi', pattern: 'ready', action: 'send', response: 'echo 1\necho 2', lineByLine: true, scope },
+    { id: 'r2', name: 'Notice', pattern: 'done', action: 'notify', response: '' },
+  ]);
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const form = document.getElementById('terminal-trigger-form');
+    const rows = () => [...document.querySelectorAll('#terminal-trigger-rules .snippet-row')];
+    const badges = () => rows().map(row => row.querySelector('.trigger-line-badge')?.textContent ?? null);
+    const initialBadges = badges();
+    const hasCheckbox = Boolean(form.querySelector('input[type="checkbox"][name="lineByLine"]'));
+    const label = form.querySelector('.trigger-send-only')?.textContent.replace(/\s+/g, ' ').trim();
+    rows()[0].querySelector('button[aria-label="Edit trigger"]').click();
+    await wait(20);
+    const editChecked = form.elements.lineByLine.checked;
+    const sendVisible = !form.querySelector('.trigger-send-only').hidden;
+    form.elements.action.value = 'notify';
+    form.elements.action.dispatchEvent(new Event('change', { bubbles: true }));
+    const notifyHidden = form.querySelector('.trigger-send-only').hidden;
+    const notifyCleared = form.elements.lineByLine.checked;
+    form.elements.action.value = 'send';
+    form.elements.action.dispatchEvent(new Event('change', { bubbles: true }));
+    const sendShownAgain = !form.querySelector('.trigger-send-only').hidden;
+    form.elements.lineByLine.checked = true;
+    form.requestSubmit();
+    for (let i = 0; i < 50 && document.getElementById('terminal-trigger-editor').open; i++) await wait(10);
+    await wait(20);
+    const editSaveArgs = window.__calls.filter(call => call.name === 'save-terminal-trigger').at(-1)?.args;
+
+    document.getElementById('new-terminal-trigger').click();
+    await wait(20);
+    const newDefault = form.elements.lineByLine.checked;
+    const newHidden = form.querySelector('.trigger-send-only').hidden;
+    form.elements.name.value = 'New send';
+    form.elements.pattern.value = 'build';
+    form.elements.action.value = 'send';
+    form.elements.action.dispatchEvent(new Event('change', { bubbles: true }));
+    form.elements.response.value = 'echo hi';
+    form.elements.lineByLine.checked = true;
+    form.requestSubmit();
+    for (let i = 0; i < 50 && document.getElementById('terminal-trigger-editor').open; i++) await wait(10);
+    await wait(20);
+    const newSaveArgs = window.__calls.filter(call => call.name === 'save-terminal-trigger').at(-1)?.args;
+
+    rows()[1].querySelector('button[aria-label="Edit trigger"]').click();
+    await wait(20);
+    const notifyChecked = form.elements.lineByLine.checked;
+    form.requestSubmit();
+    for (let i = 0; i < 50 && document.getElementById('terminal-trigger-editor').open; i++) await wait(10);
+    await wait(20);
+    const notifySaveArgs = window.__calls.filter(call => call.name === 'save-terminal-trigger').at(-1)?.args;
+    return { initialBadges, hasCheckbox, label, editChecked, sendVisible, notifyHidden, notifyCleared, sendShownAgain,
+      editSaveArgs, newDefault, newHidden, newSaveArgs, notifyChecked, notifySaveArgs, finalBadges: badges() };
+  });
+  assert.deepEqual(result.initialBadges, ['Line by line', null]);
+  assert.equal(result.hasCheckbox, true);
+  assert.equal(result.label, 'Send line by line');
+  assert.equal(result.editChecked, true);
+  assert.equal(result.sendVisible, true);
+  assert.equal(result.notifyHidden, true);
+  assert.equal(result.notifyCleared, false);
+  assert.equal(result.sendShownAgain, true);
+  assert.equal(result.editSaveArgs[0], 'Multi');
+  assert.equal(result.editSaveArgs[2], 'send');
+  assert.equal(result.editSaveArgs[5], 'r1');
+  assert.equal(result.editSaveArgs[7], true);
+  assert.equal(result.newDefault, false);
+  assert.equal(result.newHidden, true);
+  assert.equal(result.newSaveArgs[0], 'New send');
+  assert.equal(result.newSaveArgs[2], 'send');
+  assert.equal(result.newSaveArgs[7], true);
+  assert.equal(result.notifyChecked, false);
+  assert.equal(result.notifySaveArgs[2], 'notify');
+  assert.equal(result.notifySaveArgs[7], false);
+  assert.deepEqual(result.finalBadges, ['Line by line', null, 'Line by line']);
+}));
+
+test('the line-by-line badge keeps a compact size for short and long trigger titles', t => withPage(t, async page => {
+  await openTriggers(page, [
+    { id: 'short', name: 'a', pattern: 'x', action: 'send', response: 'echo 1', lineByLine: true, once: true },
+    { id: 'long', name: 'Very long trigger name '.repeat(6), pattern: 'y', action: 'send', response: 'echo 1', lineByLine: true, once: true },
+  ]);
+  const result = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#terminal-trigger-rules .snippet-row')];
+    const measure = row => {
+      const badge = row.querySelector('.trigger-line-badge');
+      const rect = badge.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const style = getComputedStyle(badge);
+      const range = document.createRange();
+      range.selectNodeContents(badge);
+      const textRects = [...range.getClientRects()].map(r => ({ width: r.width, height: r.height }));
+      return {
+        text: badge.textContent, width: rect.width, height: rect.height,
+        left: rect.left, right: rect.right, rowLeft: rowRect.left, rowRight: rowRect.right,
+        whiteSpace: style.whiteSpace, lineHeight: parseFloat(style.lineHeight),
+        fontSize: parseFloat(style.fontSize), textRects,
+      };
+    };
+    return { rows: rows.length, badges: rows.map(measure) };
+  });
+  assert.equal(result.rows, 2);
+  const [short, long] = result.badges;
+  assert.equal(short.text, 'Line by line');
+  assert.equal(long.text, 'Line by line');
+  assert.ok(short.width < 110, `short-title badge too wide: ${short.width}`);
+  assert.ok(long.width < 110, `long-title badge too wide: ${long.width}`);
+  assert.ok(Math.abs(short.width - long.width) <= 2, `badge widths differ: ${short.width} vs ${long.width}`);
+  assert.ok(Math.abs(short.height - long.height) <= 2, `badge heights differ: ${short.height} vs ${long.height}`);
+  for (const [label, badge] of [['short', short], ['long', long]]) {
+    assert.ok(badge.height >= 16 && badge.height <= 28, `${label}-title badge height out of range: ${badge.height}`);
+    assert.equal(badge.whiteSpace, 'nowrap');
+    assert.equal(badge.textRects.length, 1, `${label}-title badge text wrapped: ${JSON.stringify(badge.textRects)}`);
+    assert.ok(badge.textRects[0].height <= badge.lineHeight * 1.5, `${label}-title badge text is not single-line`);
+    assert.ok(badge.left >= badge.rowLeft - 1, `${label}-title badge overflows row on the left`);
+    assert.ok(badge.right <= badge.rowRight + 1, `${label}-title badge overflows row on the right`);
+  }
 }));
 
 test('editing a scoped trigger keeps its original scope even without an open session', t => withPage(t, async page => {

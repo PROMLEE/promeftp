@@ -5,19 +5,29 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { compileTrigger, scanTriggers } = require('../terminal-triggers.cjs');
+const { compileTrigger, scanTriggers, splitSendLines, LINE_SEND_DELAY_MS } = require('../terminal-triggers.cjs');
 const stateRules = require('../state-rules.cjs');
 
 const root = path.join(__dirname, '..');
 const mainSource = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
 const helperStart = mainSource.indexOf('// TERMINAL_TRIGGER_HELPERS_START');
 const helperEnd = mainSource.indexOf('// TERMINAL_TRIGGER_HELPERS_END');
-const helpers = new Function('compileTrigger', 'scanTriggers', 'stateRules', 'randomUUID', mainSource.slice(helperStart, helperEnd)
-  + '\nreturn { appendPendingTriggerOutput, clearPendingTriggerOutput, takePendingTriggerOutput, handleTriggerEvent, saveTriggerInState, scanTriggerOutput };')(
-  compileTrigger, scanTriggers, stateRules, randomUUID,
+const sessionMap = new Map();
+const helpers = new Function('compileTrigger', 'scanTriggers', 'stateRules', 'randomUUID', 'splitSendLines', 'sessions',
+  'setTimeout', 'clearTimeout', 'LINE_SEND_DELAY_MS', mainSource.slice(helperStart, helperEnd)
+  + '\nreturn { appendPendingTriggerOutput, clearPendingTriggerOutput, takePendingTriggerOutput, handleTriggerEvent, saveTriggerInState, scanTriggerOutput, sendLinesSequentially, clearPendingLineTimers };')(
+  compileTrigger, scanTriggers, stateRules, randomUUID, splitSendLines, sessionMap, setTimeout, clearTimeout, LINE_SEND_DELAY_MS,
 );
 
 const rule = (pattern, id = pattern) => ({ id, regex: compileTrigger(pattern) });
+
+test('splitSendLines normalizes newlines, skips blank lines and keeps inner spacing', () => {
+  assert.deepEqual(splitSendLines('echo 1\n\necho 2\r\n   \necho 3'), ['echo 1', 'echo 2', 'echo 3']);
+  assert.deepEqual(splitSendLines('  indented  \r\n\t\r\nnext'), ['  indented  ', 'next']);
+  assert.deepEqual(splitSendLines(''), []);
+  assert.deepEqual(splitSendLines(undefined), []);
+  assert.equal(LINE_SEND_DELAY_MS, 150);
+});
 
 test('compileTrigger accepts patterns of 1 to 512 characters', () => {
   assert.ok(compileTrigger('a'));
@@ -159,10 +169,11 @@ const home = '/Users/example-home';
 const bookmarkScope = stateRules.snippetScope({ mode: 'ssh', input: bookmark }, home);
 const otherScope = stateRules.snippetScope({ mode: 'ssh', input: otherBookmark }, home);
 
-function scanDeps(state, sent, events) {
+function scanDeps(state, sent, events, sentLines) {
   return {
     rules: state.terminalTriggers || [], compileTrigger, scanTriggers, cache: new Map(),
     send: (id, payload) => sent.push({ id, payload }),
+    ...(sentLines && { sendLines: (id, lines) => sentLines.push({ id, lines }) }),
     tell: (id, event, value) => events.push({ id, event, value }),
   };
 }
@@ -171,6 +182,69 @@ test('main.cjs has the trigger helper block and wires it into sessions', () => {
   assert.ok(helperStart > 0 && helperEnd > helperStart, 'trigger helper markers exist');
   assert.match(mainSource, /handleTriggerEvent\(record, id, event, value, mode, scanSessionOutput\);/);
   assert.match(mainSource, /pendingTriggerChunks: \[\], pendingTriggerLength: 0, firedOnceTriggerIds: new Set\(\)/);
+  assert.match(mainSource, /sendLines: \(sessionId, lines\) => sendLinesSequentially\(sessionId, lines\)/);
+  assert.match(mainSource, /clearPendingLineTimers\(record\)/);
+});
+
+test('saveTriggerInState stores lineByLine only for send triggers and clears it when unchecked', () => {
+  const state = { terminalTriggers: [] };
+  helpers.saveTriggerInState(state, 'Multi', 'prompt', 'send', 'echo 1\necho 2', undefined, undefined, false, home, true);
+  const created = state.terminalTriggers[0];
+  assert.equal(created.lineByLine, true);
+  helpers.saveTriggerInState(state, 'Multi', 'prompt', 'send', 'echo 1\necho 2', undefined, created.id, false, home, false);
+  assert.equal('lineByLine' in state.terminalTriggers[0], false, 'unchecked lineByLine is omitted from saved state');
+  helpers.saveTriggerInState(state, 'Single', 'x', 'send', 'ok', undefined, undefined, false, home, false);
+  assert.equal('lineByLine' in state.terminalTriggers[1], false);
+  helpers.saveTriggerInState(state, 'Notify', 'x', 'notify', '', undefined, undefined, false, home, true);
+  assert.equal('lineByLine' in state.terminalTriggers[2], false, 'notify never stores lineByLine');
+  helpers.saveTriggerInState(state, 'Ask', 'x', 'ask', '', undefined, undefined, false, home, true);
+  assert.equal('lineByLine' in state.terminalTriggers[3], false, 'ask never stores lineByLine');
+});
+
+test('a lineByLine send trigger skips blank lines and sends each line separately', () => {
+  const state = { terminalTriggers: [{ id: 't1', name: 'Multi', pattern: 'ready', action: 'send', response: 'echo 1\n\n   \necho 2\r\necho 3', lineByLine: true }] };
+  const sent = [];
+  const sentLines = [];
+  const events = [];
+  helpers.scanTriggerOutput({ triggerTail: '', firedOnceTriggerIds: new Set() }, 's1', 'ready\n', scanDeps(state, sent, events, sentLines));
+  assert.deepEqual(sentLines, [{ id: 's1', lines: ['echo 1', 'echo 2', 'echo 3'] }]);
+  assert.deepEqual(sent, []);
+  assert.equal(events[0].value.action, 'sent');
+
+  // Without a deps.sendLines hook each non-empty line is still sent as its own write.
+  const fallbackSent = [];
+  helpers.scanTriggerOutput({ triggerTail: '', firedOnceTriggerIds: new Set() }, 's2', 'ready\n', scanDeps(state, fallbackSent, []));
+  assert.deepEqual(fallbackSent.map(item => item.payload), ['echo 1\r', 'echo 2\r', 'echo 3\r']);
+
+  // The default mode keeps the single multiline write.
+  const plainState = { terminalTriggers: [{ id: 't2', name: 'Plain', pattern: 'ready', action: 'send', response: 'echo 1\necho 2\necho 3' }] };
+  const plainSent = [];
+  helpers.scanTriggerOutput({ triggerTail: '', firedOnceTriggerIds: new Set() }, 's3', 'ready\n', scanDeps(plainState, plainSent, []));
+  assert.deepEqual(plainSent.map(item => item.payload), ['echo 1\recho 2\recho 3\r']);
+});
+
+test('sendLinesSequentially writes lines one at a time with CR and stops when the session closes', async () => {
+  const sent = [];
+  sessionMap.set('s1', { connection: { input() {} } });
+  helpers.sendLinesSequentially('s1', ['echo 1', 'echo 2', 'echo 3'], (id, payload) => sent.push([id, payload]), 5);
+  assert.deepEqual(sent, [['s1', 'echo 1\r']], 'the first line is sent immediately');
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.deepEqual(sent, [['s1', 'echo 1\r'], ['s1', 'echo 2\r'], ['s1', 'echo 3\r']]);
+  assert.equal(sessionMap.get('s1').pendingSendTimers.size, 0);
+  sessionMap.delete('s1');
+
+  sent.length = 0;
+  sessionMap.set('s2', { connection: { input() {} } });
+  helpers.sendLinesSequentially('s2', ['a', 'b', 'c'], (id, payload) => sent.push(payload), 10);
+  const record = sessionMap.get('s2');
+  assert.equal(record.pendingSendTimers.size, 1);
+  helpers.clearPendingLineTimers(record);
+  sessionMap.delete('s2');
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.deepEqual(sent, ['a\r'], 'remaining lines stop after the session closes');
+
+  helpers.sendLinesSequentially('missing', ['x'], (id, payload) => sent.push(payload), 5);
+  assert.deepEqual(sent, ['a\r'], 'a missing session sends nothing');
 });
 
 test('saveTriggerInState persists once only when enabled and preserves the scope when editing with keep', () => {

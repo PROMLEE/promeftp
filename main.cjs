@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { downloadParallel, uploadParallel } = require('./sftp-parallel.cjs');
 const openssh = require('./openssh.cjs');
-const { compileTrigger, scanTriggers } = require('./terminal-triggers.cjs');
+const { compileTrigger, scanTriggers, splitSendLines, LINE_SEND_DELAY_MS } = require('./terminal-triggers.cjs');
 const { translate, supportedLocale } = require('./localization.js');
 const { createAgentService, historyOf } = require('./agent-service.cjs');
 const { backupStamp, backupName, backupCommand, classifyBackupFailure, collectCommand, copyAttributes } = require('./remote-backup.cjs');
@@ -68,7 +68,7 @@ function listSnippets(state, context, home) {
   const scope = stateRules.snippetScope(context, home);
   return state.snippets.filter(snippet => !snippet.scope || snippet.scope === scope);
 }
-function saveSnippetInState(state, name, command, context, id, home) {
+function saveSnippetInState(state, name, command, context, id, home, lineByLine) {
   if (typeof name !== 'string' || typeof command !== 'string' || !name.trim() || !command.trim()) {
     throw Error('Enter a name and command.');
   }
@@ -80,7 +80,7 @@ function saveSnippetInState(state, name, command, context, id, home) {
   } else {
     scope = resolveSnippetScope(state, context, home);
   }
-  const snippet = { id: id || randomUUID(), name: name.trim(), command, ...(scope && { scope }) };
+  const snippet = { id: id || randomUUID(), name: name.trim(), command, ...(scope && { scope }), ...(Boolean(lineByLine) && { lineByLine: true }) };
   if (!id) state.snippets.push(snippet);
   else {
     const index = state.snippets.findIndex(item => item.id === id);
@@ -113,7 +113,8 @@ function copySnippetInState(state, id, target, options, home) {
     else delete entry.scope;
     return { ...entry };
   }
-  const created = { id: randomUUID(), name: nextName, command: source.command, ...(nextScope ? { scope: nextScope } : {}) };
+  const created = { id: randomUUID(), name: nextName, command: source.command, ...(nextScope ? { scope: nextScope } : {}),
+    ...(source.lineByLine === true && { lineByLine: true }) };
   state.snippets.push(created);
   return { ...created };
 }
@@ -658,9 +659,9 @@ handle('snippets', context => {
     throw Error(localizedErrorMessage(error.message));
   }
 });
-handle('save-snippet', async (name, command, context, id) => {
+handle('save-snippet', async (name, command, context, id, lineByLine) => {
   try {
-    await updateState(next => saveSnippetInState(next, name, command, context, id, app.getPath('home')));
+    await updateState(next => saveSnippetInState(next, name, command, context, id, app.getPath('home'), lineByLine));
   } catch (error) {
     throw Error(localizedErrorMessage(error.message));
   }
@@ -728,7 +729,29 @@ function handleTriggerEvent(record, id, event, value, mode, scan) {
   }
   if (!record.ready && triggerAuthEvents.has(event)) clearPendingTriggerOutput(record);
 }
-function saveTriggerInState(state, name, pattern, action, response, context, id, once, home) {
+// Clears delayed line writes for a session that closed, disconnected or reconnected.
+function clearPendingLineTimers(record) {
+  for (const timer of record?.pendingSendTimers || []) clearTimeout(timer);
+  record?.pendingSendTimers?.clear?.();
+}
+// Types each line as its own `line + '\r'` write, waiting between lines. Stops as soon as the session is gone.
+function sendLinesSequentially(sessionId, lines, sendFn, delayMs = LINE_SEND_DELAY_MS) {
+  if (!Array.isArray(lines) || !lines.length) return;
+  const current = () => sessions.get(sessionId);
+  const sendAt = index => {
+    const session = current();
+    if (!session?.connection) return;
+    try { sendFn(sessionId, lines[index] + '\r'); } catch { return; }
+    if (index + 1 >= lines.length) return;
+    const timer = setTimeout(() => {
+      session.pendingSendTimers?.delete(timer);
+      sendAt(index + 1);
+    }, delayMs);
+    (session.pendingSendTimers ??= new Set()).add(timer);
+  };
+  sendAt(0);
+}
+function saveTriggerInState(state, name, pattern, action, response, context, id, once, home, lineByLine) {
   if (typeof name !== 'string' || !name.trim() || name.length > 80) throw Error('Enter a trigger name.');
   compileTrigger(pattern);
   if (!['notify', 'ask', 'send'].includes(action) || typeof response !== 'string') {
@@ -748,7 +771,8 @@ function saveTriggerInState(state, name, pattern, action, response, context, id,
     scope = existing?.scope;
   } else scope = context ? stateRules.snippetScope(context, home) : '';
   const rule = { id: id || randomUUID(), name: name.trim(), pattern, action, response,
-    ...(existing?.enabled === false && { enabled: false }), ...(scope && { scope }), ...(Boolean(once) && { once: true }) };
+    ...(existing?.enabled === false && { enabled: false }), ...(scope && { scope }), ...(Boolean(once) && { once: true }),
+    ...(action === 'send' && Boolean(lineByLine) && { lineByLine: true }) };
   if (!id) {
     if (rules.length >= 50) throw Error('Up to 50 terminal triggers can be saved.');
     rules.push(rule);
@@ -765,7 +789,8 @@ function scanTriggerOutput(record, id, output, deps) {
   const compiled = rules.map(rule => {
     const cached = deps.cache.get(rule.id);
     if (!cached || cached.pattern !== rule.pattern || cached.name !== rule.name || cached.action !== rule.action
-      || cached.response !== rule.response || Boolean(cached.once) !== Boolean(rule.once)) {
+      || cached.response !== rule.response || Boolean(cached.once) !== Boolean(rule.once)
+      || Boolean(cached.lineByLine) !== Boolean(rule.lineByLine)) {
       deps.cache.set(rule.id, { ...rule, regex: deps.compileTrigger(rule.pattern) });
     }
     return deps.cache.get(rule.id);
@@ -777,8 +802,16 @@ function scanTriggerOutput(record, id, output, deps) {
     const line = lines.get(rule);
     if (rule.action === 'send') {
       const response = rule.response.replace(/\r\n?/g, '\n');
-      const payload = response.replace(/\n/g, '\r') + (response.endsWith('\n') ? '' : '\r');
-      deps.send(id, payload);
+      if (rule.lineByLine) {
+        const parts = splitSendLines(response);
+        if (parts.length) {
+          if (deps.sendLines) deps.sendLines(id, parts);
+          else parts.forEach(part => deps.send(id, part + '\r'));
+        }
+      } else {
+        const payload = response.replace(/\n/g, '\r') + (response.endsWith('\n') ? '' : '\r');
+        deps.send(id, payload);
+      }
       deps.tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: 'sent', line });
     } else deps.tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: rule.action || 'notify', line });
   }
@@ -789,9 +822,9 @@ handle('terminal-triggers', context => {
   const scope = snippetScope(context);
   return (state.terminalTriggers || []).filter(rule => !rule.scope || rule.scope === scope);
 });
-handle('save-terminal-trigger', (name, pattern, action, response, context, id, once) => {
+handle('save-terminal-trigger', (name, pattern, action, response, context, id, once, lineByLine) => {
   return updateState(next => {
-    saveTriggerInState(next, name, pattern, action, response, context, id, once, app.getPath('home'));
+    saveTriggerInState(next, name, pattern, action, response, context, id, once, app.getPath('home'), lineByLine);
   }).then(() => triggerCache.delete(id));
 });
 handle('set-terminal-trigger-enabled', (id, enabled) => {
@@ -809,6 +842,7 @@ function scanSessionOutput(record, id, output) {
   scanTriggerOutput(record, id, output, {
     rules: state.terminalTriggers || [], compileTrigger, scanTriggers, cache: triggerCache,
     send: (sessionId, payload) => sessions.get(sessionId)?.connection?.input(payload),
+    sendLines: (sessionId, lines) => sendLinesSequentially(sessionId, lines),
     tell,
   });
 }
@@ -1268,6 +1302,7 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
       if (event === 'closed') {
         authCommand.refusedBeforeReady(record, otpStateFor);
         clearPendingTriggerOutput(record);
+        clearPendingLineTimers(record);
         for (const dialog of record.hostKeyDialogs.values()) dialog.abort();
         sessions.delete(id);
         syncUpdateBusy();
@@ -1279,6 +1314,7 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
         state.useOpenSSHKeychain === true, password, () => notify('password-used'));
     if (sessions.get(id) !== record) record.connection.close();
   } catch (error) {
+    clearPendingLineTimers(record);
     sessions.delete(id);
     syncUpdateBusy();
     throw error;
@@ -1309,6 +1345,7 @@ handle('disconnect', id => {
     return;
   }
   const record = sessions.get(id);
+  clearPendingLineTimers(record);
   sessions.delete(id);
   for (const dialog of record?.hostKeyDialogs.values() || []) dialog.abort();
   record?.connection?.close();
@@ -2906,6 +2943,7 @@ function runCommand(target, id) {
 function closeWindowSessions(owner) {
   for (const id of ownedBy(sessions, owner)) {
     const record = sessions.get(id);
+    clearPendingLineTimers(record);
     sessions.delete(id);
     for (const pending of record.hostKeyDialogs.values()) pending.abort();
     record.connection?.close();

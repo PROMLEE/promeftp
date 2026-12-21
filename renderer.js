@@ -6651,6 +6651,7 @@ function editTrigger(rule) {
   triggerForm.elements.response.value = rule?.response || '';
   triggerForm.elements.scope.value = rule ? (!rule.scope ? 'global' : 'session') : (triggerSession ? 'session' : 'global');
   triggerForm.elements.once.checked = Boolean(rule?.once);
+  triggerForm.elements.lineByLine.checked = Boolean(rule?.lineByLine);
   triggerEditorMessage.textContent = '';
   updateTriggerActionFields();
 }
@@ -6659,6 +6660,9 @@ function updateTriggerActionFields() {
   const response = triggerForm.elements.response;
   byId('trigger-response-field').hidden = action !== 'send';
   response.required = action === 'send';
+  const lineByLineField = triggerForm.querySelector('.trigger-send-only');
+  if (lineByLineField) lineByLineField.hidden = action !== 'send';
+  if (action !== 'send') triggerForm.elements.lineByLine.checked = false;
 }
 triggerForm.elements.action.addEventListener('change', updateTriggerActionFields);
 function promptForTrigger(session, value) {
@@ -6745,6 +6749,12 @@ async function refreshTriggerRules() {
       badge.textContent = t('Once');
       heading.append(badge);
     }
+    if (rule.action === 'send' && rule.lineByLine) {
+      const badge = document.createElement('span');
+      badge.className = 'trigger-line-badge';
+      badge.textContent = t('Line by line');
+      heading.append(badge);
+    }
     const summary = document.createElement('small');
     summary.textContent = rule.pattern + ' · ' + (rule.action === 'ask' ? 'Ask for input' : rule.action === 'send' ? 'Auto-send response' : 'Notify') + ' · ' + (rule.scope ? 'This connection' : 'All sessions');
     details.append(heading, summary);
@@ -6806,11 +6816,12 @@ triggerForm.addEventListener('submit', async event => {
   if (submit) submit.disabled = true;
   const { name, pattern, action, response, scope } = Object.fromEntries(new FormData(triggerForm));
   const once = Boolean(triggerForm.elements.once.checked);
+  const lineByLine = Boolean(triggerForm.elements.lineByLine.checked);
   const context = editingTrigger && scope === (editingTriggerScope ? 'session' : 'global')
     ? { mode: 'keep' }
     : scope === 'session' ? terminalContext(triggerSession) : undefined;
   try {
-    await api['save-terminal-trigger'](name, pattern, action, response, context, editingTrigger, once);
+    await api['save-terminal-trigger'](name, pattern, action, response, context, editingTrigger, once, lineByLine);
     await refreshTriggerRules();
     triggerEditor.close();
   } catch (error) { triggerEditorMessage.textContent = error.message; }
@@ -6958,6 +6969,7 @@ function setSnippetEditor(snippet) {
   snippetForm.elements.command.value = snippet?.command || '';
   syncSnippetScopeOptions(snippet);
   snippetForm.elements.scope.value = snippet ? editingSnippetOriginalScope : (snippetEditorScopeContext() ? 'session' : 'global');
+  snippetForm.elements.lineByLine.checked = Boolean(snippet?.lineByLine);
   byId('save-snippet').textContent = t(snippet ? 'Save Changes' : 'Save');
   byId('snippet-error').textContent = '';
 }
@@ -6965,6 +6977,24 @@ function openSnippetEditor(snippet) {
   setSnippetEditor(snippet);
   if (!snippetEditor.open) snippetEditor.showModal();
   snippetForm.elements.name.focus();
+}
+// Mirrors splitSendLines in terminal-triggers.cjs: non-blank lines, one per write.
+const LINE_SEND_DELAY_MS = 150;
+function splitSendLines(text) {
+  return String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(line => line.trim() !== '');
+}
+// Types a multiline snippet one line at a time through api.input so no bracketed paste wraps the whole command.
+function sendSnippetLines(session, text, delayMs = LINE_SEND_DELAY_MS) {
+  const lines = splitSendLines(text);
+  if (!lines.length) return;
+  const alive = () => sessions.get(session.id) === session && session.mode !== 'sftp' && session.ready && !session.closed;
+  const sendAt = index => {
+    if (!alive()) return;
+    Promise.resolve(api.input(session.id, lines[index] + '\r')).catch(error => status(session, error.message, true));
+    if (index + 1 < lines.length) setTimeout(() => sendAt(index + 1), delayMs);
+  };
+  sendAt(0);
+  session.terminal.focus();
 }
 // Pastes into the connection when one is ready; otherwise the snippet can only be edited.
 function runSnippet(snippet) {
@@ -6975,6 +7005,10 @@ function runSnippet(snippet) {
   }
   api['use-snippet'](snippet.id).catch(() => {});
   snippetDialog.close();
+  if (snippet.lineByLine) {
+    sendSnippetLines(target, snippet.command);
+    return;
+  }
   target.terminal.paste(snippet.command);
   target.terminal.focus();
 }
@@ -7078,12 +7112,21 @@ async function refreshSnippets() {
     title.textContent = snippet.name;
     const scopeLabel = snippetScopeLabel(snippet);
     title.title = scopeLabel;
+    const badges = document.createElement('div');
+    badges.className = 'snippet-badges';
     const badge = document.createElement('span');
     badge.className = 'snippet-scope-badge';
     badge.textContent = scopeLabel;
+    badges.append(badge);
+    if (snippet.lineByLine) {
+      const lineBadge = document.createElement('span');
+      lineBadge.className = 'snippet-line-badge';
+      lineBadge.textContent = t('Line by line');
+      badges.append(lineBadge);
+    }
     const preview = document.createElement('small');
     preview.textContent = snippet.command.split('\n')[0];
-    text.append(title, badge, preview);
+    text.append(title, badges, preview);
     row.append(text);
     if (canPasteSnippet()) {
       const paste = button(t('Paste'), () => runSnippet(snippet));
@@ -7156,11 +7199,12 @@ snippetEditor.addEventListener('close', () => {
 snippetForm.addEventListener('submit', async event => {
   event.preventDefault();
   const { name, command, scope } = Object.fromEntries(new FormData(snippetForm));
+  const lineByLine = Boolean(snippetForm.elements.lineByLine.checked);
   let context;
   if (editingSnippet && scope === editingSnippetOriginalScope) context = { mode: 'keep' };
   else if (scope === 'session') context = snippetEditorScopeContext();
   try {
-    await api['save-snippet'](name, command, context, editingSnippet);
+    await api['save-snippet'](name, command, context, editingSnippet, lineByLine);
     snippetEditor.close();
     await refreshSnippets();
   } catch (error) { byId('snippet-error').textContent = error.message; }

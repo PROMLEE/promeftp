@@ -109,6 +109,30 @@ test('copySnippetInState copies to global, local, bookmark and ssh targets, and 
   assert.throws(() => helpers.copySnippetInState(state, 'g1', { mode: 'same' }, { name: '  ' }, home), { message: 'Enter a name and command.' });
 });
 
+test('saveSnippetInState persists and clears lineByLine and copySnippetInState preserves it', () => {
+  const state = sampleState();
+  helpers.saveSnippetInState(state, 'Multi', 'echo 1\necho 2', undefined, undefined, home, true);
+  const created = state.snippets.at(-1);
+  assert.equal(created.lineByLine, true);
+  helpers.saveSnippetInState(state, 'Global edited', 'echo global', { mode: 'keep' }, 'g1', home, false);
+  assert.equal('lineByLine' in state.snippets.find(item => item.id === 'g1'), false, 'false lineByLine is omitted');
+  helpers.saveSnippetInState(state, 'Multi kept', 'echo 3\necho 4', { mode: 'keep' }, created.id, home, true);
+  assert.equal(state.snippets.find(item => item.id === created.id).lineByLine, true);
+  helpers.saveSnippetInState(state, 'Multi cleared', 'echo 3', { mode: 'keep' }, created.id, home, false);
+  assert.equal('lineByLine' in state.snippets.find(item => item.id === created.id), false, 'editing with the box unchecked removes lineByLine');
+
+  state.snippets.find(item => item.id === 'b2s').lineByLine = true;
+  const duplicate = helpers.copySnippetInState(state, 'b2s', { mode: 'same' }, {}, home);
+  assert.equal(duplicate.lineByLine, true);
+  const globalCopy = helpers.copySnippetInState(state, 'b2s', { mode: 'global' }, {}, home);
+  assert.equal(globalCopy.lineByLine, true);
+  const plainCopy = helpers.copySnippetInState(state, 'g1', { mode: 'same' }, {}, home);
+  assert.equal('lineByLine' in plainCopy, false);
+  const moved = helpers.copySnippetInState(state, 'b2s', { mode: 'local' }, { name: 'Moved', move: true }, home);
+  assert.equal(moved.lineByLine, true);
+  assert.equal(state.snippets.find(item => item.id === 'b2s').lineByLine, true);
+});
+
 test('copySnippetInState move edits the snippet in place and keeps its identity and lastUsedAt', () => {
   const state = sampleState();
   const moved = helpers.copySnippetInState(state, 'b2s', { mode: 'local' }, { name: ' Moved ', move: true }, home);
@@ -409,6 +433,131 @@ test('Copy Command and Move confirmations show in the status banner, and closing
   assert.equal(result.focusAfterMove, 'snippet-search');
   assert.equal(result.editorOpen, true);
   assert.equal(result.focusAfterEditor, 'snippet-search');
+}));
+
+test('a lineByLine multiline snippet shows a compact badge, remembers its checkbox and saves lineByLine', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    window.__snippets = [
+      { id: 'ml', name: 'Multi', command: 'echo 1\necho 2', lineByLine: true },
+      { id: 'plain', name: 'Plain', command: 'echo a\necho b' },
+    ];
+    const id = start({ label: 'Box', host: 'box.example', username: 'alice', id: 'b1' }, 'ssh', {});
+    window.__emit({ id, event: 'ready' });
+    await wait(30);
+    document.getElementById('rail-snippets').click();
+    for (let i = 0; i < 50 && document.querySelectorAll('#snippet-list .snippet-row').length < 2; i++) await wait(10);
+    await wait(20);
+    const rowFor = name => [...document.querySelectorAll('#snippet-list .snippet-row')].find(row => row.snippet.name === name);
+    const badges = [...document.querySelectorAll('#snippet-list .snippet-row')].map(row => row.querySelector('.snippet-line-badge')?.textContent ?? null);
+    const lineBadge = rowFor('Multi').querySelector('.snippet-line-badge');
+    const scopeBadge = rowFor('Multi').querySelector('.snippet-scope-badge');
+    const rect = lineBadge.getBoundingClientRect();
+    const scopeRect = scopeBadge.getBoundingClientRect();
+    const style = getComputedStyle(lineBadge);
+    const range = document.createRange();
+    range.selectNodeContents(lineBadge);
+    const textRects = [...range.getClientRects()].map(item => ({ width: item.width, height: item.height }));
+    const badge = {
+      text: lineBadge.textContent, width: rect.width, height: rect.height,
+      sameRowAsScope: Math.abs(rect.top - scopeRect.top) <= 2 && rect.left >= scopeRect.right - 1,
+      whiteSpace: style.whiteSpace, textRects,
+    };
+    const form = document.getElementById('snippet-form');
+    rowFor('Multi').querySelector('button[aria-label="Edit snippet"]').click();
+    await wait(20);
+    const editorOpen = document.getElementById('snippet-editor-dialog').open;
+    const editChecked = form.elements.lineByLine.checked;
+    form.elements.name.value = 'Multi renamed';
+    form.requestSubmit();
+    for (let i = 0; i < 50 && document.getElementById('snippet-editor-dialog').open; i++) await wait(10);
+    await wait(20);
+    const editCall = window.__calls.filter(call => call.name === 'save-snippet').at(-1);
+
+    rowFor('Plain').querySelector('button[aria-label="Edit snippet"]').click();
+    await wait(20);
+    const plainChecked = form.elements.lineByLine.checked;
+    document.getElementById('cancel-snippet-edit').click();
+    await wait(20);
+
+    document.getElementById('add-snippet').click();
+    await wait(20);
+    const addDefault = form.elements.lineByLine.checked;
+    form.elements.name.value = 'Brand new';
+    form.elements.command.value = 'echo x\necho y';
+    form.elements.lineByLine.checked = true;
+    form.requestSubmit();
+    for (let i = 0; i < 50 && document.getElementById('snippet-editor-dialog').open; i++) await wait(10);
+    await wait(20);
+    const addCall = window.__calls.filter(call => call.name === 'save-snippet').at(-1);
+    return { badges, badge, editorOpen, editChecked, editArgs: editCall?.args, plainChecked, addDefault, addArgs: addCall?.args };
+  });
+  assert.deepEqual(result.badges, ['Line by line', null]);
+  assert.equal(result.badge.text, 'Line by line');
+  assert.ok(result.badge.width < 110, `badge too wide: ${result.badge.width}`);
+  assert.ok(result.badge.height >= 16 && result.badge.height <= 28, `badge height out of range: ${result.badge.height}`);
+  assert.equal(result.badge.sameRowAsScope, true);
+  assert.equal(result.badge.whiteSpace, 'nowrap');
+  assert.equal(result.badge.textRects.length, 1);
+  assert.equal(result.editorOpen, true);
+  assert.equal(result.editChecked, true);
+  assert.deepEqual(result.editArgs, ['Multi renamed', 'echo 1\necho 2', { mode: 'keep' }, 'ml', true]);
+  assert.equal(result.plainChecked, false);
+  assert.equal(result.addDefault, false);
+  assert.equal(result.addArgs[0], 'Brand new');
+  assert.equal(result.addArgs[1], 'echo x\necho y');
+  assert.equal(result.addArgs[3], undefined);
+  assert.equal(result.addArgs[4], true);
+}));
+
+test('Paste on a lineByLine multiline snippet types each non-blank line with CR after a delay instead of pasting', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    window.__snippets = [
+      { id: 'ml', name: 'Multi', command: 'echo 1\n\necho 2\r\n   \necho 3', lineByLine: true },
+      { id: 'plain', name: 'Plain', command: 'echo a\necho b' },
+    ];
+    const id = start({ label: 'Box', host: 'box.example', username: 'alice', id: 'b1' }, 'ssh', {});
+    window.__emit({ id, event: 'ready' });
+    await wait(30);
+    const session = sessions.get(id);
+    window.__pasteCalled = 0;
+    session.terminal.paste = () => { window.__pasteCalled++; };
+    document.getElementById('rail-snippets').click();
+    for (let i = 0; i < 50 && document.querySelectorAll('#snippet-list .snippet-row').length < 2; i++) await wait(10);
+    await wait(20);
+    const rowFor = name => [...document.querySelectorAll('#snippet-list .snippet-row')].find(row => row.snippet.name === name);
+    const marker = window.__calls.length;
+    const started = performance.now();
+    rowFor('Multi').querySelector('.paste-snippet').click();
+    await wait(50);
+    const early = window.__calls.slice(marker).filter(call => call.name === 'input').map(call => call.args);
+    for (let i = 0; i < 150 && window.__calls.slice(marker).filter(call => call.name === 'input').length < 3; i++) await wait(10);
+    const elapsed = performance.now() - started;
+    const inputs = window.__calls.slice(marker).filter(call => call.name === 'input').map(call => call.args);
+    const pasteAfterLineByLine = window.__pasteCalled;
+    const closed = !document.getElementById('snippets-dialog').open;
+
+    document.getElementById('rail-snippets').click();
+    for (let i = 0; i < 50 && document.querySelectorAll('#snippet-list .snippet-row').length < 2; i++) await wait(10);
+    await wait(20);
+    const marker2 = window.__calls.length;
+    rowFor('Plain').querySelector('.paste-snippet').click();
+    await wait(40);
+    return {
+      sessionId: id, early, inputs, elapsed, pasteAfterLineByLine, closed,
+      plainPaste: window.__pasteCalled,
+      plainInputs: window.__calls.slice(marker2).filter(call => call.name === 'input').map(call => call.args),
+    };
+  });
+  assert.ok(result.inputs.every(args => args[0] === result.sessionId), 'every line goes to the target session');
+  assert.deepEqual(result.early.map(args => args[1]), ['echo 1\r'], 'only the first line goes out immediately');
+  assert.deepEqual(result.inputs.map(args => args[1]), ['echo 1\r', 'echo 2\r', 'echo 3\r']);
+  assert.ok(result.elapsed >= 250, `lines were sent too quickly: ${result.elapsed}ms`);
+  assert.equal(result.pasteAfterLineByLine, 0, 'lineByLine bypasses terminal.paste (no bracketed paste)');
+  assert.equal(result.closed, true);
+  assert.equal(result.plainPaste, 1, 'a normal snippet still pastes as one block');
+  assert.deepEqual(result.plainInputs, []);
 }));
 
 test('homeTab keeps its icon-button class and localizes Hosts; empty snippet copy names the Add button', t => withPage(t, async page => {

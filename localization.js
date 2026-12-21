@@ -554,6 +554,8 @@ Trigger name|트리거 이름|トリガー名|触发器名称
 Match text or regular expression|일치시킬 텍스트 또는 정규식|一致させるテキストまたは正規表現|匹配的文本或正则表达式
 Apply to|적용 대상|適用先|应用到
 Run once per session|세션당 1회만 실행|セッションごとに1回のみ実行|每个会话仅运行一次
+Send line by line|한 줄씩 전송|1行ずつ送信|逐行发送
+Line by line|한 줄씩|1行ずつ|逐行
 Once|1회|1回|单次
 Save Trigger|트리거 저장|トリガーを保存|保存触发器
 OTP command|OTP 명령|OTP コマンド|OTP 命令

@@ -2,6 +2,12 @@ const { stripVTControlCharacters } = require('node:util');
 const { RE2 } = require('re2-wasm');
 
 const tailLimit = 8192;
+const LINE_SEND_DELAY_MS = 150;
+
+// Splits text into the non-blank lines that "Send line by line" types one at a time.
+function splitSendLines(text) {
+  return String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(line => line.trim() !== '');
+}
 
 function compileTrigger(pattern) {
   if (typeof pattern !== 'string' || !pattern.trim() || pattern.length > 512) {
@@ -62,4 +68,4 @@ function scanTriggers(previous, chunk, rules) {
   return { tail: previous, matches, lines };
 }
 
-module.exports = { compileTrigger, scanTriggers };
+module.exports = { compileTrigger, scanTriggers, splitSendLines, LINE_SEND_DELAY_MS };
