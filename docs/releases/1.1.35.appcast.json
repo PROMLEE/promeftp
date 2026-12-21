@@ -1,0 +1,19 @@
+{
+  "heading": "Auto-send triggers on completed lines, pre-ready SSH fix, and once-per-session triggers",
+  "summary": "Auto-send terminal triggers match completed lines such as login banners and MOTD again while keeping chunk-boundary deduplication. SSH output arriving before a session is ready is buffered and scanned instead of dropped, triggers get a Run once per session option, and editing a scoped trigger keeps its original connection scope.",
+  "changes": [
+    [
+      "Terminal triggers on completed lines",
+      "Auto-send (send) triggers match completed lines that end with a newline, such as login banners and MOTD, as well as unfinished prompt lines. Text that was already scanned never fires the same trigger again."
+    ],
+    [
+      "SSH pre-ready output",
+      "Output arriving before the SSH session is ready is no longer dropped. The ControlMaster socket is probed as soon as terminal data arrives, pre-ready output is buffered and scanned once ready, and the buffer is cleared on authentication prompts so credentials cannot trigger shell rules."
+    ],
+    [
+      "Run once per session and scoped editing",
+      "Triggers can be set to run once per session, shown with an Once badge and reset on reconnect. Editing a trigger scoped to one connection keeps its original scope instead of overwriting it with the current session's scope."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
