@@ -819,9 +819,13 @@ body.preferences-body {
 #terminal-trigger-activity, #terminal-trigger-rules { max-height: 220px; overflow: auto; }
 #terminal-trigger-rules { display: grid; gap: var(--space-3); }
 .trigger-rule-details { display: grid; min-width: 0; gap: var(--space-1); flex: 1; }
+.trigger-rule-heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .trigger-rule-details strong, .trigger-rule-details small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trigger-rule-details small { color: var(--muted); font-size: var(--fs-2xs); }
+.trigger-once-badge { flex: none; padding: 1px var(--space-2); border-radius: var(--radius-sm); background: var(--selection); color: var(--accent); font-size: var(--fs-2xs); font-weight: 650; }
 #terminal-trigger-form > label { display: grid; gap: var(--space-2); }
+#terminal-trigger-form > .checkbox-row { display: flex; align-items: center; gap: var(--space-3); color: var(--ink); font-size: var(--fs-base); }
+#terminal-trigger-form > .checkbox-row input { width: auto; margin: 0; }
 #terminal-trigger-form input, #terminal-trigger-form textarea, #terminal-trigger-form select { width: 100%; }
 #trigger-editor-message { color: var(--danger); }
 .trigger-toggle { min-width: 42px; padding: var(--space-1) var(--space-3); color: var(--muted); font-size: var(--fs-2xs); }

@@ -22,8 +22,9 @@ function lineAround(text, index) {
 }
 
 // Returns { tail, matches, lines }: matches are the rules that fired, and lines maps each fired rule to the text
-// line that matched. A 'send' rule fires only on the unfinished last line (a prompt waiting for input), never on a
-// line that ended with a newline, so text printed by `cat` cannot type into the shell.
+// line that matched. Every rule, including 'send', matches completed lines (such as a login banner ending with a
+// newline) as well as unfinished prompt lines. A match must touch bytes that arrived in this chunk, so text that was
+// already scanned never fires again.
 function scanTriggers(previous, chunk, rules) {
   const prefix = visibleOutput(previous);
   const matches = [];
@@ -41,15 +42,12 @@ function scanTriggers(previous, chunk, rules) {
       while (boundary < before.length && before[boundary] === after[boundary]) boundary++;
     }
     if (after.length <= boundary) continue;
-    // Start of the unfinished last line, or -1 when the output ends with a line break.
-    const openLine = after.endsWith('\n') ? -1 : after.lastIndexOf('\n') + 1;
     for (const rule of rules) {
       if (matches.includes(rule)) continue;
       const { regex } = rule;
       regex.lastIndex = 0;
       for (let match; (match = regex.exec(after));) {
-        const onPrompt = rule.action !== 'send' || (openLine !== -1 && match.index >= openLine);
-        if (match[0].length && match.index + match[0].length > boundary && onPrompt) {
+        if (match[0].length && match.index + match[0].length > boundary) {
           matches.push(rule);
           lines.set(rule, lineAround(after, match.index));
           break;

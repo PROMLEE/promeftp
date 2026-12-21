@@ -6636,18 +6636,21 @@ const triggerMessage = byId('terminal-trigger-message');
 const triggerEditorMessage = byId('trigger-editor-message');
 let triggerSession;
 let editingTrigger;
+let editingTriggerScope;
 
 function terminalContext(session) {
   return session && { mode: session.mode, input: session.input };
 }
 function editTrigger(rule) {
   editingTrigger = rule?.id;
+  editingTriggerScope = rule?.scope;
   byId('terminal-trigger-editor-title').textContent = rule ? t('Edit Trigger') : t('Add Trigger');
   triggerForm.elements.name.value = rule?.name || '';
   triggerForm.elements.pattern.value = rule?.pattern || '';
   triggerForm.elements.action.value = rule?.action || 'notify';
   triggerForm.elements.response.value = rule?.response || '';
   triggerForm.elements.scope.value = rule ? (!rule.scope ? 'global' : 'session') : (triggerSession ? 'session' : 'global');
+  triggerForm.elements.once.checked = Boolean(rule?.once);
   triggerEditorMessage.textContent = '';
   updateTriggerActionFields();
 }
@@ -6733,9 +6736,18 @@ async function refreshTriggerRules() {
     const name = document.createElement('strong');
     const enabled = rule.enabled !== false;
     name.textContent = rule.name;
+    const heading = document.createElement('div');
+    heading.className = 'trigger-rule-heading';
+    heading.append(name);
+    if (rule.once) {
+      const badge = document.createElement('span');
+      badge.className = 'trigger-once-badge';
+      badge.textContent = t('Once');
+      heading.append(badge);
+    }
     const summary = document.createElement('small');
     summary.textContent = rule.pattern + ' · ' + (rule.action === 'ask' ? 'Ask for input' : rule.action === 'send' ? 'Auto-send response' : 'Notify') + ' · ' + (rule.scope ? 'This connection' : 'All sessions');
-    details.append(name, summary);
+    details.append(heading, summary);
     const toggle = button(t(enabled ? 'On' : 'Off'), async () => {
       toggle.disabled = true;
       try {
@@ -6793,8 +6805,12 @@ triggerForm.addEventListener('submit', async event => {
   const submit = event.submitter;
   if (submit) submit.disabled = true;
   const { name, pattern, action, response, scope } = Object.fromEntries(new FormData(triggerForm));
+  const once = Boolean(triggerForm.elements.once.checked);
+  const context = editingTrigger && scope === (editingTriggerScope ? 'session' : 'global')
+    ? { mode: 'keep' }
+    : scope === 'session' ? terminalContext(triggerSession) : undefined;
   try {
-    await api['save-terminal-trigger'](name, pattern, action, response, scope === 'session' ? terminalContext(triggerSession) : undefined, editingTrigger);
+    await api['save-terminal-trigger'](name, pattern, action, response, context, editingTrigger, once);
     await refreshTriggerRules();
     triggerEditor.close();
   } catch (error) { triggerEditorMessage.textContent = error.message; }

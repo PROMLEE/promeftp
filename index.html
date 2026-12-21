@@ -231,6 +231,7 @@
     <label>Action<select name="action"><option value="notify">Notify only</option><option value="ask">Ask me for input</option><option value="send">Send saved response</option></select></label>
     <label id="trigger-response-field" hidden>Response to send<textarea name="response" maxlength="1023" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
     <label>Apply to<select name="scope"><option value="session">This connection</option><option value="global">All sessions</option></select></label>
+    <label class="checkbox-row"><input type="checkbox" name="once"> <span>Run once per session</span></label>
     <p id="trigger-editor-message" role="status"></p>
     <div class="actions"><button id="cancel-trigger-editor" type="button">Cancel</button><button class="primary">Save Trigger</button></div>
   </form>

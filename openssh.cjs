@@ -286,6 +286,7 @@ async function start(config, mode, size, notify, responseRules, strictHostKey = 
   let stopped = false;
   let isReady = false;
   let checking = false;
+  let socketFound = false;
   let terminalExited = false;
   const shells = new Set();
 
@@ -318,11 +319,12 @@ async function start(config, mode, size, notify, responseRules, strictHostKey = 
     notify('closed');
   }
   async function check() {
-    if (checking || stopped) return;
+    if (checking || stopped || socketFound) return;
     checking = true;
     try {
       const info = await fs.stat(socket);
       if (stopped || !info.isSocket()) return;
+      socketFound = true;
       clearInterval(timer);
       if (mode !== 'sftp') ready();
       else {
@@ -353,7 +355,12 @@ async function start(config, mode, size, notify, responseRules, strictHostKey = 
       name: 'xterm-256color', cols: size.cols || 80, rows: size.rows || 24,
       cwd: os.homedir(), env: { ...process.env, ...auth?.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
     });
-    terminal.onData(data => notify('data', data));
+    // Once the remote shell sends bytes, the ControlMaster socket usually exists already. Probe immediately so a fast
+    // login banner and first prompt are not held behind the 100ms poll interval.
+    terminal.onData(data => {
+      if (!isReady && !socketFound) check();
+      notify('data', data);
+    });
     terminal.onExit(({ exitCode }) => {
       terminalExited = true;
       exited(exitCode);

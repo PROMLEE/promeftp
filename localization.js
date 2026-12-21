@@ -553,6 +553,8 @@ Edit Trigger|트리거 편집|トリガーを編集|编辑触发器
 Trigger name|트리거 이름|トリガー名|触发器名称
 Match text or regular expression|일치시킬 텍스트 또는 정규식|一致させるテキストまたは正規表現|匹配的文本或正则表达式
 Apply to|적용 대상|適用先|应用到
+Run once per session|세션당 1회만 실행|セッションごとに1回のみ実行|每个会话仅运行一次
+Once|1회|1回|单次
 Save Trigger|트리거 저장|トリガーを保存|保存触发器
 OTP command|OTP 명령|OTP コマンド|OTP 命令
 Password saved for this host|이 호스트의 비밀번호를 저장했습니다|このホストのパスワードを保存しました|已保存此主机的密码

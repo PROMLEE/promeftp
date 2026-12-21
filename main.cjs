@@ -679,12 +679,56 @@ handle('use-snippet', id => updateState(next => {
   const snippet = next.snippets.find(item => item.id === id);
   if (snippet) snippet.lastUsedAt = Date.now();
 }));
-const triggerCache = new Map();
-handle('terminal-triggers', context => {
-  const scope = snippetScope(context);
-  return (state.terminalTriggers || []).filter(rule => !rule.scope || rule.scope === scope);
-});
-handle('save-terminal-trigger', (name, pattern, action, response, context, id) => {
+// TERMINAL_TRIGGER_HELPERS_START
+const pendingTriggerLimit = 16384;
+const triggerAuthEvents = new Set(['prompt', 'prompt-clear', 'auto-answer', 'password-used', 'auth-info']);
+function appendPendingTriggerOutput(record, chunk) {
+  if (typeof chunk !== 'string' || !chunk) return;
+  record.pendingTriggerChunks ??= [];
+  record.pendingTriggerLength ??= 0;
+  record.pendingTriggerChunks.push(chunk);
+  record.pendingTriggerLength += chunk.length;
+  while (record.pendingTriggerLength > pendingTriggerLimit && record.pendingTriggerChunks.length) {
+    const excess = record.pendingTriggerLength - pendingTriggerLimit;
+    const first = record.pendingTriggerChunks[0];
+    if (first.length <= excess) {
+      record.pendingTriggerChunks.shift();
+      record.pendingTriggerLength -= first.length;
+    } else {
+      record.pendingTriggerChunks[0] = first.slice(excess);
+      record.pendingTriggerLength -= excess;
+    }
+  }
+}
+function clearPendingTriggerOutput(record) {
+  if (record.pendingTriggerChunks) record.pendingTriggerChunks.length = 0;
+  record.pendingTriggerLength = 0;
+}
+function takePendingTriggerOutput(record) {
+  const output = (record.pendingTriggerChunks || []).join('');
+  clearPendingTriggerOutput(record);
+  return output;
+}
+// Keeps pre-ready output until the session is ready, and drops it when an authentication prompt or challenge appears
+// so password, OTP and host-key questions can never match a trigger meant for the logged-in shell.
+function handleTriggerEvent(record, id, event, value, mode, scan) {
+  if (event === 'ready') {
+    record.ready = true;
+    if (mode !== 'sftp') {
+      const buffered = takePendingTriggerOutput(record);
+      if (buffered) scan(record, id, buffered);
+    }
+    return;
+  }
+  if (mode === 'sftp') return;
+  if (event === 'data') {
+    if (record.ready) scan(record, id, value);
+    else appendPendingTriggerOutput(record, value);
+    return;
+  }
+  if (!record.ready && triggerAuthEvents.has(event)) clearPendingTriggerOutput(record);
+}
+function saveTriggerInState(state, name, pattern, action, response, context, id, once, home) {
   if (typeof name !== 'string' || !name.trim() || name.length > 80) throw Error('Enter a trigger name.');
   compileTrigger(pattern);
   if (!['notify', 'ask', 'send'].includes(action) || typeof response !== 'string') {
@@ -695,20 +739,59 @@ handle('save-terminal-trigger', (name, pattern, action, response, context, id) =
     throw Error('Enter a valid response up to 1023 bytes.');
   }
   if (action === 'send' && !response) throw Error('Enter the response to send.');
-  const scope = snippetScope(context);
-  return updateState(next => {
-    const rules = next.terminalTriggers ??= [];
-    const previous = id ? rules.find(item => item.id === id) : undefined;
-    const rule = { id: id || randomUUID(), name: name.trim(), pattern, action, response,
-      ...(previous?.enabled === false && { enabled: false }), ...(scope && { scope }) };
-    if (!id) {
-      if (rules.length >= 50) throw Error('Up to 50 terminal triggers can be saved.');
-      rules.push(rule);
-    } else {
-      const index = rules.findIndex(item => item.id === id);
-      if (index < 0) throw Error('Trigger no longer exists.');
-      rules[index] = rule;
+  const rules = state.terminalTriggers ??= [];
+  const existing = id ? rules.find(item => item.id === id) : undefined;
+  if (id && !existing) throw Error('Trigger no longer exists.');
+  let scope;
+  if (context?.mode === 'keep') {
+    if (id && !existing) throw Error('Trigger no longer exists.');
+    scope = existing?.scope;
+  } else scope = context ? stateRules.snippetScope(context, home) : '';
+  const rule = { id: id || randomUUID(), name: name.trim(), pattern, action, response,
+    ...(existing?.enabled === false && { enabled: false }), ...(scope && { scope }), ...(Boolean(once) && { once: true }) };
+  if (!id) {
+    if (rules.length >= 50) throw Error('Up to 50 terminal triggers can be saved.');
+    rules.push(rule);
+  } else {
+    rules[rules.indexOf(existing)] = rule;
+  }
+  return rule;
+}
+function scanTriggerOutput(record, id, output, deps) {
+  record.firedOnceTriggerIds ??= new Set();
+  const rules = (deps.rules || []).filter(rule => rule.enabled !== false && (!rule.scope || rule.scope === record.triggerScope)
+    && !(rule.once && record.firedOnceTriggerIds.has(rule.id)));
+  if (!rules.length) { record.triggerTail = ''; return; }
+  const compiled = rules.map(rule => {
+    const cached = deps.cache.get(rule.id);
+    if (!cached || cached.pattern !== rule.pattern || cached.name !== rule.name || cached.action !== rule.action
+      || cached.response !== rule.response || Boolean(cached.once) !== Boolean(rule.once)) {
+      deps.cache.set(rule.id, { ...rule, regex: deps.compileTrigger(rule.pattern) });
     }
+    return deps.cache.get(rule.id);
+  });
+  const { tail, matches, lines } = deps.scanTriggers(record.triggerTail || '', output, compiled);
+  record.triggerTail = tail;
+  for (const rule of matches) {
+    if (rule.once) record.firedOnceTriggerIds.add(rule.id);
+    const line = lines.get(rule);
+    if (rule.action === 'send') {
+      const response = rule.response.replace(/\r\n?/g, '\n');
+      const payload = response.replace(/\n/g, '\r') + (response.endsWith('\n') ? '' : '\r');
+      deps.send(id, payload);
+      deps.tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: 'sent', line });
+    } else deps.tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: rule.action || 'notify', line });
+  }
+}
+// TERMINAL_TRIGGER_HELPERS_END
+const triggerCache = new Map();
+handle('terminal-triggers', context => {
+  const scope = snippetScope(context);
+  return (state.terminalTriggers || []).filter(rule => !rule.scope || rule.scope === scope);
+});
+handle('save-terminal-trigger', (name, pattern, action, response, context, id, once) => {
+  return updateState(next => {
+    saveTriggerInState(next, name, pattern, action, response, context, id, once, app.getPath('home'));
   }).then(() => triggerCache.delete(id));
 });
 handle('set-terminal-trigger-enabled', (id, enabled) => {
@@ -723,26 +806,11 @@ handle('remove-terminal-trigger', id => updateState(next => {
   next.terminalTriggers = (next.terminalTriggers || []).filter(rule => rule.id !== id);
 }).then(() => triggerCache.delete(id)));
 function scanSessionOutput(record, id, output) {
-  const rules = (state.terminalTriggers || []).filter(rule => rule.enabled !== false && (!rule.scope || rule.scope === record.triggerScope));
-  if (!rules.length) { record.triggerTail = ''; return; }
-  const compiled = rules.map(rule => {
-    const cached = triggerCache.get(rule.id);
-    if (!cached || cached.pattern !== rule.pattern || cached.name !== rule.name || cached.action !== rule.action || cached.response !== rule.response) {
-      triggerCache.set(rule.id, { ...rule, regex: compileTrigger(rule.pattern) });
-    }
-    return triggerCache.get(rule.id);
+  scanTriggerOutput(record, id, output, {
+    rules: state.terminalTriggers || [], compileTrigger, scanTriggers, cache: triggerCache,
+    send: (sessionId, payload) => sessions.get(sessionId)?.connection?.input(payload),
+    tell,
   });
-  const { tail, matches, lines } = scanTriggers(record.triggerTail || '', output, compiled);
-  record.triggerTail = tail;
-  for (const rule of matches) {
-    const line = lines.get(rule);
-    if (rule.action === 'send') {
-      const response = rule.response.replace(/\r\n?/g, '\n');
-      const payload = response.replace(/\n/g, '\r') + (response.endsWith('\n') ? '' : '\r');
-      sessions.get(id)?.connection?.input(payload);
-      tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: 'sent', line });
-    } else tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: rule.action || 'notify', line });
-  }
 }
 const languages = ['system', 'en', 'ko', 'ja', 'zh-Hans'];
 function activeLocale() {
@@ -1120,6 +1188,7 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
     throw Error('Enter a single-line password up to 1023 bytes.');
   }
   const record = { owner: requestWindow(), input: config, bookmarkId: typeof input?.id === 'string' ? input.id : '', mode, generation: randomUUID(), triggerScope: mode !== 'sftp' ? snippetScope({ mode, input }) : undefined,
+    ...(mode !== 'sftp' && { pendingTriggerChunks: [], pendingTriggerLength: 0, firedOnceTriggerIds: new Set() }),
     prompts: new Map(), remembered: new Map(), autoAnswered: new Set(), hostKeyDialogs: new Map(),
     otpAnswers: new Map(), otpRetried: new Set(), otpRestarted: false };
   sessions.set(id, record);
@@ -1159,6 +1228,7 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
     record.globalAuth = Boolean(config && state.useStoredAuthOnConnect !== false && state.globalAuthRules?.length);
     const notify = (event, value) => {
       if (sessions.get(id) !== record) return;
+      handleTriggerEvent(record, id, event, value, mode, scanSessionOutput);
       if (event === 'prompt') {
         record.prompts.set(value.id, null);
         if (value.hostKey) {
@@ -1177,10 +1247,8 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
       if (event === 'auto-answer' && value) record.autoAnswered.add(value.question);
       if (event === 'password-used') { record.passwordUsed = true; return; }
       if (event === 'ready') {
-        record.ready = true;
         for (const previous of record.otpAnswers.values()) authCommand.learnAllowed(otpStateFor(previous.entryId), previous.reused);
       }
-      if (event === 'data' && record.ready && mode !== 'sftp') scanSessionOutput(record, id, value);
       if (event === 'ready' && config && !record.historyRecorded) {
         record.historyRecorded = true;
         const history = { id: randomUUID(), mode, input: config, connectedAt: Date.now() };
@@ -1199,6 +1267,7 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
       }
       if (event === 'closed') {
         authCommand.refusedBeforeReady(record, otpStateFor);
+        clearPendingTriggerOutput(record);
         for (const dialog of record.hostKeyDialogs.values()) dialog.abort();
         sessions.delete(id);
         syncUpdateBusy();
