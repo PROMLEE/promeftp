@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.35</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.35</link>
-      <pubDate>Mon, 21 Dec 2026 04:49:06 +0000</pubDate>
-      <sparkle:version>1.1.35</sparkle:version>
-      <sparkle:shortVersionString>1.1.35</sparkle:shortVersionString>
+      <title>PromeFTP 1.1.36</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.36</link>
+      <pubDate>Mon, 21 Dec 2026 08:08:09 +0000</pubDate>
+      <sparkle:version>1.1.36</sparkle:version>
+      <sparkle:shortVersionString>1.1.36</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Auto-send triggers on completed lines, pre-ready SSH fix, and once-per-session triggers&lt;/h2&gt;
-&lt;p&gt;Auto-send terminal triggers match completed lines such as login banners and MOTD again while keeping chunk-boundary deduplication. SSH output arriving before a session is ready is buffered and scanned instead of dropped, triggers get a Run once per session option, and editing a scoped trigger keeps its original connection scope.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Terminal triggers on completed lines&lt;/strong&gt;&lt;br&gt;Auto-send (send) triggers match completed lines that end with a newline, such as login banners and MOTD, as well as unfinished prompt lines. Text that was already scanned never fires the same trigger again.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;SSH pre-ready output&lt;/strong&gt;&lt;br&gt;Output arriving before the SSH session is ready is no longer dropped. The ControlMaster socket is probed as soon as terminal data arrives, pre-ready output is buffered and scanned once ready, and the buffer is cleared on authentication prompts so credentials cannot trigger shell rules.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Run once per session and scoped editing&lt;/strong&gt;&lt;br&gt;Triggers can be set to run once per session, shown with an Once badge and reset on reconnect. Editing a trigger scoped to one connection keeps its original scope instead of overwriting it with the current session&amp;#x27;s scope.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Send line by line for snippets and triggers, and a compact Once badge&lt;/h2&gt;
+&lt;p&gt;Command snippets and send terminal triggers can now send each non-empty line separately with Return at a 150 ms interval, bypassing bracketed paste for PAM compatibility, and the Once badge in the Triggers popup keeps a compact single-line pill layout next to any trigger title.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Send line by line&lt;/strong&gt;&lt;br&gt;Command snippets and send terminal triggers have an optional Send line by line mode that sends each non-empty line with Return at a 150 ms interval, skips blank lines, and bypasses bracketed paste for PAM compatibility. The setting is preserved when snippets are copied, duplicated, or moved, and pending timers are cleared on session close or reconnect.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Once badge layout&lt;/strong&gt;&lt;br&gt;The Once badge in the Triggers popup stays a compact single-line pill regardless of whether the trigger title is short or long.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.35"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.36"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.35/PromeFTP-1.1.35-macos-arm64.zip" length="141176137" type="application/octet-stream" sparkle:edSignature="kbE2/btd+TGyA8sWWxLnub5n3+pocPPs96r1bBnOCj35aWEAEuxvaSDHimEm30FQzqDnwXIWulgYDgpDaUH0CQ=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.36/PromeFTP-1.1.36-macos-arm64.zip" length="141177653" type="application/octet-stream" sparkle:edSignature="WlLwcFu5RPf/yqNJr35ExpJHn7qKrvlWS0Q25C9lamXDfySQaFmW7mIAYFIOvwHfRfHptDiRfCZpfdn5x/ZYDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 04FMEMFKhGTCWpIjote0Dz5NuUa0JwiB3FQkvOFNLdqEE36E70BJPGlBvOGjHIzZGSaJznJXDha1hdt74ByFAg==
-length: 3418
+edSignature: y2rurTZRTfzCDPQbjx0MzICCS/D6WRxBuhutw1yGlctj8QY9+TrT5ZM1G1rtEfThyij+oq9eeFjW3wZk5GYlAw==
+length: 2986
 -->
