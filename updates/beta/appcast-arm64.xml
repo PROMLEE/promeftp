@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.1.36</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.1.36</link>
-      <pubDate>Mon, 21 Dec 2026 08:08:09 +0000</pubDate>
-      <sparkle:version>1.1.36</sparkle:version>
-      <sparkle:shortVersionString>1.1.36</sparkle:shortVersionString>
+      <title>PromeFTP 1.2.0</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.2.0</link>
+      <pubDate>Sat, 26 Dec 2026 05:44:03 +0000</pubDate>
+      <sparkle:version>1.2.0</sparkle:version>
+      <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Send line by line for snippets and triggers, and a compact Once badge&lt;/h2&gt;
-&lt;p&gt;Command snippets and send terminal triggers can now send each non-empty line separately with Return at a 150 ms interval, bypassing bracketed paste for PAM compatibility, and the Once badge in the Triggers popup keeps a compact single-line pill layout next to any trigger title.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Send line by line&lt;/strong&gt;&lt;br&gt;Command snippets and send terminal triggers have an optional Send line by line mode that sends each non-empty line with Return at a 150 ms interval, skips blank lines, and bypasses bracketed paste for PAM compatibility. The setting is preserved when snippets are copied, duplicated, or moved, and pending timers are cleared on session close or reconnect.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Once badge layout&lt;/strong&gt;&lt;br&gt;The Once badge in the Triggers popup stays a compact single-line pill regardless of whether the trigger title is short or long.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Quick switcher, safer line-by-line snippets, faster triggers, and saved folder compare presets&lt;/h2&gt;
+&lt;p&gt;PromeFTP 1.2.0 adds a Cmd/Ctrl+Shift+O quick switcher for open tabs and split panes, polishes the snippet dialog and line-by-line runs with serialization, write-failure stop, and an in-pane Stop button, refines workspace accents and active tab hierarchy, fixes line-by-line terminal trigger dispatch and highlights dense-tail RE2 performance, adds a dry-run Trigger Editor Preview, and saves folder compare presets with faster exclude matching and transactional cleanup.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Quick switcher&lt;/strong&gt;&lt;br&gt;Press Cmd/Ctrl+Shift+O or use the tab bar search button to switch between open tabs and split panes. Sessions sort by most recent use and can be searched by workspace, host, or path. Selecting a hidden group reveals it, SSH authentication focus is preserved, and the list exposes keyboard ARIA semantics.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Snippet dialog and line-by-line runs&lt;/strong&gt;&lt;br&gt;Snippet rows have cleaner actions, the dialog reserves a status banner slot and responsive list height, and the Run action shows its target and line count. Line-by-line execution is serialized per session, stops on write failure, and offers an in-pane Stop button.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Workspace accents and tab hierarchy&lt;/strong&gt;&lt;br&gt;Workspace accents are more restrained, active tab hierarchy is clearer in dark and light themes, and recolor rollback is scoped to the affected tabs.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Terminal triggers and preview&lt;/strong&gt;&lt;br&gt;Live line-by-line dispatch now uses the terminal send function, dense-tail RE2 matching is dramatically faster, non-BMP Unicode chunk boundaries are handled, overlapping retries use viable start positions, blank-send eligibility is shared, and the Trigger Editor adds a dry-run Preview.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Folder compare presets&lt;/strong&gt;&lt;br&gt;Folder compare presets are saved in profiles.json as comparePresets[], with linear-time DP exclude globs, consistent both-side pruning, empty-directory rescan validation, stale-plan invalidation, peer-compare direction guard, and transactional bookmark and endpoint cleanup.&lt;/li&gt;&lt;/ul&gt;
 &lt;p class="notice"&gt;Close active sessions before updating. Requires macOS 13 or later on Apple Silicon.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.1.36"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.2.0"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.1.36/PromeFTP-1.1.36-macos-arm64.zip" length="141177653" type="application/octet-stream" sparkle:edSignature="WlLwcFu5RPf/yqNJr35ExpJHn7qKrvlWS0Q25C9lamXDfySQaFmW7mIAYFIOvwHfRfHptDiRfCZpfdn5x/ZYDA=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.2.0/PromeFTP-1.2.0-macos-arm64.zip" length="141191221" type="application/octet-stream" sparkle:edSignature="nV4F70jLn4n0Ves+f6p0O6MCBNy6X1hbWuulOUFRMKzQ3ZG4uaktO7J0J59pwvFCUloKNuCoJWu644U1M0BBAw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: y2rurTZRTfzCDPQbjx0MzICCS/D6WRxBuhutw1yGlctj8QY9+TrT5ZM1G1rtEfThyij+oq9eeFjW3wZk5GYlAw==
-length: 2986
+edSignature: zR8B2QWM7Aa99XRQD7cpHpb8p2CbO1xZ6T+BatxBWoQjaeoQFTfDNJL6T+JmX/N/qPAZ1N+5Dri8OE+GhE6uCQ==
+length: 4274
 -->
