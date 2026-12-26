@@ -1,0 +1,27 @@
+{
+  "heading": "Quick switcher, safer line-by-line snippets, faster triggers, and saved folder compare presets",
+  "summary": "PromeFTP 1.2.0 adds a Cmd/Ctrl+Shift+O quick switcher for open tabs and split panes, polishes the snippet dialog and line-by-line runs with serialization, write-failure stop, and an in-pane Stop button, refines workspace accents and active tab hierarchy, fixes line-by-line terminal trigger dispatch and highlights dense-tail RE2 performance, adds a dry-run Trigger Editor Preview, and saves folder compare presets with faster exclude matching and transactional cleanup.",
+  "changes": [
+    [
+      "Quick switcher",
+      "Press Cmd/Ctrl+Shift+O or use the tab bar search button to switch between open tabs and split panes. Sessions sort by most recent use and can be searched by workspace, host, or path. Selecting a hidden group reveals it, SSH authentication focus is preserved, and the list exposes keyboard ARIA semantics."
+    ],
+    [
+      "Snippet dialog and line-by-line runs",
+      "Snippet rows have cleaner actions, the dialog reserves a status banner slot and responsive list height, and the Run action shows its target and line count. Line-by-line execution is serialized per session, stops on write failure, and offers an in-pane Stop button."
+    ],
+    [
+      "Workspace accents and tab hierarchy",
+      "Workspace accents are more restrained, active tab hierarchy is clearer in dark and light themes, and recolor rollback is scoped to the affected tabs."
+    ],
+    [
+      "Terminal triggers and preview",
+      "Live line-by-line dispatch now uses the terminal send function, dense-tail RE2 matching is dramatically faster, non-BMP Unicode chunk boundaries are handled, overlapping retries use viable start positions, blank-send eligibility is shared, and the Trigger Editor adds a dry-run Preview."
+    ],
+    [
+      "Folder compare presets",
+      "Folder compare presets are saved in profiles.json as comparePresets[], with linear-time DP exclude globs, consistent both-side pruning, empty-directory rescan validation, stale-plan invalidation, peer-compare direction guard, and transactional bookmark and endpoint cleanup."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
