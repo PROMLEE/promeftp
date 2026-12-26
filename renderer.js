@@ -9,6 +9,7 @@ const sessions = new Map();
 api.onDragOutResult(result => sessions.get(result.sessionId)?.reportDragOut?.(result));
 api.onDragOutProgress(progress => sessions.get(progress.sessionId)?.reportDragOut?.({ progress }));
 let active;
+let sessionActivationSeq = 0;
 const tabRecords = [];
 let terminalPreferences = { ...defaultTerminal };
 try { Object.assign(terminalPreferences, JSON.parse(localStorage.getItem('terminal-preferences'))); } catch {}
@@ -398,6 +399,10 @@ function activate(id, focus = true) {
   const session = sessions.get(id);
   const selectedTab = session?.tabRecord;
   if (selectedTab) selectedTab.focus = id;
+  if (session) {
+    session.lastActiveSeq = ++sessionActivationSeq;
+    if (selectedTab) selectedTab.lastActiveSeq = ++sessionActivationSeq;
+  }
   for (const tab of tabRecords) {
     const inFilter = selectedTabGroup === '*' || (selectedTabGroup === '_' ? !tab.group : tab.group === selectedTabGroup);
     tab.root.hidden = tab !== selectedTab || !inFilter;
@@ -510,7 +515,9 @@ tabScrollRight.hidden = true;
 const groupFilter = document.createElement('select');
 groupFilter.className = 'tab-group-filter';
 groupFilter.setAttribute('aria-label', t('Show workspace'));
-tabs.append(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter);
+const sessionSwitcherButton = iconButton('search', 'Switch Session…', () => showSessionSwitcher());
+sessionSwitcherButton.classList.add('session-switcher-button');
+tabs.append(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter, sessionSwitcherButton);
 let selectedTabGroup = localStorage.getItem('tab-group-filter') || '*';
 // A tab group linked to a saved workspace, by group name. Opening a workspace links its group, and saving a group links it too.
 // The link lasts while the group has tabs, so it is dropped once the group is empty.
@@ -565,7 +572,9 @@ function includeTabInSelectedGroup(tab) {
 function updateTabScrollButtons() {
   const rawOverflow = tabStripViewport.scrollWidth - tabStripViewport.clientWidth;
   const maxScroll = Math.max(0, Math.round(rawOverflow));
-  const hasOverflow = rawOverflow > 0.5;
+  const gap = tabScrollLeft.offsetWidth ? parseFloat(getComputedStyle(tabStripViewport.parentElement).columnGap) || 0 : 0;
+  const reclaimed = (tabScrollLeft.offsetWidth || 0) + (tabScrollRight.offsetWidth || 0) + 2 * gap;
+  const hasOverflow = rawOverflow > reclaimed + 0.5;
   const atStart = tabStripViewport.scrollLeft <= 1;
   const atEnd = tabStripViewport.scrollLeft >= maxScroll - 1;
   tabScrollLeft.hidden = !hasOverflow;
@@ -855,6 +864,189 @@ function keyboardChoices(dialog, search, list, selector = 'button') {
     }
   });
 }
+
+// ---- Open tab and split pane quick switcher (⌘⇧O) ----
+const sessionSwitcherDialog = byId('session-switcher-dialog');
+const sessionSwitcherSearch = byId('session-switcher-search');
+const sessionSwitcherList = byId('session-switcher-list');
+const sessionSwitcherEmpty = byId('session-switcher-empty');
+let sessionSwitcherSelected;
+// Every open session, in tab order and then pane order, read from tabRecords so tabs hidden by the workspace filter
+// are still found. Entries carry the display title, workspace, host, SFTP paths, mode and MRU sequence.
+function sessionSwitcherEntries() {
+  const entries = [];
+  for (const record of tabRecords) {
+    const seen = new Set();
+    for (const root of [record.root, record.fileLayout?.remotesRoot]) {
+      if (!root) continue;
+      for (const element of root.querySelectorAll('.pane[data-session]')) {
+        if (seen.has(element)) continue;
+        seen.add(element);
+        const sessionId = element.dataset.session;
+        const session = sessions.get(sessionId);
+        if (!session) continue;
+        const input = session.input || {};
+        const title = record.name || input.label || input.host || record.label || session.mode.toUpperCase();
+        const host = session.mode === 'local' ? '' : (input.host || '');
+        const login = host && input.username ? input.username + '@' + host : host;
+        let path = '';
+        if (session.mode === 'sftp') {
+          const local = session.fileLayout?.directory ?? session.localDirectory;
+          path = [session.remoteDirectory, local].filter(Boolean).join(' · ');
+        }
+        entries.push({
+          sessionId, session, tabRecord: record, title, group: record.group || '', host: login, path,
+          mode: session.mode, lastActiveSeq: session.lastActiveSeq || record.lastActiveSeq || 0, order: entries.length,
+        });
+      }
+    }
+  }
+  const counts = new Map();
+  for (const entry of entries) {
+    const key = entry.title.toLowerCase();
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const ordinals = new Map();
+  for (const entry of entries) {
+    const key = entry.title.toLowerCase();
+    const index = (ordinals.get(key) || 0) + 1;
+    ordinals.set(key, index);
+    entry.ordinal = counts.get(key) > 1 ? index : 0;
+    entry.searchText = [entry.title, entry.group, entry.host, entry.path, entry.mode, entry.ordinal ? '#' + entry.ordinal : '']
+      .filter(Boolean).join(' ').toLowerCase();
+  }
+  return entries;
+}
+// "Local Shell #2" for duplicate titles, otherwise the tab or bookmark name. Shared by the switcher and snippet hints.
+function sessionDisplayLabel(session) {
+  if (!session) return '';
+  const entry = sessionSwitcherEntries().find(item => item.sessionId === session.id);
+  if (entry) return entry.ordinal ? entry.title + ' #' + entry.ordinal : entry.title;
+  return session.tabRecord?.name || session.tabRecord?.label || session.input?.label || session.input?.host || session.mode?.toUpperCase() || '';
+}
+function sessionSwitcherScore(entry, query) {
+  if (!query) return 0;
+  const title = entry.title.toLowerCase();
+  if (title === query) return 6;
+  if (title.startsWith(query)) return 5;
+  if (title.split(/[\s._/-]+/).some(word => word.startsWith(query))) return 4;
+  if (title.includes(query)) return 3;
+  return entry.searchText.includes(query) ? 2 : -1;
+}
+function highlightSessionSwitcherRow(row) {
+  sessionSwitcherSelected = row;
+  if (row) sessionSwitcherSearch.setAttribute('aria-activedescendant', row.id);
+  else sessionSwitcherSearch.removeAttribute('aria-activedescendant');
+  for (const item of sessionSwitcherList.children) {
+    const current = item === row;
+    item.classList.toggle('selected', current);
+    item.setAttribute('aria-selected', String(current));
+  }
+  row?.scrollIntoView({ block: 'nearest' });
+}
+function sessionSwitcherRow(entry) {
+  const row = button('', () => chooseSessionSwitcher(entry));
+  row.id = 'session-switcher-option-' + entry.sessionId;
+  row.className = 'session-switcher-item';
+  row.dataset.sessionId = entry.sessionId;
+  row.dataset.mode = entry.mode;
+  row.setAttribute('role', 'option');
+  row.setAttribute('aria-selected', 'false');
+  const main = document.createElement('span');
+  main.className = 'session-switcher-main';
+  const heading = document.createElement('span');
+  heading.className = 'session-switcher-heading';
+  const title = document.createElement('strong');
+  title.className = 'session-switcher-title';
+  title.textContent = entry.title;
+  heading.append(title);
+  if (entry.ordinal) {
+    const ordinal = document.createElement('span');
+    ordinal.className = 'session-switcher-ordinal';
+    ordinal.textContent = '#' + entry.ordinal;
+    heading.append(ordinal);
+  }
+  if (entry.group) {
+    const group = document.createElement('span');
+    group.className = 'session-switcher-group';
+    group.textContent = entry.group;
+    heading.append(group);
+  }
+  main.append(heading);
+  const detail = [entry.host, entry.path].filter(Boolean).join(' · ');
+  if (detail) {
+    const subtitle = document.createElement('span');
+    subtitle.className = 'session-switcher-subtitle';
+    subtitle.textContent = detail;
+    main.append(subtitle);
+  }
+  const mode = document.createElement('span');
+  mode.className = 'session-switcher-mode';
+  mode.textContent = entry.mode === 'local' ? 'LOCAL' : entry.mode.toUpperCase();
+  row.append(main, mode);
+  return row;
+}
+function renderSessionSwitcher(query = '') {
+  const needle = String(query || '').trim().toLowerCase();
+  const ranked = sessionSwitcherEntries()
+    .map(entry => ({ entry, score: sessionSwitcherScore(entry, needle) }))
+    .filter(item => item.score >= 0)
+    .sort((a, b) => b.score - a.score || b.entry.lastActiveSeq - a.entry.lastActiveSeq || a.entry.order - b.entry.order);
+  sessionSwitcherList.replaceChildren(...ranked.map(({ entry }) => sessionSwitcherRow(entry)));
+  sessionSwitcherEmpty.hidden = ranked.length > 0;
+  highlightSessionSwitcherRow(sessionSwitcherList.firstElementChild);
+}
+function chooseSessionSwitcher(entry) {
+  const target = sessions.get(entry.sessionId);
+  if (!target || !tabRecords.includes(entry.tabRecord)) { renderSessionSwitcher(sessionSwitcherSearch.value); return; }
+  if (sessionSwitcherDialog.open) sessionSwitcherDialog.close();
+  if (selectedTabGroup !== '*' && !inTabGroupFilter(entry.tabRecord)) {
+    selectedTabGroup = '*';
+    localStorage.setItem('tab-group-filter', selectedTabGroup);
+    renderTabs();
+  }
+  activate(entry.sessionId, true);
+  if (target.mode === 'sftp') {
+    const focusTarget = target.pane.querySelector('.file-tools button, .file-name, button, [tabindex]');
+    (focusTarget || target.pane).focus?.();
+  }
+}
+function showSessionSwitcher() {
+  if (sessionSwitcherDialog.open) {
+    sessionSwitcherSearch.focus();
+    sessionSwitcherSearch.select();
+    return;
+  }
+  sessionSwitcherSearch.value = '';
+  renderSessionSwitcher('');
+  sessionSwitcherDialog.showModal();
+  sessionSwitcherSearch.focus();
+}
+byId('close-session-switcher').addEventListener('click', () => sessionSwitcherDialog.close());
+sessionSwitcherSearch.addEventListener('input', () => renderSessionSwitcher(sessionSwitcherSearch.value));
+sessionSwitcherSearch.addEventListener('keydown', event => {
+  if (event.isComposing) return;
+  const rows = [...sessionSwitcherList.children];
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!rows.length) return;
+    const index = rows.indexOf(sessionSwitcherSelected);
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    highlightSessionSwitcherRow(rows[index < 0 ? (step > 0 ? 0 : rows.length - 1) : (index + step + rows.length) % rows.length]);
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const row = sessionSwitcherSelected || rows[0];
+    const entry = row && sessionSwitcherEntries().find(item => item.sessionId === row.dataset.sessionId);
+    if (entry) chooseSessionSwitcher(entry);
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    sessionSwitcherDialog.close();
+  }
+});
+sessionSwitcherList.addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.preventDefault(); sessionSwitcherDialog.close(); }
+});
+sessionSwitcherDialog.addEventListener('close', () => { if (!sessionSwitcherDialog.open) highlightSessionSwitcherRow(null); });
 
 const configDialog = byId('config-dialog');
 const configSearch = byId('alias-search');
@@ -1606,6 +1798,7 @@ function reconnect(session, { force = false } = {}) {
   // The session may have closed while a confirmation was open. Its pane is then detached, and a new connection would be unreachable.
   if (!sessions.has(session.id) || !session.pane.isConnected) return;
   const { pane, tabRecord, mode, input, fileLayout, localDirectory, remoteDirectory } = session;
+  session.activeSnippetRun?.cancel?.();
   api.disconnect(session.id).catch(() => {});
   // An OTP dialog opened from this pane's prompt would answer a session that no longer exists.
   if (otpUseTarget?.session === session) byId('otp-use-dialog').close();
@@ -1791,6 +1984,9 @@ function syncTabColor(record) {
     record.element?.style.removeProperty('--tab-color');
     record.root?.style.removeProperty('--pane-tint');
   }
+  // A manual per-tab color shows a clearer bottom accent than the inherited workspace color.
+  if (validColor(record.color)) record.element?.setAttribute('data-color-override', 'true');
+  else record.element?.removeAttribute('data-color-override');
 }
 // Gives a tab a parent workspace (or removes it when groupName is empty). Joining a workspace clears any manual tab
 // color so the tab inherits the workspace color; leaving keeps a manual tab color if there was one.
@@ -1833,9 +2029,10 @@ function updateSavedWorkspaceColor(id, color, fallbackName = '') {
 }
 // Saved workspace recolors (from this window or another) flow into every linked open group's members. A changed workspace
 // color re-unifies its tabs, dropping any per-tab manual override.
-function syncLinkedWorkspaceColors({ forceResetOverrides = false } = {}) {
+function syncLinkedWorkspaceColors({ workspaceId: targetId, forceResetOverrides = false } = {}) {
   let dirty = false;
   for (const [groupName, workspaceId] of [...groupWorkspaceIds]) {
+    if (targetId && workspaceId !== targetId) continue;
     const saved = savedWorkspaceList.find(item => item.id === workspaceId);
     if (!saved) continue;
     const nextColor = savedWorkspaceColor(saved);
@@ -2093,13 +2290,19 @@ function makeTab(input, mode, options) {
   const select = button(t(''), () => activate(record.focus));
   select.setAttribute('role', 'tab');
   const caption = document.createElement('span');
+  caption.className = 'tab-caption';
+  const captionText = document.createElement('span');
+  captionText.className = 'tab-caption-text';
+  caption.append(captionText);
   const modeIcon = icon(mode === 'sftp' ? 'folder' : 'terminal');
   modeIcon.setAttribute('aria-hidden', 'true');
   select.setAttribute('aria-label', (record.label || mode.toUpperCase()) + modeSuffix);
   select.append(modeIcon, caption);
   function updateCaption() {
-    caption.textContent = record.name || record.label;
-    select.title = caption.textContent + modeSuffix;
+    captionText.textContent = record.name || record.label;
+    // The hidden bold echo reserves the active tab's 600-weight width, so activating a tab never shifts the strip.
+    caption.dataset.caption = captionText.textContent;
+    select.title = captionText.textContent + modeSuffix;
     syncTabColor(record);
   }
   async function duplicateTab() {
@@ -2189,6 +2392,7 @@ function makeTab(input, mode, options) {
 }
 
 function closeSession(session) {
+  session.activeSnippetRun?.cancel?.();
   api.disconnect(session.id).catch(() => {});
   sessions.delete(session.id);
   refreshTransferBanner();
@@ -2740,9 +2944,10 @@ api.onSession(({ id, event, value }) => {
     } else api.resize(id, session.terminal.cols, session.terminal.rows).catch(() => {});
     session.load?.(session.remoteDirectory || '.', true);
   }
-  if (event === 'error') status(session, value, true);
+  if (event === 'error') { session.activeSnippetRun?.cancel?.(); status(session, value, true); }
   if (event === 'closed') {
     session.closed = true;
+    session.activeSnippetRun?.cancel?.();
     session.auth.replaceChildren();
     session.prompts.clear();
     session.ready = false;
@@ -2870,7 +3075,8 @@ byId('rail-pam').addEventListener('click', () => openPreferences('authentication
 // The tab group filter and the transfer summary are built with t() when they are drawn, so a language change draws them again
 // (review R-16). Pane toolbars keep the language they were made in until their pane is made again.
 function refreshLocalizedViews() {
-  for (const [control, key] of [[homeTab, 'Hosts'], [tabScrollLeft, 'Scroll tabs left'], [tabScrollRight, 'Scroll tabs right']]) {
+  for (const [control, key] of [[homeTab, 'Hosts'], [tabScrollLeft, 'Scroll tabs left'], [tabScrollRight, 'Scroll tabs right'],
+    [sessionSwitcherButton, 'Switch Session…']]) {
     control.title = t(key);
     control.dataset.tooltip = t(key);
     control.setAttribute('aria-label', t(key));
@@ -3176,7 +3382,10 @@ function setupTerminal(session, label) {
       catch (error) { status(session, error.message, true); }
     }));
     actions.append(iconButton('close', 'Close pane', () => closePane(session)));
-    leading.append(badge);
+    const runSlot = document.createElement('span');
+    runSlot.className = 'snippet-run-slot';
+    leading.append(badge, runSlot);
+    session.snippetRunSlot = runSlot;
     tools.append(leading, name, actions);
     pane.append(tools);
     pane.append(find);
@@ -3188,7 +3397,9 @@ function setupTerminal(session, label) {
   terminal.open(surface);
   if (mode !== 'sftp') {
     function selectPane() {
-      if (active !== id && sessions.get(id) === session) activate(id, false);
+      if (sessions.get(id) !== session) return;
+      session.lastActiveSeq = ++sessionActivationSeq;
+      if (active !== id) activate(id, false);
     }
     pane.addEventListener('focusin', selectPane);
     area.addEventListener('contextmenu', event => {
@@ -5269,122 +5480,251 @@ async function showFolderCompare(session, layout, remote) {
     const choices = [{ id: 'upload', label: t('Local to Remote') }, { id: 'download', label: t('Remote to Local') }, ...remotePeers.map(peer => ({ id: `remote:${peer.id}`, label: `${t('Compare with')} ${peer.input.label || peer.input.host}` }))];
     const direction = await api['context-menu'](choices);
     if (!direction) return;
-    const remoteEndpoint = { kind: 'remote', sessionId: session.id, path: session.remoteDirectory };
-    let source, destination;
-    if (direction === 'upload' || direction === 'download') {
-      const localRoot = layout.directory || await api['local-directory']();
-      if (!localRoot) return;
-      const localEndpoint = { kind: 'local', path: localRoot };
-      [source, destination] = direction === 'upload' ? [localEndpoint, remoteEndpoint] : [remoteEndpoint, localEndpoint];
-    } else {
-      const peer = sessions.get(String(direction).slice(7));
-      if (!peer?.remoteDirectory) throw Error(t('Reconnect the SFTP session before comparing.'));
-      source = remoteEndpoint;
-      destination = { kind: 'remote', sessionId: peer.id, path: peer.remoteDirectory };
-    }
     const dialog = byId('compare-dialog'), rows = byId('compare-rows');
     if (dialog.open || activeCompareRequest) return;
-    const requestId = crypto.randomUUID();
-    activeCompareRequest = requestId;
+    const remoteEndpoint = pathValue => ({ kind: 'remote', sessionId: session.id, path: pathValue });
+    let mode = 'upload';
+    let peer = null;
+    let localRoot;
+    if (direction === 'upload' || direction === 'download') {
+      mode = direction;
+      localRoot = layout.directory || await api['local-directory']();
+      if (!localRoot) return;
+    } else {
+      mode = 'peer';
+      peer = sessions.get(String(direction).slice(7));
+      if (!peer?.remoteDirectory) throw Error(t('Reconnect the SFTP session before comparing.'));
+      localRoot = layout.directory || '';
+    }
+    const remoteRoot = session.remoteDirectory;
+    const peerRoot = peer?.remoteDirectory;
+    const bookmarkId = mode === 'peer' ? '' : session.input?.id || session.bookmarkId || '';
+    const select = byId('compare-preset-select'), excludesField = byId('compare-excludes');
+    const localField = byId('compare-local-path'), remoteField = byId('compare-remote-path');
+    const saveButton = byId('compare-save-preset'), deleteButton = byId('compare-delete-preset'), rescanButton = byId('compare-rescan');
+    localField.value = localRoot;
+    remoteField.value = remoteRoot;
+    excludesField.value = '';
+    let presets = [];
+    let selectedPresetId = '';
+    select.disabled = mode === 'peer';
+    let currentPlan = null;
+    let revision = 0;
+    const invalidatePlan = () => {
+      revision++;
+      currentPlan = null;
+      rows.replaceChildren();
+      const all = byId('compare-select-all');
+      all.checked = all.indeterminate = false;
+      all.disabled = true;
+      all.onchange = null;
+      byId('compare-apply').disabled = true;
+      byId('compare-apply').onclick = null;
+      byId('compare-summary').replaceChildren();
+      delete byId('compare-summary').dataset.selection;
+    };
+    invalidatePlan();
+    for (const field of [localField, remoteField, excludesField]) field.oninput = invalidatePlan;
+    const parseExcludes = () => excludesField.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const buildEndpoints = () => {
+      const localPath = localField.value.trim() || localRoot;
+      const remotePath = remoteField.value.trim() || remoteRoot;
+      if (mode === 'peer') return { source: remoteEndpoint(remotePath), destination: { kind: 'remote', sessionId: peer.id, path: peerRoot } };
+      if (mode === 'download') return { source: remoteEndpoint(remotePath), destination: { kind: 'local', path: localPath } };
+      return { source: { kind: 'local', path: localPath }, destination: remoteEndpoint(remotePath) };
+    };
+    const abortRequest = requestId => api['compare-cancel'](requestId).catch(error => status(session, error.message, true));
+    const showCompareError = error => {
+      if (dialog.open) { byId('compare-error').textContent = error.message; byId('compare-error').hidden = false; }
+      else status(session, error.message, true);
+    };
+    const renderPresetOptions = () => {
+      select.replaceChildren(new Option(t('Custom'), ''), ...presets.map(preset => new Option(preset.name, preset.id)));
+      selectedPresetId = presets.some(preset => preset.id === selectedPresetId) ? selectedPresetId : '';
+      select.value = selectedPresetId;
+      deleteButton.disabled = !selectedPresetId;
+      saveButton.disabled = !bookmarkId;
+    };
+    const setPresets = list => { presets = (Array.isArray(list) ? list : []).filter(preset => !bookmarkId || preset.bookmarkId === bookmarkId); };
+    const loadPresets = async () => {
+      try { setPresets(bookmarkId ? await api['compare-presets']({ bookmarkId }) : []); }
+      catch { presets = []; }
+      renderPresetOptions();
+    };
+    const renderPlan = plan => {
+      rows.replaceChildren();
+      byId('compare-error').hidden = true;
+      const all = byId('compare-select-all');
+      const detailsToggle = byId('compare-details');
+      detailsToggle.textContent = t('Show details'); detailsToggle.setAttribute('aria-pressed', 'false');
+      detailsToggle.onclick = () => {
+        const open = detailsToggle.getAttribute('aria-pressed') !== 'true';
+        rows.querySelectorAll('details').forEach(detail => { detail.open = open; });
+        detailsToggle.setAttribute('aria-pressed', String(open));
+        detailsToggle.textContent = t(open ? 'Hide details' : 'Show details');
+      };
+      const summary = byId('compare-summary');
+      const actionable = plan.entries.filter(row => row.operation && row.operation !== 'conflict' && (row.source?.type === 'file' || row.source?.emptyDirectory));
+      const selectedCount = actionable.filter(row => row.selected).length;
+      const apply = byId('compare-apply');
+      apply.disabled = selectedCount === 0;
+      summary.textContent = `${plan.source} → ${plan.destination} · ${selectedCount} / ${actionable.length} ${t('items selected')}. ${t('Destination-only items are preserved.')}`;
+      const updateCount = () => {
+        if (currentPlan !== plan) return;
+        const count = rows.querySelectorAll('input[type=checkbox]:checked').length;
+        apply.disabled = count === 0;
+        all.checked = count > 0 && count === actionable.length;
+        all.indeterminate = count > 0 && count < actionable.length;
+        all.disabled = actionable.length === 0;
+        summary.dataset.selection = `${count} / ${actionable.length}`;
+        summary.querySelector('.compare-selected-count')?.replaceChildren(document.createTextNode(`${count} / ${actionable.length} ${t('items selected')}`));
+      };
+      const instructions = document.createElement('span'); instructions.className = 'compare-selected-count'; instructions.textContent = `${selectedCount} / ${actionable.length} ${t('items selected')}`;
+      summary.replaceChildren(document.createTextNode(`${plan.source} → ${plan.destination} · `), instructions, document.createElement('br'), document.createTextNode(t('Destination-only items are preserved.')));
+      if (!plan.entries.some(entry => entry.reason !== 'probably-equal')) {
+        const empty = document.createElement('p'); empty.textContent = t('Folders are probably equal.'); rows.append(empty);
+      }
+      for (const entry of plan.entries) {
+        const row = document.createElement('div'); row.className = 'compare-row';
+        const selectable = entry.source?.type === 'file' || entry.source?.emptyDirectory;
+        const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = Boolean(entry.selected && selectable); checkbox.disabled = !entry.operation || entry.operation === 'conflict' || !selectable; checkbox.dataset.path = entry.relativePath; checkbox.id = `compare-item-${rows.childElementCount}`;
+        const name = document.createElement('label'); name.htmlFor = checkbox.id; name.className = 'compare-entry-name'; name.title = entry.relativePath;
+        if (entry.source?.type === 'directory') name.append(icon('folder'));
+        const filename = document.createElement('span'); filename.textContent = entry.relativePath; name.append(filename);
+        const status = document.createElement('span'); status.textContent = t(entry.reason);
+        const sizes = document.createElement('small'); sizes.className = 'compare-metadata';
+        const sourceInfo = entry.source ? `${t('Source')}: ${entry.source.type === 'directory' ? t('Folder') : formatFileSize(entry.source.size)} · ${entry.source.modifiedAt ? new Date(entry.source.modifiedAt).toLocaleString() : '—'}` : `${t('Source')}: —`;
+        const destinationInfo = entry.destination ? `${t('Destination')}: ${entry.destination.type === 'directory' ? t('Folder') : formatFileSize(entry.destination.size)} · ${entry.destination.modifiedAt ? new Date(entry.destination.modifiedAt).toLocaleString() : '—'}` : `${t('Destination')}: —`;
+        for (const info of [sourceInfo, destinationInfo]) {
+          const line = document.createElement('span');
+          line.textContent = info;
+          sizes.append(line);
+        }
+        const detail = document.createElement('details');
+        const heading = document.createElement('summary');
+        heading.textContent = t('Details');
+        detail.append(heading, sizes);
+        row.append(checkbox, name, status, detail); rows.append(row);
+        checkbox.addEventListener('change', updateCount);
+      }
+      all.onchange = () => { rows.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach(input => { input.checked = all.checked; }); updateCount(); };
+      updateCount();
+      apply.onclick = async () => {
+        if (currentPlan !== plan) return;
+        const selected = [...rows.querySelectorAll('input:checked')].map(input => input.dataset.path);
+        if (!selected.length) { dialog.close(); return; }
+        apply.disabled = true;
+        byId('compare-error').hidden = true;
+        const applyRequest = crypto.randomUUID(); activeCompareRequest = applyRequest;
+        dialog.classList.add('scanning'); byId('compare-progress-count').textContent = t('Checking for changes');
+        const cancelApply = () => api['compare-cancel'](applyRequest).catch(error => status(session, error.message, true));
+        byId('compare-cancel').onclick = () => { dialog.close(); void cancelApply(); };
+        dialog.onclose = () => { if (activeCompareRequest === applyRequest) void cancelApply(); };
+        try {
+          const jobs = await api['compare-apply'](plan.id, selected, byId('compare-conflict-policy').value, applyRequest);
+          dialog.close();
+          if (jobs.length) {
+            showTransferDrawer();
+            renderTransferQueue(await api['transfer-list']());
+            status(session, queuedTransfersText(jobs.length));
+          }
+        } catch (error) {
+          if (dialog.open) { byId('compare-error').textContent = error.message; byId('compare-error').hidden = false; }
+        } finally {
+          activeCompareRequest = null; dialog.onclose = null; dialog.classList.remove('scanning'); updateCount();
+        }
+      };
+    };
+    const runCompare = async ({ initial = false } = {}) => {
+      if (!dialog.open) return;
+      invalidatePlan();
+      const scanRevision = revision;
+      const requestId = crypto.randomUUID();
+      activeCompareRequest = requestId;
+      dialog.classList.add('scanning');
+      byId('compare-progress-count').textContent = t('Comparing folders');
+      byId('compare-cancel').onclick = () => { dialog.close(); void abortRequest(requestId); };
+      dialog.onclose = () => { if (activeCompareRequest === requestId) void abortRequest(requestId); };
+      let nextPlan;
+      try {
+        const { source, destination } = buildEndpoints();
+        const options = { excludes: parseExcludes() };
+        if (selectedPresetId) options.presetId = selectedPresetId;
+        nextPlan = await api['compare-start'](source, destination, requestId, options);
+      } catch (error) {
+        if (scanRevision !== revision || activeCompareRequest !== requestId) return;
+        if (initial) {
+          if (!dialog.open) return;
+          dialog.close();
+          throw error;
+        }
+        showCompareError(error);
+        return;
+      } finally {
+        if (activeCompareRequest === requestId) {
+          activeCompareRequest = null;
+          dialog.classList.remove('scanning');
+          dialog.onclose = null;
+        }
+      }
+      if (!dialog.open || scanRevision !== revision) return;
+      currentPlan = nextPlan;
+      renderPlan(currentPlan);
+    };
+    select.onchange = async () => {
+      if (mode === 'peer') return;
+      invalidatePlan();
+      const value = select.value;
+      selectedPresetId = presets.some(preset => preset.id === value) ? value : '';
+      deleteButton.disabled = !selectedPresetId;
+      if (!selectedPresetId) return;
+      const preset = presets.find(item => item.id === selectedPresetId);
+      localField.value = preset.localPath || '';
+      remoteField.value = preset.remotePath || '';
+      excludesField.value = (preset.excludes || []).join('\n');
+      byId('compare-error').hidden = true;
+      await runCompare();
+    };
+    rescanButton.onclick = () => { runCompare().catch(showCompareError); };
+    saveButton.onclick = async () => {
+      try {
+        if (!bookmarkId) throw Error(t('Choose a bookmark to save a compare preset.'));
+        if (!localField.value.trim()) {
+          const fallback = layout.directory || await api['local-directory']();
+          if (fallback) localField.value = fallback;
+        }
+        const selected = presets.find(preset => preset.id === selectedPresetId);
+        const localPath = localField.value.trim();
+        const remotePath = remoteField.value.trim();
+        const folderName = localPath.split(/[\\/]/).filter(Boolean).at(-1) || remotePath.split('/').filter(Boolean).at(-1) || t('Compare preset');
+        const name = await askName(selected?.name || folderName, t('Save compare preset'));
+        if (name === undefined) return;
+        const preset = { ...(selected ? { id: selected.id } : {}), bookmarkId, name: name.trim(), localPath, remotePath, excludes: parseExcludes() };
+        const list = await api['mutate-compare-preset']({ action: 'save', preset });
+        setPresets(list);
+        const saved = presets.find(item => item.id === selected?.id) || [...presets].reverse().find(item => item.bookmarkId === bookmarkId && item.name === preset.name);
+        selectedPresetId = saved?.id || '';
+        renderPresetOptions();
+        byId('compare-error').hidden = true;
+      } catch (error) { showCompareError(error); }
+    };
+    deleteButton.onclick = async () => {
+      try {
+        if (!selectedPresetId) return;
+        const id = selectedPresetId;
+        const list = await api['mutate-compare-preset']({ action: 'remove', id });
+        setPresets(Array.isArray(list) ? list : presets.filter(item => item.id !== id));
+        selectedPresetId = '';
+        renderPresetOptions();
+        byId('compare-error').hidden = true;
+      } catch (error) { showCompareError(error); }
+    };
+    api['transfer-conflict-policy']().then(policy => { byId('compare-conflict-policy').value = policy; }).catch(() => {});
     dialog.classList.add('scanning');
     byId('compare-progress-count').textContent = t('Comparing folders');
-    const abort = () => api['compare-cancel'](requestId).catch(error => status(session, error.message, true));
-    byId('compare-cancel').onclick = () => { dialog.close(); void abort(); };
-    dialog.onclose = () => { if (activeCompareRequest === requestId) void abort(); };
-    api['transfer-conflict-policy']().then(policy => { byId('compare-conflict-policy').value = policy; }).catch(() => {});
     dialog.show();
-    let plan;
-    try {
-      plan = await api['compare-start'](source, destination, requestId);
-    } catch (error) {
-      if (dialog.open) { dialog.close(); throw error; }
-      return;
-    } finally {
-      activeCompareRequest = null;
-      dialog.classList.remove('scanning');
-      dialog.onclose = null;
-    }
-    if (!dialog.open) return;
-    rows.replaceChildren();
-    byId('compare-error').hidden = true;
-    const all = byId('compare-select-all');
-    const detailsToggle = byId('compare-details');
-    detailsToggle.textContent = t('Show details'); detailsToggle.setAttribute('aria-pressed', 'false');
-    detailsToggle.onclick = () => {
-      const open = detailsToggle.getAttribute('aria-pressed') !== 'true';
-      rows.querySelectorAll('details').forEach(detail => { detail.open = open; });
-      detailsToggle.setAttribute('aria-pressed', String(open));
-      detailsToggle.textContent = t(open ? 'Hide details' : 'Show details');
-    };
-    const summary = byId('compare-summary');
-    const actionable = plan.entries.filter(row => row.operation && row.operation !== 'conflict' && (row.source?.type === 'file' || row.source?.emptyDirectory));
-    const selectedCount = actionable.filter(row => row.selected).length;
-    const apply = byId('compare-apply');
-    apply.disabled = selectedCount === 0;
-    summary.textContent = `${plan.source} → ${plan.destination} · ${selectedCount} / ${actionable.length} ${t('items selected')}. ${t('Destination-only items are preserved.')}`;
-    const updateCount = () => {
-      const count = rows.querySelectorAll('input[type=checkbox]:checked').length;
-      apply.disabled = count === 0;
-      all.checked = count > 0 && count === actionable.length;
-      all.indeterminate = count > 0 && count < actionable.length;
-      all.disabled = actionable.length === 0;
-      summary.dataset.selection = `${count} / ${actionable.length}`;
-      summary.querySelector('.compare-selected-count')?.replaceChildren(document.createTextNode(`${count} / ${actionable.length} ${t('items selected')}`));
-    };
-    const instructions = document.createElement('span'); instructions.className = 'compare-selected-count'; instructions.textContent = `${selectedCount} / ${actionable.length} ${t('items selected')}`;
-    summary.replaceChildren(document.createTextNode(`${plan.source} → ${plan.destination} · `), instructions, document.createElement('br'), document.createTextNode(t('Destination-only items are preserved.')));
-    if (!plan.entries.some(entry => entry.reason !== 'probably-equal')) {
-      const empty = document.createElement('p'); empty.textContent = t('Folders are probably equal.'); rows.append(empty);
-    }
-    for (const entry of plan.entries) {
-      const row = document.createElement('div'); row.className = 'compare-row';
-      const selectable = entry.source?.type === 'file' || entry.source?.emptyDirectory;
-      const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = Boolean(entry.selected && selectable); checkbox.disabled = !entry.operation || entry.operation === 'conflict' || !selectable; checkbox.dataset.path = entry.relativePath; checkbox.id = `compare-item-${rows.childElementCount}`;
-      const name = document.createElement('label'); name.htmlFor = checkbox.id; name.className = 'compare-entry-name'; name.title = entry.relativePath;
-      if (entry.source?.type === 'directory') name.append(icon('folder'));
-      const filename = document.createElement('span'); filename.textContent = entry.relativePath; name.append(filename);
-      const status = document.createElement('span'); status.textContent = t(entry.reason);
-      const sizes = document.createElement('small'); sizes.className = 'compare-metadata';
-      const sourceInfo = entry.source ? `${t('Source')}: ${entry.source.type === 'directory' ? t('Folder') : formatFileSize(entry.source.size)} · ${entry.source.modifiedAt ? new Date(entry.source.modifiedAt).toLocaleString() : '—'}` : `${t('Source')}: —`;
-      const destinationInfo = entry.destination ? `${t('Destination')}: ${entry.destination.type === 'directory' ? t('Folder') : formatFileSize(entry.destination.size)} · ${entry.destination.modifiedAt ? new Date(entry.destination.modifiedAt).toLocaleString() : '—'}` : `${t('Destination')}: —`;
-      for (const info of [sourceInfo, destinationInfo]) {
-        const line = document.createElement('span');
-        line.textContent = info;
-        sizes.append(line);
-      }
-      const detail = document.createElement('details');
-      const heading = document.createElement('summary');
-      heading.textContent = t('Details');
-      detail.append(heading, sizes);
-      row.append(checkbox, name, status, detail); rows.append(row);
-      checkbox.addEventListener('change', updateCount);
-    }
-    all.onchange = () => { rows.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach(input => { input.checked = all.checked; }); updateCount(); };
-    updateCount();
-    apply.onclick = async () => {
-      const selected = [...rows.querySelectorAll('input:checked')].map(input => input.dataset.path);
-      if (!selected.length) { dialog.close(); return; }
-      apply.disabled = true;
-      byId('compare-error').hidden = true;
-      const applyRequest = crypto.randomUUID(); activeCompareRequest = applyRequest;
-      dialog.classList.add('scanning'); byId('compare-progress-count').textContent = t('Checking for changes');
-      const cancelApply = () => api['compare-cancel'](applyRequest).catch(error => status(session, error.message, true));
-      byId('compare-cancel').onclick = () => { dialog.close(); void cancelApply(); };
-      dialog.onclose = () => { if (activeCompareRequest === applyRequest) void cancelApply(); };
-      try {
-        const jobs = await api['compare-apply'](plan.id, selected, byId('compare-conflict-policy').value, applyRequest);
-        dialog.close();
-        if (jobs.length) {
-          showTransferDrawer();
-          renderTransferQueue(await api['transfer-list']());
-          status(session, queuedTransfersText(jobs.length));
-        }
-      } catch (error) {
-        if (dialog.open) { byId('compare-error').textContent = error.message; byId('compare-error').hidden = false; }
-      } finally {
-        activeCompareRequest = null; dialog.onclose = null; dialog.classList.remove('scanning'); updateCount();
-      }
-    };
+    await loadPresets();
+    await runCompare({ initial: true });
   } catch (error) { status(session, error.message, true); }
 }
 // The drawer lists only queued, running, paused, failed and interrupted work.
@@ -6098,16 +6438,28 @@ function autoUpdateTick() {
 }
 async function setWorkspaceColor(saved, color) {
   const normalized = validColor(color);
+  const cached = savedWorkspaceList.find(item => item.id === saved.id);
+  const previous = structuredClone(cached || saved);
+  const members = tabRecords.filter(tab => groupWorkspaceIds.get(tab.group) === saved.id)
+    .map(tab => ({ tab, groupColor: tab.groupColor, color: tab.color }));
   updateSavedWorkspaceColor(saved.id, normalized, saved.name);
-  syncLinkedWorkspaceColors({ forceResetOverrides: true });
+  syncLinkedWorkspaceColors({ workspaceId: saved.id, forceResetOverrides: true });
   try {
     await api['set-workspace-color'](saved.id, normalized);
-    await refreshWorkspaceLists();
   } catch (error) {
+    updateSavedWorkspaceColor(saved.id, savedWorkspaceColor(previous), saved.name);
+    const index = savedWorkspaceList.findIndex(item => item.id === saved.id);
+    if (index >= 0) savedWorkspaceList.splice(index, 1, ...(cached ? [previous] : []));
+    for (const { tab, groupColor, color } of members) {
+      tab.groupColor = groupColor;
+      tab.color = color;
+      syncTabColor(tab);
+    }
+    renderTabs();
     showError(error);
-    await refreshWorkspaceLists().catch(() => {});
-    syncLinkedWorkspaceColors({ forceResetOverrides: true });
+    return;
   }
+  await refreshWorkspaceLists().catch(showError);
 }
 async function setWorkspaceAutoUpdate(saved, enabled) {
   try {
@@ -6653,7 +7005,68 @@ function editTrigger(rule) {
   triggerForm.elements.once.checked = Boolean(rule?.once);
   triggerForm.elements.lineByLine.checked = Boolean(rule?.lineByLine);
   triggerEditorMessage.textContent = '';
+  clearTriggerPreview();
   updateTriggerActionFields();
+}
+const TRIGGER_LINE_SEND_DELAY_MS = 150;
+function clearTriggerPreview() {
+  const result = byId('trigger-preview-result');
+  if (!result) return;
+  result.hidden = true;
+  result.classList.remove('is-error');
+  result.replaceChildren();
+}
+function escapePreviewText(value) {
+  return String(value || '').replace(/\\/g, '\\\\').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/"/g, '\\"');
+}
+function previewLine(text, className) {
+  const element = document.createElement('div');
+  if (className) element.className = className;
+  element.textContent = text;
+  return element;
+}
+function renderTriggerPreview(resultBox, res, action) {
+  resultBox.replaceChildren();
+  resultBox.hidden = false;
+  resultBox.classList.toggle('is-error', !res?.ok);
+  if (!res?.ok) {
+    resultBox.textContent = res?.error || t('Preview failed.');
+    return;
+  }
+  const summary = previewLine(t('Matched {count} times · Would fire {fire} times')
+    .replace('{count}', String(res.matchCount))
+    .replace('{fire}', String(res.fireCount)), 'trigger-preview-summary');
+  if (res.skippedOnceCount > 0) {
+    summary.append(' · ' + t('{count} skipped (once)').replace('{count}', String(res.skippedOnceCount)));
+  }
+  resultBox.append(summary);
+  for (const event of res.events || []) {
+    if (!event.matched || !event.line) continue;
+    const row = document.createElement('div');
+    row.className = 'trigger-preview-matched';
+    const label = document.createElement('span');
+    label.className = 'trigger-preview-label';
+    label.textContent = t('Matched line:');
+    const code = document.createElement('code');
+    code.textContent = event.line;
+    row.append(label, ' ', code);
+    resultBox.append(row);
+  }
+  if (action === 'send' && res.payloadPreview) {
+    const preview = res.payloadPreview;
+    if (preview.mode === 'lines') {
+      const writes = (preview.writes || []).map((write, index) => `${index + 1}. "${escapePreviewText(write)}"`).join(' ');
+      resultBox.append(previewLine(t('{count} lines ({delay} ms apart): {lines}')
+        .replace('{count}', String((preview.writes || []).length))
+        .replace('{delay}', String(TRIGGER_LINE_SEND_DELAY_MS))
+        .replace('{lines}', writes), 'trigger-preview-payload'));
+    } else {
+      resultBox.append(previewLine(t('Single write: {payload}')
+        .replace('{payload}', `"${escapePreviewText(preview.payload)}"`), 'trigger-preview-payload'));
+    }
+  } else {
+    resultBox.append(previewLine(t('No text will be sent.'), 'trigger-preview-payload'));
+  }
 }
 function updateTriggerActionFields() {
   const action = triggerForm.elements.action.value;
@@ -6809,6 +7222,32 @@ byId('new-terminal-trigger').addEventListener('click', () => {
 });
 byId('close-trigger-editor').addEventListener('click', () => triggerEditor.close());
 byId('cancel-trigger-editor').addEventListener('click', () => triggerEditor.close());
+byId('run-trigger-preview').addEventListener('click', async () => {
+  const resultBox = byId('trigger-preview-result');
+  const runButton = byId('run-trigger-preview');
+  runButton.disabled = true;
+  resultBox.hidden = false;
+  resultBox.classList.remove('is-error');
+  resultBox.textContent = t('Checking preview…');
+  const action = triggerForm.elements.action.value;
+  const lineByLine = Boolean(triggerForm.elements.lineByLine.checked);
+  try {
+    const res = await api['preview-terminal-trigger']({
+      pattern: triggerForm.elements.pattern.value,
+      action,
+      response: triggerForm.elements.response.value,
+      once: Boolean(triggerForm.elements.once.checked),
+      lineByLine,
+      sample: byId('trigger-preview-sample').value,
+      splitChunks: Boolean(byId('trigger-preview-chunks').checked),
+    });
+    renderTriggerPreview(resultBox, res, action);
+  } catch (error) {
+    resultBox.replaceChildren();
+    resultBox.classList.add('is-error');
+    resultBox.textContent = error.message || t('Preview failed.');
+  } finally { runButton.disabled = false; }
+});
 triggerDialog.addEventListener('close', () => { triggerSession = undefined; });
 triggerForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -6879,13 +7318,26 @@ function renderSnippetFilterOptions() {
   snippetFilterSelect.value = nextValue;
 }
 function canPasteSnippet() {
-  return Boolean(snippetSession && snippetSession.mode !== 'sftp' && snippetSession.ready && sessions.has(snippetSession.id));
+  return Boolean(snippetSession && snippetSession.mode !== 'sftp' && snippetSession.ready && !snippetSession.closed && sessions.has(snippetSession.id));
+}
+// Concise action summary for a snippet and its target terminal: the target label and, for Send line by line, the
+// non-empty line count that will be typed one line at a time.
+function snippetRunSummary(snippet, targetSession) {
+  if (!snippet || !targetSession) return '';
+  const label = typeof sessionDisplayLabel === 'function' ? sessionDisplayLabel(targetSession) : '';
+  const target = label || targetSession.input?.label || targetSession.input?.host || t('Terminal');
+  if (snippet.lineByLine) {
+    const lines = splitSendLines(snippet.command).length;
+    return t('Run') + ' · ' + target + ' · ' + lines + ' ' + t(lines === 1 ? 'line' : 'lines');
+  }
+  return t('Paste into {target}').replace('{target}', target);
 }
 function updateSnippetHint() {
   const hint = byId('snippet-hint');
   if (canPasteSnippet()) {
-    const target = snippetSession.input?.label || snippetSession.input?.host || '';
-    hint.textContent = t('Paste into {target}').replace('{target}', target);
+    const selected = snippetActive?.isConnected ? snippetActive.snippet : undefined;
+    const summary = selected ? snippetRunSummary(selected, snippetSession) : '';
+    hint.textContent = summary || t('Paste into {target}').replace('{target}', sessionDisplayLabel(snippetSession) || snippetSession.input?.label || snippetSession.input?.host || '');
   } else if (snippetSession) {
     hint.textContent = t('Connection snippets are shown here. Copy, edit, or remove them from this list. Open an SSH terminal to paste directly.');
   } else {
@@ -6920,7 +7372,7 @@ function setSnippetStatus(text) {
   snippetStatus.textContent = text || '';
   snippetStatus.hidden = !text;
 }
-// The highlighted row is announced through aria-activedescendant; keyboard focus stays in the search field.
+// Announce the highlighted snippet while keeping focus in the search field.
 function highlightSnippet(row) {
   snippetActive = row;
   for (const item of snippetList.children) {
@@ -6929,8 +7381,9 @@ function highlightSnippet(row) {
     if (current) item.setAttribute('aria-current', 'true');
     else item.removeAttribute('aria-current');
   }
-  snippetSearch.setAttribute('aria-activedescendant', row ? row.id : '');
+  byId('snippet-selection').textContent = row?.snippet.name || '';
   row?.scrollIntoView({ block: 'nearest' });
+  updateSnippetHint();
 }
 function filterSnippets() {
   setSnippetStatus('');
@@ -6946,7 +7399,6 @@ function filterSnippets() {
   const empty = byId('snippet-empty');
   empty.hidden = ranked.length > 0;
   empty.textContent = rows.length ? t('No matching snippets.') : t('No snippets yet. Click Add to create one.');
-  snippetSearch.setAttribute('aria-expanded', String(ranked.length > 0));
   highlightSnippet(query && ranked[0] ? ranked[0].row : undefined);
 }
 snippetSearch.addEventListener('input', filterSnippets);
@@ -6983,18 +7435,95 @@ const LINE_SEND_DELAY_MS = 150;
 function splitSendLines(text) {
   return String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(line => line.trim() !== '');
 }
+// The small progress pill inside a terminal pane's session tools while a lineByLine snippet is running.
+function renderSnippetRunIndicator(session, state) {
+  const slot = session.snippetRunSlot;
+  if (!slot) return;
+  if (!state.pill || !state.pill.isConnected) {
+    const doc = slot.ownerDocument;
+    if (!doc) return;
+    const pill = doc.createElement('div');
+    pill.className = 'snippet-run-pill';
+    pill.setAttribute('role', 'status');
+    pill.setAttribute('aria-live', 'polite');
+    const text = doc.createElement('span');
+    text.className = 'snippet-run-progress';
+    const stop = doc.createElement('button');
+    stop.type = 'button';
+    stop.className = 'snippet-run-stop';
+    const stopLabel = typeof t === 'function' ? t('Stop') : 'Stop';
+    stop.textContent = stopLabel;
+    stop.title = stopLabel;
+    stop.setAttribute('aria-label', stopLabel);
+    stop.addEventListener('click', () => state.cancel?.());
+    pill.append(text, stop);
+    slot.replaceChildren(pill);
+    state.pill = pill;
+    state.pillText = text;
+  }
+  const sending = typeof t === 'function' ? t('Sending') : 'Sending';
+  state.pillText.textContent = sending + ' ' + state.current + '/' + state.total + '…';
+  state.pill.dataset.current = String(state.current);
+  state.pill.dataset.total = String(state.total);
+}
+function removeSnippetRunIndicator(state) {
+  if (!state) return;
+  state.pill?.remove();
+  state.pill = null;
+  state.pillText = null;
+}
 // Types a multiline snippet one line at a time through api.input so no bracketed paste wraps the whole command.
+// Runs serialize per session. A run can be cancelled from its in-pane Stop button; cancellation settles the pending
+// delay at once, removes the pill and invalidates any runs queued behind it.
 function sendSnippetLines(session, text, delayMs = LINE_SEND_DELAY_MS) {
   const lines = splitSendLines(text);
   if (!lines.length) return;
+  const generation = session.snippetRunGeneration || 0;
   const alive = () => sessions.get(session.id) === session && session.mode !== 'sftp' && session.ready && !session.closed;
-  const sendAt = index => {
-    if (!alive()) return;
-    Promise.resolve(api.input(session.id, lines[index] + '\r')).catch(error => status(session, error.message, true));
-    if (index + 1 < lines.length) setTimeout(() => sendAt(index + 1), delayMs);
+  const run = async () => {
+    if (!alive() || (session.snippetRunGeneration || 0) !== generation) return;
+    const total = lines.length;
+    const state = {
+      aborted: false, timer: null, wake: null, cancel: null, pill: null, pillText: null,
+      remaining: total, total, current: 1, generation,
+    };
+    state.cancel = () => {
+      if (state.aborted) return;
+      state.aborted = true;
+      session.snippetRunGeneration = (session.snippetRunGeneration || 0) + 1;
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      state.wake?.();
+      state.wake = null;
+      if (session.activeSnippetRun === state) session.activeSnippetRun = null;
+      removeSnippetRunIndicator(state);
+    };
+    session.activeSnippetRun = state;
+    const wait = ms => new Promise(resolve => {
+      if (state.aborted) { resolve(); return; }
+      state.wake = resolve;
+      state.timer = setTimeout(() => { state.timer = null; state.wake = null; resolve(); }, ms);
+    });
+    try {
+      if (total >= 2) renderSnippetRunIndicator(session, state);
+      for (const [index, line] of lines.entries()) {
+        if (state.aborted) return;
+        if (index) await wait(delayMs);
+        if (state.aborted || !alive()) return;
+        state.current = index + 1;
+        state.remaining = total - index;
+        if (total >= 2) renderSnippetRunIndicator(session, state);
+        await api.input(session.id, line + '\r');
+        state.remaining = total - index - 1;
+      }
+    } finally {
+      if (session.activeSnippetRun === state) session.activeSnippetRun = null;
+      removeSnippetRunIndicator(state);
+    }
   };
-  sendAt(0);
+  session.snippetRun = (session.snippetRun || Promise.resolve()).then(run)
+    .catch(error => status(session, error.message, true));
   session.terminal.focus();
+  return session.snippetRun;
 }
 // Pastes into the connection when one is ready; otherwise the snippet can only be edited.
 function runSnippet(snippet) {
@@ -7087,7 +7616,7 @@ async function removeSnippet(snippet) {
 }
 function openSnippetMenu(snippet) {
   const entries = [
-    ...(canPasteSnippet() ? [[t('Paste'), () => runSnippet(snippet)]] : []),
+    ...(canPasteSnippet() ? [[t(snippet.lineByLine ? 'Run' : 'Paste'), () => runSnippet(snippet)]] : []),
     [t('Copy Command'), () => copySnippetCommand(snippet)],
     [t('Edit Snippet…'), () => openSnippetEditor(snippet)],
     [t('Duplicate Snippet…'), () => duplicateSnippet(snippet)],
@@ -7129,20 +7658,19 @@ async function refreshSnippets() {
     text.append(title, badges, preview);
     row.append(text);
     if (canPasteSnippet()) {
-      const paste = button(t('Paste'), () => runSnippet(snippet));
+      const target = sessionDisplayLabel(snippetSession) || snippetSession.input?.label || snippetSession.input?.host || snippetSession.id;
+      const paste = button(snippet.lineByLine ? t('Run') : t('Paste'), () => runSnippet(snippet));
       paste.className = 'paste-snippet snippet-action-btn';
-      paste.title = t('Paste into terminal');
-      paste.setAttribute('aria-label', t('Paste into terminal'));
+      const description = snippet.lineByLine ? t('Run') + ' · ' + target : t('Paste into terminal');
+      paste.title = description;
+      paste.setAttribute('aria-label', description);
       row.append(paste);
     }
-    const duplicate = button(t('Duplicate'), () => duplicateSnippet(snippet).catch(showError));
-    duplicate.className = 'snippet-duplicate snippet-action-btn';
-    duplicate.title = t('Duplicate Snippet…');
     const copyTo = button(t('Copy to…'), () => copySnippetToTarget(snippet, false).catch(showError));
     copyTo.className = 'snippet-copy snippet-action-btn';
     copyTo.title = t('Copy to Bookmark…');
-    row.append(duplicate, copyTo,
-      iconButton('edit', 'Edit snippet', () => openSnippetEditor(snippet)), iconButton('trash', 'Remove snippet', () => removeSnippet(snippet)),
+    row.append(copyTo,
+      iconButton('edit', 'Edit snippet', () => openSnippetEditor(snippet)),
       iconButton('more', 'More actions', () => openSnippetMenu(snippet)));
     row.addEventListener('click', event => { if (!event.target.closest('button')) highlightSnippet(row); });
     row.addEventListener('contextmenu', event => { event.preventDefault(); openSnippetMenu(snippet); });
@@ -7230,7 +7758,9 @@ api.onCommand(command => {
   if (command === 'open-config') { byId('rail-config').click(); return; }
   if (command === 'preferences') { openPreferences(); return; }
   // A blocking dialog (a confirmation, the snippets list) keeps these two shortcuts from acting on the pane behind it.
-  const blocked = Boolean(document.querySelector('dialog[open][data-blocking]'));
+  const blockedDialog = document.querySelector('dialog[open][data-blocking]');
+  const blocked = Boolean(blockedDialog);
+  if (command === 'open-switcher') { if (!blockedDialog || blockedDialog === sessionSwitcherDialog) showSessionSwitcher(); return; }
   if (command === 'close-tab') { if (session && !blocked) requestCloseTab(session.tabRecord).catch(showError); return; }
   if (command === 'force-reconnect') { if (session && !blocked) forceReconnect(session).catch(showError); return; }
   if (session?.mode === 'sftp' && command === 'find') { session.showFileFilter?.(); return; }

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
+const { previewTrigger } = require('../terminal-triggers.cjs');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch {}
 
@@ -55,6 +56,10 @@ function stubBridge() {
         return Promise.resolve(null);
       }
       if (name === 'set-terminal-trigger-enabled' || name === 'remove-terminal-trigger') return Promise.resolve(null);
+      if (name === 'preview-terminal-trigger') {
+        window.__previewInput = args[0];
+        return Promise.resolve(window.__previewResult ?? { ok: false, error: 'No preview stub result' });
+      }
       if (name in defaults) return Promise.resolve(defaults[name]);
       return Promise.resolve(null);
     };
@@ -293,6 +298,109 @@ test('the line-by-line badge keeps a compact size for short and long trigger tit
     assert.ok(badge.left >= badge.rowLeft - 1, `${label}-title badge overflows row on the left`);
     assert.ok(badge.right <= badge.rowRight + 1, `${label}-title badge overflows row on the right`);
   }
+}));
+
+test('the trigger editor preview runs a dry-run and shows matches, once skips and exact send payload', t => withPage(t, async page => {
+  await openTriggers(page, [
+    { id: 'r1', name: 'Auto TMOUT', pattern: 'Last login:', action: 'send', response: 'TMOUT=0', once: true },
+  ]);
+  const sample = 'welcome 😀\n---\nLast login: ok\n---\nLast login: again\n';
+  const expected = previewTrigger({ pattern: 'Last login:', action: 'send', response: 'TMOUT=0', once: true, lineByLine: false },
+    sample.split(/\r?\n---\r?\n/));
+  const result = await page.evaluate(async ({ sample, expected }) => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    window.__previewResult = expected;
+    document.querySelector('#terminal-trigger-rules button[aria-label="Edit trigger"]').click();
+    await wait(20);
+    const panel = document.querySelector('#terminal-trigger-editor details.trigger-preview-panel');
+    const summary = panel.querySelector('summary');
+    const sampleField = document.getElementById('trigger-preview-sample');
+    const chunkBox = document.getElementById('trigger-preview-chunks');
+    const run = document.getElementById('run-trigger-preview');
+    panel.open = true;
+    sampleField.value = sample;
+    chunkBox.checked = true;
+    const hiddenBefore = document.getElementById('trigger-preview-result').hidden;
+    const inputCallsBefore = window.__calls.filter(call => call.name === 'input').length;
+    run.click();
+    await wait(30);
+    const box = document.getElementById('trigger-preview-result');
+    const afterEdit = { text: box.textContent, hidden: box.hidden, isError: box.classList.contains('is-error') };
+    document.getElementById('cancel-trigger-editor').click();
+    await wait(10);
+    window.__previewResult = { ok: false, error: 'invalid regex: missing )' };
+    document.querySelector('#terminal-trigger-rules button[aria-label="Edit trigger"]').click();
+    await wait(20);
+    const clearedOnOpen = { text: box.textContent, hidden: box.hidden };
+    document.getElementById('run-trigger-preview').click();
+    await wait(30);
+    const errorRender = { text: box.textContent, isError: box.classList.contains('is-error'), color: getComputedStyle(box).color };
+    return {
+      summaryText: summary.textContent.trim(), placeholder: sampleField.getAttribute('placeholder'),
+      runText: run.textContent.trim(), hiddenBefore, inputCallsBefore, previewInput: window.__previewInput,
+      afterEdit, clearedOnOpen, errorRender,
+      inputCallsAfter: window.__calls.filter(call => call.name === 'input').length,
+    };
+  }, { sample, expected });
+  assert.equal(result.summaryText, 'Preview with sample output');
+  assert.equal(result.placeholder, 'Paste sample terminal output…');
+  assert.equal(result.runText, 'Run preview');
+  assert.equal(result.hiddenBefore, true);
+  assert.equal(result.inputCallsBefore, 0);
+  assert.equal(result.previewInput.pattern, 'Last login:');
+  assert.equal(result.previewInput.action, 'send');
+  assert.equal(result.previewInput.response, 'TMOUT=0');
+  assert.equal(result.previewInput.once, true);
+  assert.equal(result.previewInput.lineByLine, false);
+  assert.equal(result.previewInput.sample, sample);
+  assert.equal(result.previewInput.splitChunks, true);
+  assert.equal(result.afterEdit.hidden, false);
+  assert.equal(result.afterEdit.isError, false);
+  assert.match(result.afterEdit.text, /Matched 2 times/);
+  assert.match(result.afterEdit.text, /Would fire 1 time/);
+  assert.match(result.afterEdit.text, /1 skipped \(once\)/);
+  assert.ok(result.afterEdit.text.includes('Last login: ok'));
+  assert.ok(result.afterEdit.text.includes('Last login: again'));
+  assert.ok(result.afterEdit.text.includes('Single write: "TMOUT=0\\r"'));
+  assert.equal(result.clearedOnOpen.text, '');
+  assert.equal(result.clearedOnOpen.hidden, true);
+  assert.ok(result.errorRender.text.includes('invalid regex: missing )'));
+  assert.equal(result.errorRender.isError, true);
+  assert.notEqual(result.errorRender.color, 'rgb(37, 38, 38)');
+  assert.equal(result.inputCallsAfter, 0, 'preview never sends terminal input');
+}));
+
+test('the trigger preview shows line-by-line writes and notify sends no text', t => withPage(t, async page => {
+  await openTriggers(page, [
+    { id: 'r1', name: 'Multi', pattern: 'ready', action: 'send', response: 'echo 1\necho 2', lineByLine: true },
+    { id: 'r2', name: 'Notice', pattern: 'done', action: 'notify', response: '' },
+  ]);
+  const sendExpected = previewTrigger({ pattern: 'ready', action: 'send', response: 'echo 1\necho 2', lineByLine: true }, 'ready\n');
+  const notifyExpected = previewTrigger({ pattern: 'done', action: 'notify', response: '' }, 'done\n');
+  const result = await page.evaluate(async ({ sendExpected, notifyExpected }) => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const rows = () => [...document.querySelectorAll('#terminal-trigger-rules .snippet-row')];
+    const box = document.getElementById('trigger-preview-result');
+    const runWith = async (rowIndex, expected) => {
+      window.__previewResult = expected;
+      rows()[rowIndex].querySelector('button[aria-label="Edit trigger"]').click();
+      await wait(20);
+      document.querySelector('#terminal-trigger-editor details.trigger-preview-panel').open = true;
+      document.getElementById('trigger-preview-sample').value = 'ready\ndone\n';
+      document.getElementById('run-trigger-preview').click();
+      await wait(30);
+      const text = box.textContent;
+      document.getElementById('cancel-trigger-editor').click();
+      await wait(10);
+      return text;
+    };
+    const sendText = await runWith(0, sendExpected);
+    const notifyText = await runWith(1, notifyExpected);
+    return { sendText, notifyText, lineByLineCalls: window.__calls.filter(call => call.name === 'preview-terminal-trigger').length };
+  }, { sendExpected, notifyExpected });
+  assert.ok(result.sendText.includes('2 lines (150 ms apart): 1. "echo 1\\r" 2. "echo 2\\r"'), result.sendText);
+  assert.ok(result.notifyText.includes('No text will be sent.'), result.notifyText);
+  assert.equal(result.lineByLineCalls, 2);
 }));
 
 test('editing a scoped trigger keeps its original scope even without an open session', t => withPage(t, async page => {

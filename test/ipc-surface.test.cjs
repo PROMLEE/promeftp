@@ -61,8 +61,10 @@ test('preferences allow-list only names handled methods', () => {
 // then 127 with the regex helper channels (check-auth-question, build-auth-pattern).
 // then 128 with remote-pane-focus (enables the File > Force Reconnect item while a remote pane is focused).
 // then 130 with copy-snippet and copy-sftp-favorite (duplicate/copy/move snippets and SFTP path favorites).
+// then 131 with preview-terminal-trigger (read-only Trigger Editor dry-run preview).
+// then 133 with compare-presets and mutate-compare-preset (saved folder-compare presets).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (130 handlers)', () => {
-  assert.equal(handledSet.size, 130);
-  assert.equal(exposedSet.size, 130);
+test('the surface sizes match the current app (133 handlers)', () => {
+  assert.equal(handledSet.size, 133);
+  assert.equal(exposedSet.size, 133);
 });

@@ -128,7 +128,7 @@
       </div>
       <p id="message" role="status"></p>
     </form>
-    <dialog id="compare-dialog" class="compare-dialog" data-blocking><form method="dialog"><header><strong data-i18n="Folder comparison">Folder comparison</strong><button value="cancel" data-i18n-title="Close" aria-label="Close">×</button></header><div class="compare-progress" role="status"><span id="compare-progress-count"></span> <button id="compare-cancel" type="button" data-i18n="Cancel comparison">Cancel comparison</button></div><p id="compare-summary"></p><label class="compare-conflict"><span data-i18n="When a destination file exists">When a destination file exists</span><select id="compare-conflict-policy"><option value="ask" data-i18n="Ask each time">Ask each time</option><option value="skip" data-i18n="Skip existing">Skip existing</option><option value="replace" data-i18n="Replace existing">Replace existing</option><option value="replace-if-newer" data-i18n="Replace if newer">Replace if newer</option><option value="keep-both" data-i18n="Keep both">Keep both</option></select></label><p id="compare-error" role="alert" hidden></p><div class="compare-heading"><input id="compare-select-all" type="checkbox" aria-label="Select all" data-i18n-title="Select all"><span data-i18n="Name">Name</span><span data-i18n="Difference">Difference</span><button id="compare-details" type="button" aria-pressed="false" data-i18n="Show details">Show details</button></div><div id="compare-rows"></div><footer><button value="cancel" data-i18n="Cancel">Cancel</button><button id="compare-apply" type="button" class="primary" data-i18n="Queue selected">Queue selected</button></footer></form></dialog>
+    <dialog id="compare-dialog" class="compare-dialog" data-blocking><form method="dialog"><header><strong data-i18n="Folder comparison">Folder comparison</strong><button value="cancel" data-i18n-title="Close" aria-label="Close">×</button></header><div class="compare-preset-bar"><label class="compare-preset-picker"><span data-i18n="Compare preset">Compare preset</span><select id="compare-preset-select"><option value="">Custom</option></select></label><button id="compare-save-preset" type="button" data-i18n="Save preset…">Save preset…</button><button id="compare-delete-preset" type="button" disabled data-i18n="Delete preset">Delete preset</button><button id="compare-rescan" type="button" data-i18n="Re-scan">Re-scan</button></div><div class="compare-path-bar"><label><span data-i18n="Local folder">Local folder</span><input id="compare-local-path" type="text" maxlength="1024" spellcheck="false"></label><label><span data-i18n="Remote folder">Remote folder</span><input id="compare-remote-path" type="text" maxlength="1024" spellcheck="false"></label></div><details class="compare-excludes-panel"><summary data-i18n="Excludes">Excludes</summary><label><span data-i18n="Exclude globs (one per line)">Exclude globs (one per line)</span><textarea id="compare-excludes" rows="2" placeholder="node_modules&#10;*.log&#10;.DS_Store" spellcheck="false"></textarea></label></details><div class="compare-progress" role="status"><span id="compare-progress-count"></span> <button id="compare-cancel" type="button" data-i18n="Cancel comparison">Cancel comparison</button></div><p id="compare-summary"></p><label class="compare-conflict"><span data-i18n="When a destination file exists">When a destination file exists</span><select id="compare-conflict-policy"><option value="ask" data-i18n="Ask each time">Ask each time</option><option value="skip" data-i18n="Skip existing">Skip existing</option><option value="replace" data-i18n="Replace existing">Replace existing</option><option value="replace-if-newer" data-i18n="Replace if newer">Replace if newer</option><option value="keep-both" data-i18n="Keep both">Keep both</option></select></label><p id="compare-error" role="alert" hidden></p><div class="compare-heading"><input id="compare-select-all" type="checkbox" aria-label="Select all" data-i18n-title="Select all"><span data-i18n="Name">Name</span><span data-i18n="Difference">Difference</span><button id="compare-details" type="button" aria-pressed="false" data-i18n="Show details">Show details</button></div><div id="compare-rows"></div><footer><button value="cancel" data-i18n="Cancel">Cancel</button><button id="compare-apply" type="button" class="primary" data-i18n="Queue selected">Queue selected</button></footer></form></dialog>
     <dialog id="transfer-conflict-dialog" data-blocking><form method="dialog"><h3 id="transfer-conflict-title"></h3><p id="transfer-conflict-detail"></p><dl class="transfer-conflict-files"><dt data-i18n="Existing">Existing</dt><dd id="transfer-conflict-existing"></dd><dt data-i18n="Incoming">Incoming</dt><dd id="transfer-conflict-incoming"></dd></dl><label class="settings-check" id="transfer-conflict-all-row"><input type="checkbox" id="transfer-conflict-all"><span id="transfer-conflict-all-label"></span></label><label class="settings-check"><input type="checkbox" id="transfer-conflict-remember"><span data-i18n="Remember this choice">Remember this choice</span></label><p class="settings-note" id="transfer-conflict-remember-note" hidden data-i18n="You can change this in Settings > General.">You can change this in Settings > General.</p><div class="transfer-conflict-actions"><button type="button" data-conflict-choice="skip" data-i18n="Skip">Skip</button><button type="button" data-conflict-choice="keep-both" data-i18n="Keep both">Keep both</button><button type="button" data-conflict-choice="replace-if-newer" data-i18n="Replace if newer">Replace if newer</button><button type="button" data-conflict-choice="replace" class="primary" data-i18n="Replace">Replace</button></div></form></dialog>
     <button id="transfer-drawer-resize" class="transfer-drawer-resize" type="button" role="separator" aria-orientation="horizontal" aria-label="Resize transfer panel" aria-valuemin="120" aria-valuemax="80" aria-valuenow="0" hidden></button>
     <section id="transfer-drawer" hidden aria-label="Transfers">
@@ -183,6 +183,12 @@
   <input id="split-host-search" type="search" placeholder="Find a host" aria-label="Find a split host">
   <div id="split-host-list"></div>
 </dialog>
+<dialog id="session-switcher-dialog" data-blocking aria-labelledby="session-switcher-title">
+  <div class="dialog-heading"><h2 id="session-switcher-title">Switch Session</h2><button type="button" id="close-session-switcher" data-icon="close" title="Close" aria-label="Close"></button></div>
+  <input id="session-switcher-search" type="search" role="searchbox" placeholder="Search tabs, workspaces, hosts, paths…" aria-controls="session-switcher-list">
+  <div id="session-switcher-list" class="session-switcher-list" role="listbox"></div>
+  <p id="session-switcher-empty" class="empty" hidden>No matching sessions.</p>
+</dialog>
 <dialog id="workspaces-dialog">
   <div class="dialog-heading"><h2>Workspaces</h2><div class="dialog-heading-actions"><button type="button" id="add-workspace-folder" data-icon="folderPlus" title="New workspace folder" aria-label="New workspace folder"></button><button type="button" id="close-workspaces" data-icon="close" title="Close" aria-label="Close"></button></div></div>
   <div id="workspace-list"></div>
@@ -196,10 +202,11 @@
 <dialog id="snippets-dialog" data-blocking aria-labelledby="snippets-title">
   <div class="dialog-heading"><h2 id="snippets-title">Snippets</h2><div class="dialog-heading-actions"><button type="button" id="add-snippet" class="primary">Add</button><button type="button" id="close-snippets" data-icon="close" title="Close" aria-label="Close"></button></div></div>
   <div class="snippet-toolbar">
-    <input id="snippet-search" type="search" role="combobox" aria-expanded="true" aria-controls="snippet-list" aria-autocomplete="list" placeholder="Find a snippet" aria-label="Find a snippet">
+    <input id="snippet-search" type="search" aria-controls="snippet-list" placeholder="Find a snippet" aria-label="Find a snippet">
     <select id="snippet-filter" aria-label="Snippet scope"></select>
   </div>
-  <p id="snippet-status" class="snippet-status" role="status" aria-live="polite" hidden></p>
+  <div class="snippet-status-slot"><p id="snippet-status" class="snippet-status" role="status" aria-live="polite" hidden></p></div>
+  <span id="snippet-selection" role="status" aria-live="polite"></span>
   <div id="snippet-list" role="list" aria-label="Snippets"></div>
   <p id="snippet-empty" role="status" hidden></p>
   <p id="snippet-hint"></p>
@@ -234,6 +241,15 @@
     <label>Apply to<select name="scope"><option value="session">This connection</option><option value="global">All sessions</option></select></label>
     <label class="checkbox-row"><input type="checkbox" name="once"> <span>Run once per session</span></label>
     <label class="checkbox-row trigger-send-only"><input type="checkbox" name="lineByLine"> <span>Send line by line</span></label>
+    <details class="trigger-preview-panel">
+      <summary>Preview with sample output</summary>
+      <div class="trigger-preview-body">
+        <label>Sample terminal output<textarea id="trigger-preview-sample" rows="3" placeholder="Paste sample terminal output…" spellcheck="false"></textarea></label>
+        <label class="checkbox-row"><input type="checkbox" id="trigger-preview-chunks"> <span>Simulate chunks separated by ---</span></label>
+        <button id="run-trigger-preview" type="button">Run preview</button>
+        <div id="trigger-preview-result" class="trigger-preview-result" role="status" aria-live="polite" hidden></div>
+      </div>
+    </details>
     <p id="trigger-editor-message" role="status"></p>
     <div class="actions"><button id="cancel-trigger-editor" type="button">Cancel</button><button class="primary">Save Trigger</button></div>
   </form>

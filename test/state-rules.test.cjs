@@ -190,3 +190,61 @@ test('workspaceColor keeps a #rrggbb value and drops anything else', () => {
   assert.equal(rules.workspaceColor('#fff'), undefined);
   assert.equal(rules.workspaceColor(undefined), undefined);
 });
+
+test('comparePreset validates and normalizes a saved compare preset', () => {
+  const preset = rules.comparePreset({
+    bookmarkId: ' b1 ', name: '  Deploy  ', localPath: ' /Users/example/site/ ', remotePath: ' /srv//www/ ',
+    excludes: [' node_modules ', '', '*.log', 'build\\out'],
+  }, []);
+  assert.match(preset.id, /^[0-9a-f-]{36}$/i);
+  assert.deepEqual({ ...preset, id: 'generated' }, {
+    id: 'generated', bookmarkId: 'b1', name: 'Deploy', localPath: '/Users/example/site', remotePath: '/srv/www', excludes: ['node_modules', '*.log', 'build/out'],
+  });
+  const kept = rules.comparePreset({ id: ' preset-1 ', bookmarkId: 'b1', name: 'Root', localPath: '/tmp', remotePath: '/' }, new Set(['preset-1']));
+  assert.equal(kept.id, 'preset-1');
+  assert.deepEqual(kept.excludes, []);
+  assert.equal(rules.comparePreset({ bookmarkId: 'b1', name: 'No excludes', localPath: '/tmp/a', remotePath: '/srv/a' }, ['other']).excludes.length, 0);
+});
+
+test('comparePreset rejects missing bookmarks, names, non-absolute paths and invalid excludes', () => {
+  const base = { bookmarkId: 'b1', name: 'Good', localPath: '/tmp/a', remotePath: '/srv/a', excludes: [] };
+  assert.throws(() => rules.comparePreset(null), { message: 'Invalid compare preset.' });
+  assert.throws(() => rules.comparePreset({ ...base, bookmarkId: '' }), /Choose a bookmark/);
+  assert.throws(() => rules.comparePreset({ ...base, bookmarkId: 'b'.repeat(65) }), /Choose a bookmark/);
+  assert.throws(() => rules.comparePreset({ ...base, name: '   ' }), /Enter a compare preset name/);
+  assert.throws(() => rules.comparePreset({ ...base, name: 'n'.repeat(81) }), /Enter a compare preset name/);
+  assert.equal(rules.comparePreset({ ...base, name: 'n'.repeat(80) }).name.length, 80);
+  for (const localPath of ['', 'relative/path', 12, '/tmp/' + 'x'.repeat(1024), '/tmp/with\0null']) {
+    assert.throws(() => rules.comparePreset({ ...base, localPath }), /local folder path/, String(localPath));
+  }
+  for (const remotePath of ['', 'srv/relative', '/srv/../etc', '/srv/with\0null', '/' + 'x'.repeat(1024)]) {
+    assert.throws(() => rules.comparePreset({ ...base, remotePath }), /remote folder path/, String(remotePath));
+  }
+  for (const excludes of [['../secret'], ['/abs/path'], ['a'.repeat(129)], Array.from({ length: 33 }, (_, i) => `p${i}`)]) {
+    assert.throws(() => rules.comparePreset({ ...base, excludes }), /Exclude patterns|at most 32/, JSON.stringify(excludes).slice(0, 60));
+  }
+  for (const id of ['x'.repeat(65), 'bad\0id', '   ']) {
+    assert.throws(() => rules.comparePreset({ ...base, id }), { message: 'Invalid compare preset id.' });
+  }
+});
+
+test('preset mutations validate queued state and forget changed bookmark endpoints', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+  const handlers = {};
+  const state = { profiles: [{ id: 'b1', host: 'server' }] };
+  const next = { profiles: [] };
+  for (const name of ['save-profile', 'mutate-compare-preset']) {
+    const code = source.slice(source.indexOf("handle('" + name + "'")).split('\n});')[0] + '\n});';
+    new Function('handle', 'state', 'updateState', 'profile', 'stateRules', code)(
+      (key, fn) => { handlers[key] = fn; }, state, fn => Promise.resolve().then(() => fn(next)), x => x, rules);
+  }
+  const preset = { bookmarkId: 'b1', name: 'site', localPath: '/tmp/a', remotePath: '/srv/a' };
+  await assert.rejects(handlers['mutate-compare-preset']({ action: 'save', preset }), /Bookmark no longer exists/);
+  assert.deepEqual(next.comparePresets, []);
+  for (const key of ['host', 'hostname', 'username', 'port', 'configPath', 'usesAlias', 'label']) {
+    next.profiles = [...state.profiles];
+    next.comparePresets = [preset, { bookmarkId: 'b2' }];
+    await handlers['save-profile']({ ...state.profiles[0], [key]: 'changed' });
+    assert.deepEqual(next.comparePresets.map(p => p.bookmarkId), key === 'label' ? ['b1', 'b2'] : ['b2']);
+  }
+});

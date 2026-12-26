@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { compileTrigger, scanTriggers, splitSendLines, LINE_SEND_DELAY_MS } = require('../terminal-triggers.cjs');
+const { compileTrigger, scanTriggers, splitSendLines, formatTriggerPayload, previewTrigger, LINE_SEND_DELAY_MS } = require('../terminal-triggers.cjs');
 const stateRules = require('../state-rules.cjs');
 
 const root = path.join(__dirname, '..');
@@ -13,10 +13,10 @@ const mainSource = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
 const helperStart = mainSource.indexOf('// TERMINAL_TRIGGER_HELPERS_START');
 const helperEnd = mainSource.indexOf('// TERMINAL_TRIGGER_HELPERS_END');
 const sessionMap = new Map();
-const helpers = new Function('compileTrigger', 'scanTriggers', 'stateRules', 'randomUUID', 'splitSendLines', 'sessions',
+const helpers = new Function('compileTrigger', 'scanTriggers', 'stateRules', 'randomUUID', 'splitSendLines', 'formatTriggerPayload', 'sessions',
   'setTimeout', 'clearTimeout', 'LINE_SEND_DELAY_MS', mainSource.slice(helperStart, helperEnd)
   + '\nreturn { appendPendingTriggerOutput, clearPendingTriggerOutput, takePendingTriggerOutput, handleTriggerEvent, saveTriggerInState, scanTriggerOutput, sendLinesSequentially, clearPendingLineTimers };')(
-  compileTrigger, scanTriggers, stateRules, randomUUID, splitSendLines, sessionMap, setTimeout, clearTimeout, LINE_SEND_DELAY_MS,
+  compileTrigger, scanTriggers, stateRules, randomUUID, splitSendLines, formatTriggerPayload, sessionMap, setTimeout, clearTimeout, LINE_SEND_DELAY_MS,
 );
 
 const rule = (pattern, id = pattern) => ({ id, regex: compileTrigger(pattern) });
@@ -171,7 +171,7 @@ const otherScope = stateRules.snippetScope({ mode: 'ssh', input: otherBookmark }
 
 function scanDeps(state, sent, events, sentLines) {
   return {
-    rules: state.terminalTriggers || [], compileTrigger, scanTriggers, cache: new Map(),
+    rules: state.terminalTriggers || [], compileTrigger, scanTriggers, formatTriggerPayload, cache: new Map(),
     send: (id, payload) => sent.push({ id, payload }),
     ...(sentLines && { sendLines: (id, lines) => sentLines.push({ id, lines }) }),
     tell: (id, event, value) => events.push({ id, event, value }),
@@ -182,7 +182,6 @@ test('main.cjs has the trigger helper block and wires it into sessions', () => {
   assert.ok(helperStart > 0 && helperEnd > helperStart, 'trigger helper markers exist');
   assert.match(mainSource, /handleTriggerEvent\(record, id, event, value, mode, scanSessionOutput\);/);
   assert.match(mainSource, /pendingTriggerChunks: \[\], pendingTriggerLength: 0, firedOnceTriggerIds: new Set\(\)/);
-  assert.match(mainSource, /sendLines: \(sessionId, lines\) => sendLinesSequentially\(sessionId, lines\)/);
   assert.match(mainSource, /clearPendingLineTimers\(record\)/);
 });
 
@@ -333,4 +332,182 @@ test('pending pre-ready output is capped at 16384 characters', () => {
   helpers.appendPendingTriggerOutput(record, 'token');
   helpers.clearPendingTriggerOutput(record);
   assert.equal(helpers.takePendingTriggerOutput(record), '');
+});
+
+test('scanSessionOutput dispatches through the live connection and surfaces first and delayed failures', () => {
+  const state = { terminalTriggers: [{ id: 'one', pattern: '!', action: 'send', response: 'a\nb\nc', once: true, lineByLine: true }] };
+  const events = [], writes = [], timers = [];
+  const scan = new Function('state', 'sessions', 'tell', 'compileTrigger', 'scanTriggers', 'splitSendLines', 'formatTriggerPayload', 'setTimeout', 'LINE_SEND_DELAY_MS',
+    mainSource.slice(helperStart, helperEnd) + '\nconst triggerCache = new Map();\n'
+    + mainSource.slice(mainSource.indexOf('function scanSessionOutput('), mainSource.indexOf('const languages ='))
+    + '\nreturn scanSessionOutput;')(state, sessionMap, (_, event, value) => events.push(value.action || event),
+    compileTrigger, scanTriggers, splitSendLines, formatTriggerPayload, fn => timers.push(fn), LINE_SEND_DELAY_MS);
+  let fail = 'a\r';
+  const record = { connection: { input(data) {
+    if (data === fail) throw Error('failed');
+    writes.push(data);
+  } } };
+  sessionMap.set('live', record);
+  assert.throws(() => helpers.sendLinesSequentially('live', ['a']), /writer/);
+  scan(record, 'live', '😀abc!');
+  assert.deepEqual(events, ['error']);
+  assert.equal(record.firedOnceTriggerIds.size, 0);
+  fail = '';
+  scan(record, 'live', '!');
+  while (timers.length) timers.shift()();
+  assert.deepEqual(writes, ['a\r', 'b\r', 'c\r']);
+  assert.deepEqual(events, ['error', 'sent']);
+  assert.ok(record.firedOnceTriggerIds.has('one'));
+  record.firedOnceTriggerIds.clear();
+  fail = 'b\r';
+  scan(record, 'live', '!');
+  timers.shift()();
+  assert.equal(timers.length, 0);
+  assert.equal(events.at(-1), 'error');
+  sessionMap.delete('live');
+});
+
+test('dense old matches skip directly to fresh output', () => {
+  const tail = 'a'.repeat(8192), trigger = rule('a');
+  const start = performance.now();
+  const result = scanTriggers(tail, 'b', [trigger]);
+  const ms = performance.now() - start;
+  assert.deepEqual(result.matches, []);
+  assert.ok(ms < 50, ms + 'ms');
+  assert.deepEqual(scanTriggers(tail, 'a', [trigger]).matches, [trigger]);
+  const long = rule('from.*to');
+  assert.deepEqual(scanTriggers('from to\nfrom' + tail.slice(100), 'to', [long]).matches, [long]);
+  const crossing = rule('aab');
+  assert.deepEqual(scanTriggers(tail, 'b', [crossing]).matches, [crossing]);
+});
+
+test('Unicode offsets preserve matched lines and split surrogate pairs for send and notify', () => {
+  for (const action of ['send', 'notify']) {
+    for (const [previous, chunk, pattern] of [['😀abc', '!', '!'], ['😀a', 'bc!', '😀abc'], ['\ud83d', '\ude00abc!', '😀']]) {
+      const trigger = { ...rule(pattern), action };
+      const result = scanTriggers('😀\n' + previous, chunk + '\nnext', [trigger]);
+      assert.equal(result.lines.get(trigger), '😀abc!');
+    }
+  }
+});
+
+test('formatTriggerPayload matches the live single-write and line-by-line payloads', () => {
+  assert.deepEqual(formatTriggerPayload('TMOUT=0', false), {
+    mode: 'single', payload: 'TMOUT=0\r', writes: ['TMOUT=0\r'],
+  });
+  assert.deepEqual(formatTriggerPayload('echo 1\necho 2', false), {
+    mode: 'single', payload: 'echo 1\recho 2\r', writes: ['echo 1\recho 2\r'],
+  });
+  assert.deepEqual(formatTriggerPayload('echo 1\r\necho 2\n', false), {
+    mode: 'single', payload: 'echo 1\recho 2\r', writes: ['echo 1\recho 2\r'],
+  });
+  assert.deepEqual(formatTriggerPayload('echo 1\n\necho 2\r\n   \necho 3', true), {
+    mode: 'lines', lines: ['echo 1', 'echo 2', 'echo 3'], writes: ['echo 1\r', 'echo 2\r', 'echo 3\r'],
+  });
+  assert.deepEqual(formatTriggerPayload('', true), { mode: 'lines', lines: [], writes: [] });
+  assert.deepEqual(formatTriggerPayload(undefined, false), { mode: 'single', payload: '\r', writes: ['\r'] });
+});
+
+test('previewTrigger returns a clean error for invalid patterns', () => {
+  const res = previewTrigger({ pattern: '(unclosed', action: 'send', response: 'x' }, 'anything');
+  assert.equal(res.ok, false);
+  assert.match(res.error, /regular expression|invalid|unclosed/i);
+  const empty = previewTrigger({ pattern: '', action: 'notify' }, 'anything');
+  assert.deepEqual(empty, { ok: false, error: 'Enter a regular expression of 1–512 characters.' });
+});
+
+test('previewTrigger strips ANSI and CR like live scanning and preserves emoji lines', () => {
+  const ansi = previewTrigger({ pattern: 'Are you sure', action: 'notify', response: '' }, 'Are\r you sure\r\n');
+  assert.equal(ansi.ok, true);
+  assert.equal(ansi.matchCount, 1);
+  assert.equal(ansi.fireCount, 1);
+  assert.equal(ansi.events[0].line, 'Are you sure');
+  const colored = previewTrigger({ pattern: 'Password:', action: 'notify' }, '\x1b[1m\x1b[31mPassword:\x1b[0m ');
+  assert.equal(colored.matchCount, 1);
+  assert.equal(colored.events[0].line, 'Password: ');
+
+  const emoji = previewTrigger({ pattern: '!', action: 'send', response: 'TMOUT=0' }, ['😀abc', '!']);
+  assert.equal(emoji.matchCount, 1);
+  assert.equal(emoji.fireCount, 1);
+  assert.equal(emoji.events[0].matched, false);
+  assert.equal(emoji.events[1].matched, true);
+  assert.equal(emoji.events[1].fired, true);
+  assert.equal(emoji.events[1].line, '😀abc!');
+  assert.deepEqual(emoji.events[1].matches, ['😀abc!']);
+  assert.deepEqual(emoji.payloadPreview, formatTriggerPayload('TMOUT=0', false));
+
+  const splitSurrogate = previewTrigger({ pattern: '😀abc', action: 'notify' }, ['\ud83d', '\ude00abc!']);
+  assert.equal(splitSurrogate.matchCount, 1);
+  assert.equal(splitSurrogate.events[1].line, '😀abc!');
+});
+
+test('previewTrigger counts once rules as fired once and skipped afterwards', () => {
+  const res = previewTrigger({ pattern: 'Last login:', action: 'send', response: 'TMOUT=0', once: true, lineByLine: false },
+    ['Last log', 'in: ok\n', 'Last login: again\n', 'nothing\n']);
+  assert.equal(res.ok, true);
+  assert.equal(res.matchCount, 2);
+  assert.equal(res.fireCount, 1);
+  assert.equal(res.skippedOnceCount, 1);
+  assert.deepEqual(res.events.map(({ matched, fired, skippedOnce }) => ({ matched, fired, skippedOnce })), [
+    { matched: false, fired: false, skippedOnce: false },
+    { matched: true, fired: true, skippedOnce: false },
+    { matched: true, fired: false, skippedOnce: true },
+    { matched: false, fired: false, skippedOnce: false },
+  ]);
+  assert.equal(res.events[1].line, 'Last login: ok');
+  assert.equal(res.events[2].line, 'Last login: again');
+  assert.equal(res.events[2].skippedOnce, true);
+  assert.deepEqual(res.payloadPreview, { mode: 'single', payload: 'TMOUT=0\r', writes: ['TMOUT=0\r'] });
+
+  const repeat = previewTrigger({ pattern: 'again', action: 'notify', once: false }, 'again\n');
+  assert.equal(repeat.matchCount, 1);
+  assert.equal(repeat.skippedOnceCount, 0);
+  assert.equal('payloadPreview' in repeat, false, 'notify previews carry no write payload');
+});
+
+test('previewTrigger is a dry run and rejects over-long samples', () => {
+  const ruleInput = { pattern: 'ready', action: 'send', response: 'echo 1\necho 2', once: true, lineByLine: true };
+  const snapshot = JSON.stringify(ruleInput);
+  const first = previewTrigger(ruleInput, ['ready\n', 'ready\n']);
+  const second = previewTrigger(ruleInput, ['ready\n', 'ready\n']);
+  assert.deepEqual(first, second);
+  assert.equal(JSON.stringify(ruleInput), snapshot, 'rule input is not mutated');
+  assert.deepEqual(first.payloadPreview, { mode: 'lines', lines: ['echo 1', 'echo 2'], writes: ['echo 1\r', 'echo 2\r'] });
+  assert.throws(() => previewTrigger({ pattern: 'x', action: 'notify' }, 'a'.repeat(32769)), /32768/);
+  assert.equal(previewTrigger({ pattern: 'x', action: 'notify' }, 'a'.repeat(32768)).ok, true);
+  // The live IPC handler delegates to the pure preview helper and never writes to a session.
+  const previewBlock = mainSource.slice(mainSource.indexOf("handle('preview-terminal-trigger'"), mainSource.indexOf('function scanSessionOutput'));
+  assert.ok(previewBlock.length > 0, 'preview-terminal-trigger handler exists');
+  assert.doesNotMatch(previewBlock, /\.input\(|connection|scanSessionOutput|sendLinesSequentially|\btell\(/);
+});
+
+test('dense alternatives preserve overlapping quantified starts across chunks', () => {
+  const trigger = rule('x|a{20}');
+  const first = scanTriggers('', 'xxxx' + 'a'.repeat(19), [trigger]);
+  assert.deepEqual(first.matches, [trigger]);
+  const second = scanTriggers(first.tail, 'a', [trigger]);
+  assert.deepEqual(second.matches, [trigger]);
+  assert.equal(second.lines.get(trigger), 'xxxx' + 'a'.repeat(20));
+});
+
+test('blank line sends never dispatch or consume once in live or preview', () => {
+  const input = { id: 'blank', pattern: 'ready', action: 'send', response: '  \n\t', once: true, lineByLine: true };
+  const record = {}, sent = [], events = [], chunks = ['ready\n', 'ready\n'];
+  const deps = scanDeps({ terminalTriggers: [input] }, sent, events);
+  for (const chunk of chunks) helpers.scanTriggerOutput(record, 's', chunk, deps);
+  assert.deepEqual([sent, events, record.firedOnceTriggerIds.size], [[], [], 0]);
+  const result = previewTrigger(input, chunks);
+  assert.deepEqual([result.matchCount, result.fireCount, result.skippedOnceCount], [2, 0, 0]);
+});
+
+test('preview IPC and direct replay bound raw text and chunk counts', () => {
+  let preview;
+  const source = mainSource.slice(mainSource.indexOf("handle('preview-terminal-trigger'")).split('\n});')[0] + '\n});';
+  new Function('handle', 'previewTrigger', 'validatePreviewChunks', source)((_, fn) => { preview = fn; },
+    previewTrigger, require('../terminal-triggers.cjs').validatePreviewChunks);
+  for (const [sample, limit] of [['\n---\n'.repeat(6600), /32768/], ['\n---\n'.repeat(256), /256/], [Array(257).fill(''), /256/]]) {
+    const input = { pattern: 'x', splitChunks: true };
+    assert.throws(() => previewTrigger(input, sample, input), limit);
+    assert.match(preview({ ...input, [Array.isArray(sample) ? 'chunks' : 'sample']: sample }).error, limit);
+  }
 });

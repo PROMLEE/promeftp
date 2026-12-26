@@ -1,5 +1,7 @@
 // Validation and normalization for saved profiles, folder and workspace names, and snippet scopes. No Electron dependency.
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { normalizeCompareExcludes } = require('./directory-compare.cjs');
 
 function expandHome(value, home) {
   const trimmed = value.trim();
@@ -122,4 +124,34 @@ function mergeWorkspaceUpdate(existing, fields) {
   return updated;
 }
 
-module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, workspaceColor, workspacePaneColor, mergeWorkspaceUpdate, MAX_LOCAL_PANES };
+// A saved folder-compare preset belongs to one bookmark and only fills in compare parameters; applying a comparison
+// always goes through a fresh scan and the user's explicit Queue selected action.
+function comparePreset(input, existingIds) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Invalid compare preset.');
+  const taken = new Set(Array.isArray(existingIds) || existingIds instanceof Set ? existingIds : []);
+  let id;
+  if (input.id === undefined || input.id === null || input.id === '') {
+    do { id = randomUUID(); } while (taken.has(id));
+  } else {
+    id = typeof input.id === 'string' ? input.id.trim() : '';
+    if (!id || id.length > 64 || /[\x00-\x1f\x7f]/.test(id)) throw Error('Invalid compare preset id.');
+  }
+  const bookmarkId = typeof input.bookmarkId === 'string' ? input.bookmarkId.trim() : '';
+  if (!bookmarkId || bookmarkId.length > 64) throw Error('Choose a bookmark for this compare preset.');
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  if (!name || name.length > 80) throw Error('Enter a compare preset name (1–80 characters).');
+  if (typeof input.localPath !== 'string') throw Error('Enter an absolute local folder path.');
+  const localRaw = input.localPath.trim();
+  if (!localRaw || localRaw.length > 1024 || /[\x00-\x1f\x7f]/.test(localRaw) || !path.isAbsolute(localRaw)) throw Error('Enter an absolute local folder path.');
+  const localPath = path.resolve(localRaw);
+  if (localPath.length > 1024) throw Error('Local folder path is too long.');
+  if (typeof input.remotePath !== 'string') throw Error('Enter an absolute remote folder path.');
+  const remoteRaw = input.remotePath.trim();
+  if (!remoteRaw || remoteRaw.length > 1024 || /[\x00-\x1f\x7f]/.test(remoteRaw) || !remoteRaw.startsWith('/') || remoteRaw.split('/').includes('..')) throw Error('Enter an absolute remote folder path.');
+  const remotePath = path.posix.normalize(remoteRaw).replace(/\/+$/, '') || '/';
+  if (remotePath.length > 1024) throw Error('Remote folder path is too long.');
+  const excludes = normalizeCompareExcludes(input.excludes === undefined ? [] : input.excludes);
+  return { id, bookmarkId, name, localPath, remotePath, excludes };
+}
+
+module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, workspaceColor, workspacePaneColor, mergeWorkspaceUpdate, MAX_LOCAL_PANES, comparePreset };

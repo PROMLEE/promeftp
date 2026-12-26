@@ -137,7 +137,8 @@ test('reorderWorkspaceGroup treats the ungrouped block as a target and handles s
 });
 
 test('the tab bar DOM order pins Home and the filter around a scrollable viewport and keeps scroll buttons out of the tablist', () => {
-  assert.match(renderer, /tabs\.append\(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter\);/);
+  assert.match(renderer, /tabs\.append\(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter, sessionSwitcherButton\);/);
+  assert.match(renderer, /const sessionSwitcherButton = iconButton\('search', 'Switch Session…', \(\) => showSessionSwitcher\(\)\);/);
   assert.match(renderer, /tabStripViewport\.className = 'tab-strip-viewport';/);
   assert.match(renderer, /tabStripViewport\.append\(tabGroups\);/);
   assert.match(renderer, /const tabScrollLeft = iconButton\('left', 'Scroll tabs left', \(\) => scrollTabStrip\(-1\)\);/);
@@ -370,14 +371,15 @@ test('UI: overflow buttons appear and navigate, Home and the workspace filter st
     overflowLeft: tabStripViewport.dataset.overflowLeft, overflowRight: tabStripViewport.dataset.overflowRight,
     children: [...document.getElementById('tabs').children].map(element => element === homeTab ? 'home'
       : element === tabScrollLeft ? 'scroll-left' : element === tabStripViewport ? 'viewport'
-      : element === tabScrollRight ? 'scroll-right' : element === groupFilter ? 'filter' : element.className),
+      : element === tabScrollRight ? 'scroll-right' : element === groupFilter ? 'filter'
+      : element === sessionSwitcherButton ? 'switcher' : element.className),
     tabsInStrip: tabGroups.querySelectorAll('[role=tab]').length,
     tabsInViewport: tabStripViewport.querySelectorAll('[role=tab]').length,
     allTabs: document.getElementById('tabs').querySelectorAll('[role=tab]').length,
     scrollButtonsLeakRoles: document.querySelectorAll('.tab-scroll-button[role=tab], #tabs > .tab-groups [role=tab]').length,
   }));
   assert.equal(overflowing.overflow, true);
-  assert.deepEqual(overflowing.children, ['home', 'scroll-left', 'viewport', 'scroll-right', 'filter']);
+  assert.deepEqual(overflowing.children, ['home', 'scroll-left', 'viewport', 'scroll-right', 'filter', 'switcher']);
   assert.equal(overflowing.tabsInStrip, overflowing.allTabs);
   assert.equal(overflowing.tabsInViewport, overflowing.allTabs);
   assert.equal(overflowing.scrollButtonsLeakRoles, 0);
@@ -387,11 +389,12 @@ test('UI: overflow buttons appear and navigate, Home and the workspace filter st
   const pinned = await page.evaluate(() => {
     const box = element => { const rect = element.getBoundingClientRect(); return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }; };
     return { tabs: box(document.getElementById('tabs')), home: box(homeTab), viewport: box(tabStripViewport), filter: box(groupFilter),
-      overflowX: getComputedStyle(document.getElementById('tabs')).overflowX };
+      switcher: box(sessionSwitcherButton), overflowX: getComputedStyle(document.getElementById('tabs')).overflowX };
   });
   assert.equal(pinned.overflowX, 'hidden');
   assert.ok(pinned.home.right <= pinned.viewport.left + 1 && pinned.home.left >= pinned.tabs.left - 1, 'Home stays pinned on the left');
   assert.ok(pinned.filter.left >= pinned.viewport.right - 1 && pinned.filter.right <= pinned.tabs.right + 1, 'Filter stays pinned on the right');
+  assert.ok(pinned.switcher.left >= pinned.filter.right - 1 && pinned.switcher.right <= pinned.tabs.right + 1, 'Switcher stays pinned beside the filter');
 
   await page.evaluate(() => tabScrollRight.click());
   await page.waitForFunction(() => tabStripViewport.scrollLeft > 0);
@@ -731,4 +734,19 @@ test('UI: scroll buttons update their tooltip and aria-label when the language c
     rightAria: '오른쪽으로 탭 스크롤', rightTooltip: '오른쪽으로 탭 스크롤' });
   assert.deepEqual(labels.en, { leftAria: 'Scroll tabs left', leftTooltip: 'Scroll tabs left',
     rightAria: 'Scroll tabs right', rightTooltip: 'Scroll tabs right' });
+}));
+
+test('widening just past the button-free fit threshold hides both arrows', t => withPage(t, async page => {
+  await openLayout(page, [{ name: 'Many', labels: Array.from({ length: 10 }, (_, i) => 'Long Workspace Tab ' + i) }]);
+  await settle(page);
+  const width = await page.evaluate(() => {
+    if (tabScrollLeft.hidden || tabScrollRight.hidden) return 0;
+    const gap = parseFloat(getComputedStyle(tabStripViewport.parentElement).columnGap);
+    return innerWidth + tabStripViewport.scrollWidth - tabStripViewport.clientWidth
+      - tabScrollLeft.offsetWidth - tabScrollRight.offsetWidth - 2 * gap + 3;
+  });
+  assert.ok(width > 0);
+  await page.setViewportSize({ width, height: 800 });
+  await settle(page);
+  assert.deepEqual(await page.evaluate(() => [tabScrollLeft.hidden, tabScrollRight.hidden]), [true, true]);
 }));

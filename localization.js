@@ -432,6 +432,7 @@ Increase Font Size|글꼴 키우기|フォントサイズを拡大|增大字号
 Decrease Font Size|글꼴 줄이기|フォントサイズを縮小|减小字号
 Reset Font Size|글꼴 크기 초기화|フォントサイズをリセット|重置字号
 Copy selection|선택 영역 복사|選択範囲をコピー|复制选区
+Run|실행|実行|运行
 Paste|붙여넣기|ペースト|粘贴
 Previous prompt mark|이전 프롬프트 표시|前のプロンプトマーク|上一提示标记
 Next prompt mark|다음 프롬프트 표시|次のプロンプトマーク|下一提示标记
@@ -1023,6 +1024,39 @@ Choose a valid target.|올바른 대상을 선택하세요.|有効なコピー�
 Unsupported favorite action.|지원하지 않는 즐겨찾기 작업입니다.|サポートされていないお気に入り操作です。|不支持的收藏操作。
 A folder can only be saved once.|폴더는 한 번만 저장할 수 있습니다.|フォルダは一度しか保存できません。|每个文件夹只能保存一次。
 Choose an SSH or local terminal.|SSH 또는 로컬 터미널을 선택하세요.|SSH またはローカルターミナルを選択してください。|请选择 SSH 或本地终端。
+Switch Session…|세션 전환…|セッションを切り替え…|切换会话…
+Switch Session|세션 전환|セッションを切り替え|切换会话
+Search tabs, workspaces, hosts, paths…|탭, 워크스페이스, 호스트, 경로 검색…|タブ、ワークスペース、ホスト、パスを検索…|搜索标签页、工作区、主机、路径…
+No matching sessions.|일치하는 세션이 없습니다.|一致するセッションはありません。|没有匹配的会话。
+Stop|중지|停止|停止
+Sending|보내는 중|送信中|正在发送
+line|줄|行|行
+lines|줄|行|行
+Preview with sample output|샘플 출력으로 미리보기|サンプル出力でプレビュー|用示例输出预览
+Sample terminal output|샘플 터미널 출력|サンプルのターミナル出力|示例终端输出
+Paste sample terminal output…|샘플 터미널 출력을 붙여넣으세요…|サンプルのターミナル出力を貼り付けてください…|粘贴示例终端输出…
+Simulate chunks separated by ---|---로 구분된 청크로 시뮬레이션|--- で区切られたチャンクとして再現|按 --- 分隔的块进行模拟
+Run preview|미리보기 실행|プレビューを実行|运行预览
+Checking preview…|미리보기 확인 중…|プレビューを確認中…|正在检查预览…
+Preview failed.|미리보기에 실패했습니다.|プレビューに失敗しました。|预览失败。
+Matched {count} times · Would fire {fire} times|{count}회 일치 · {fire}회 실행 예정|{count} 回一致 · {fire} 回実行予定|匹配 {count} 次 · 将触发 {fire} 次
+{count} skipped (once)|{count}회 건너뜀(한 번만)|{count} 回スキップ（1回のみ）|已跳过 {count} 次（仅一次）
+Matched line:|일치한 줄:|一致した行:|匹配行：
+Single write: {payload}|단일 전송: {payload}|1 回で送信: {payload}|单次写入：{payload}
+{count} lines ({delay} ms apart): {lines}|{count}줄 ({delay} ms 간격): {lines}|{count} 行（{delay} ms 間隔）: {lines}|{count} 行（间隔 {delay} ms）：{lines}
+No text will be sent.|텍스트가 전송되지 않습니다.|テキストは送信されません。|不会发送任何文本。
+Compare preset|비교 프리셋|比較プリセット|比较预设
+Custom|사용자 지정|カスタム|自定义
+Save preset…|프리셋 저장…|プリセットを保存…|保存预设…
+Delete preset|프리셋 삭제|プリセットを削除|删除预设
+Re-scan|다시 검사|再スキャン|重新扫描
+Local folder|로컬 폴더|ローカルフォルダー|本地文件夹
+Remote folder|원격 폴더|リモートフォルダー|远程文件夹
+Excludes|제외|除外|排除
+Exclude globs (one per line)|제외 글롭(한 줄에 하나씩)|除外グロブ（1行に1つ）|排除通配符（每行一个）
+Save compare preset|비교 프리셋 저장|比較プリセットを保存|保存比较预设
+Choose a bookmark to save a compare preset.|비교 프리셋을 저장하려면 북마크를 선택하세요.|比較プリセットを保存するにはブックマークを選択してください。|请选择书签以保存比较预设。
+node_modules&#10;*.log&#10;.DS_Store|node_modules&#10;*.log&#10;.DS_Store|node_modules&#10;*.log&#10;.DS_Store|node_modules&#10;*.log&#10;.DS_Store
 `.trim().split('\n').map(line => {
   const [key, ko, ja, zh] = line.split('|');
   return [key, { ko, ja, 'zh-Hans': zh }];

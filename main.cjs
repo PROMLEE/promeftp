@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { downloadParallel, uploadParallel } = require('./sftp-parallel.cjs');
 const openssh = require('./openssh.cjs');
-const { compileTrigger, scanTriggers, splitSendLines, LINE_SEND_DELAY_MS } = require('./terminal-triggers.cjs');
+const { compileTrigger, scanTriggers, splitSendLines, formatTriggerPayload, previewTrigger, validatePreviewChunks, LINE_SEND_DELAY_MS } = require('./terminal-triggers.cjs');
 const { translate, supportedLocale } = require('./localization.js');
 const { createAgentService, historyOf } = require('./agent-service.cjs');
 const { backupStamp, backupName, backupCommand, classifyBackupFailure, collectCommand, copyAttributes } = require('./remote-backup.cjs');
@@ -368,7 +368,13 @@ handle('save-profile', async (input) => {
   await updateState(next => {
     const index = next.profiles.findIndex(item => item.id === entry.id);
     if (index < 0) next.profiles.push(entry);
-    else next.profiles[index] = entry;
+    else {
+      const identity = ['host', 'hostname', 'username', 'port', 'configPath', 'usesAlias'];
+      if (identity.some(key => next.profiles[index][key] !== entry[key])) {
+        next.comparePresets = (next.comparePresets || []).filter(item => item.bookmarkId !== entry.id);
+      }
+      next.profiles[index] = entry;
+    }
     if (entry.group) next.bookmarkFolders = [...bookmarkFolderNames(next)];
   });
   return entry;
@@ -380,6 +386,7 @@ handle('remove-profile', async id => {
   const usedScopes = new Set(await Promise.all(state.profiles.filter(item => item.id !== id).map(item => sshPasswordScope(item).catch(() => ''))));
   await updateState(next => {
     next.profiles = next.profiles.filter(item => item.id !== id);
+    next.comparePresets = (next.comparePresets || []).filter(preset => preset.bookmarkId !== id);
     savedAuth.forgetRemovedScopes(next, removedScopes, usedScopes);
   });
 });
@@ -737,19 +744,21 @@ function clearPendingLineTimers(record) {
 // Types each line as its own `line + '\r'` write, waiting between lines. Stops as soon as the session is gone.
 function sendLinesSequentially(sessionId, lines, sendFn, delayMs = LINE_SEND_DELAY_MS) {
   if (!Array.isArray(lines) || !lines.length) return;
+  if (typeof sendFn !== 'function') throw TypeError('Missing trigger writer.');
   const current = () => sessions.get(sessionId);
   const sendAt = index => {
     const session = current();
-    if (!session?.connection) return;
-    try { sendFn(sessionId, lines[index] + '\r'); } catch { return; }
+    if (!session?.connection) return false;
+    sendFn(sessionId, lines[index] + '\r');
     if (index + 1 >= lines.length) return;
     const timer = setTimeout(() => {
       session.pendingSendTimers?.delete(timer);
-      sendAt(index + 1);
+      try { sendAt(index + 1); }
+      catch (error) { tell(sessionId, 'error', error.message); }
     }, delayMs);
     (session.pendingSendTimers ??= new Set()).add(timer);
   };
-  sendAt(0);
+  return sendAt(0);
 }
 function saveTriggerInState(state, name, pattern, action, response, context, id, once, home, lineByLine) {
   if (typeof name !== 'string' || !name.trim() || name.length > 80) throw Error('Enter a trigger name.');
@@ -798,22 +807,21 @@ function scanTriggerOutput(record, id, output, deps) {
   const { tail, matches, lines } = deps.scanTriggers(record.triggerTail || '', output, compiled);
   record.triggerTail = tail;
   for (const rule of matches) {
-    if (rule.once) record.firedOnceTriggerIds.add(rule.id);
     const line = lines.get(rule);
     if (rule.action === 'send') {
-      const response = rule.response.replace(/\r\n?/g, '\n');
+      const payload = deps.formatTriggerPayload(rule.response, Boolean(rule.lineByLine));
+      if (!payload.writes.length) continue;
       if (rule.lineByLine) {
-        const parts = splitSendLines(response);
-        if (parts.length) {
-          if (deps.sendLines) deps.sendLines(id, parts);
-          else parts.forEach(part => deps.send(id, part + '\r'));
-        }
+        if (deps.sendLines) {
+          if (deps.sendLines(id, payload.lines) === false) continue;
+        } else payload.writes.forEach(write => deps.send(id, write));
       } else {
-        const payload = response.replace(/\n/g, '\r') + (response.endsWith('\n') ? '' : '\r');
-        deps.send(id, payload);
+        deps.send(id, payload.payload);
       }
-      deps.tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: 'sent', line });
-    } else deps.tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action: rule.action || 'notify', line });
+    }
+    if (rule.once) record.firedOnceTriggerIds.add(rule.id);
+    const action = rule.action === 'send' ? 'sent' : rule.action || 'notify';
+    deps.tell(id, 'terminal-trigger', { id: rule.id, name: rule.name, action, line });
   }
 }
 // TERMINAL_TRIGGER_HELPERS_END
@@ -838,13 +846,33 @@ handle('set-terminal-trigger-enabled', (id, enabled) => {
 handle('remove-terminal-trigger', id => updateState(next => {
   next.terminalTriggers = (next.terminalTriggers || []).filter(rule => rule.id !== id);
 }).then(() => triggerCache.delete(id)));
+// Read-only dry-run for the Trigger Editor preview: never writes to a session, state or the compiled-rule cache.
+handle('preview-terminal-trigger', input => {
+  try {
+    if (!input || typeof input !== 'object') throw Error('Invalid preview input.');
+    const sampleChunks = validatePreviewChunks(Array.isArray(input.chunks) ? input.chunks : input.sample, input.splitChunks);
+    return previewTrigger({
+      pattern: input.pattern,
+      action: input.action,
+      response: typeof input.response === 'string' ? input.response : '',
+      once: Boolean(input.once),
+      lineByLine: Boolean(input.lineByLine),
+    }, sampleChunks);
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
 function scanSessionOutput(record, id, output) {
-  scanTriggerOutput(record, id, output, {
-    rules: state.terminalTriggers || [], compileTrigger, scanTriggers, cache: triggerCache,
-    send: (sessionId, payload) => sessions.get(sessionId)?.connection?.input(payload),
-    sendLines: (sessionId, lines) => sendLinesSequentially(sessionId, lines),
-    tell,
-  });
+  const send = (sessionId, payload) => sessions.get(sessionId)?.connection?.input(payload);
+  try {
+    scanTriggerOutput(record, id, output, {
+      rules: state.terminalTriggers || [], compileTrigger, scanTriggers, formatTriggerPayload, cache: triggerCache,
+      send, sendLines: (sessionId, lines) => sendLinesSequentially(sessionId, lines, send),
+      tell,
+    });
+  } catch (error) {
+    tell(id, 'error', error.message);
+  }
 }
 const languages = ['system', 'en', 'ko', 'ja', 'zh-Hans'];
 function activeLocale() {
@@ -2030,11 +2058,20 @@ function comparisonAdapter(endpoint) {
     },
   };
 }
-handle('compare-start', async (sourceInput, destinationInput, requestId) => {
+handle('compare-start', async (sourceInput, destinationInput, requestId, options = {}) => {
   const caller = requestWindow();
   const controller = new AbortController();
   if (requestId) comparisonControllers.set(requestId, controller);
   try {
+    let excludes;
+    if (options?.presetId !== undefined && options.presetId !== null && options.presetId !== '') {
+      const preset = typeof options.presetId === 'string' && (state.comparePresets || []).find(item => item.id === options.presetId);
+      if (!preset) throw Error('Compare preset no longer exists.');
+      excludes = directoryCompare.normalizeCompareExcludes(preset.excludes || []);
+    }
+    if (options?.excludes !== undefined) excludes = directoryCompare.normalizeCompareExcludes(options.excludes);
+    excludes ??= [];
+    const excludeMatcher = directoryCompare.createExcludeMatcher(excludes);
     const source = compareEndpoint(sourceInput), destination = compareEndpoint(destinationInput);
     const [sourceRoot, destinationRoot] = await Promise.all([
       source.kind === 'local' ? fs.realpath(source.path) : path.posix.normalize(source.path),
@@ -2043,7 +2080,7 @@ handle('compare-start', async (sourceInput, destinationInput, requestId) => {
     let lastProgress = 0;
     const entries = await directoryCompare.compare({
       sourceRoot, destinationRoot, source: comparisonAdapter(source), destination: comparisonAdapter(destination),
-      signal: controller.signal,
+      signal: controller.signal, excludeMatcher,
       onProgress: count => {
         const now = Date.now();
         if (!requestId || now - lastProgress < 120) return;
@@ -2053,13 +2090,13 @@ handle('compare-start', async (sourceInput, destinationInput, requestId) => {
     });
     if (controller.signal.aborted) throw Error('Comparison cancelled.');
     const id = randomUUID();
-    comparisonPlans.set(id, { source, destination, sourceRoot, destinationRoot, entries, createdAt: Date.now() });
+    comparisonPlans.set(id, { source, destination, sourceRoot, destinationRoot, entries, excludes, createdAt: Date.now() });
     while (comparisonPlans.size > 10) comparisonPlans.delete(comparisonPlans.keys().next().value);
     const describe = (endpoint, root) => {
       const input = sessions.get(endpoint.sessionId)?.input;
       return input ? `${input.label || input.host} ${root}` : root;
     };
-    return { id, source: describe(source, sourceRoot), destination: describe(destination, destinationRoot), entries };
+    return { id, source: describe(source, sourceRoot), destination: describe(destination, destinationRoot), entries, excludes };
   } finally {
     if (requestId) comparisonControllers.delete(requestId);
   }
@@ -2079,6 +2116,7 @@ handle('compare-apply', async (id, selectedPaths, conflictPolicy = 'ask', reques
   try {
     let lastProgress = 0;
     check = await directoryCompare.compare({ sourceRoot: plan.sourceRoot, destinationRoot: plan.destinationRoot, source: comparisonAdapter(plan.source), destination: comparisonAdapter(plan.destination), signal: controller.signal,
+      excludeMatcher: directoryCompare.createExcludeMatcher(plan.excludes || []),
       onProgress: count => {
         const now = Date.now();
         if (!requestId || now - lastProgress < 120) return;
@@ -2092,6 +2130,10 @@ handle('compare-apply', async (id, selectedPaths, conflictPolicy = 'ask', reques
   for (const row of entries) {
     const current = checkByPath.get(row.relativePath);
     if (!current || current.reason !== row.reason || current.source?.size !== row.source?.size || current.source?.modifiedAt !== row.source?.modifiedAt || current.destination?.size !== row.destination?.size || current.destination?.modifiedAt !== row.destination?.modifiedAt) throw Error(`Folder changed since preview: ${row.relativePath}. Compare again.`);
+  }
+  for (const row of selection.emptyDirectories) {
+    const current = checkByPath.get(row.relativePath);
+    if (!current || current.reason !== row.reason || current.operation !== row.operation || current.source?.type !== 'directory' || !current.source?.emptyDirectory || current.destination) throw Error(`Folder changed since preview: ${row.relativePath}. Compare again.`);
   }
   const ids = [];
   const batchId = randomUUID();
@@ -2138,6 +2180,32 @@ handle('compare-apply', async (id, selectedPaths, conflictPolicy = 'ask', reques
   }
   comparisonPlans.delete(id);
   return ids;
+});
+handle('compare-presets', filter => {
+  const presets = state.comparePresets || [];
+  const bookmarkId = filter && typeof filter === 'object' ? filter.bookmarkId : undefined;
+  return structuredClone(typeof bookmarkId === 'string' && bookmarkId ? presets.filter(preset => preset.bookmarkId === bookmarkId) : presets);
+});
+handle('mutate-compare-preset', async (payload = {}) => {
+  if (!payload || typeof payload !== 'object' || !['save', 'remove'].includes(payload.action)) throw Error('Unsupported compare preset action.');
+  if (payload.action === 'remove') {
+    if (typeof payload.id !== 'string' || !payload.id.trim()) throw Error('Compare preset no longer exists.');
+    await updateState(next => { next.comparePresets = (next.comparePresets || []).filter(preset => preset.id !== payload.id); });
+    return structuredClone(state.comparePresets || []);
+  }
+  const presetInput = payload.preset;
+  if (!presetInput || typeof presetInput !== 'object' || Array.isArray(presetInput)) throw Error('Invalid compare preset.');
+  await updateState(next => {
+    next.comparePresets ??= [];
+    const preset = stateRules.comparePreset(presetInput, next.comparePresets.map(item => item.id));
+    if (!next.profiles.some(item => item.id === preset.bookmarkId)) throw Error('Bookmark no longer exists.');
+    const index = next.comparePresets.findIndex(item => item.id === preset.id);
+    if (index < 0) {
+      if (next.comparePresets.length >= 100) throw Error('Compare preset limit reached.');
+      next.comparePresets.push(preset);
+    } else next.comparePresets[index] = preset;
+  });
+  return structuredClone(state.comparePresets || []);
 });
 
 // Drag from a file row, or from the pane's Drag to Finder handle, to Finder. Local files are dragged where they are.
@@ -2509,6 +2577,7 @@ const shortcutCatalog = [
   { id: 'new-host', label: 'New Host', accel: 'CmdOrCtrl+N', scope: 'app', menu: 'File' },
   { id: 'new-window', label: 'New Window', accel: 'CmdOrCtrl+Shift+N', scope: 'app', menu: 'File' },
   { id: 'local', label: 'Local Shell', accel: 'CmdOrCtrl+T', scope: 'app', menu: 'File' },
+  { id: 'open-switcher', label: 'Switch Session…', accel: 'CmdOrCtrl+Shift+O', scope: 'app', menu: 'File' },
   { id: 'close-tab', label: 'Close Tab', accel: 'CmdOrCtrl+W', scope: 'app', menu: 'File' },
   // Restarts the focused SSH or SFTP pane. The File menu item is enabled only while a remote pane is focused.
   { id: 'force-reconnect', label: 'Force Reconnect', accel: 'CmdOrCtrl+Shift+R', scope: 'app', menu: 'File' },
@@ -3015,9 +3084,10 @@ app.whenReady().then(async () => {
     state.snippets ??= [];
     state.sftpPathFavorites ??= [];
     state.workspaces ??= [];
+    state.comparePresets ??= [];
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    state = { profiles: [], snippets: [], workspaces: [], sftpPathFavorites: [] };
+    state = { profiles: [], snippets: [], workspaces: [], sftpPathFavorites: [], comparePresets: [] };
   }
   await transferQueue.start();
   if (['system', 'light', 'dark'].includes(state.appearance)) nativeTheme.themeSource = state.appearance;

@@ -295,7 +295,7 @@ test('without a session snippets default to All snippets and duplicate opens the
   assert.deepEqual(result.copies, [['g1', { mode: 'same' }, { name: 'Global one copy' }]]);
 }));
 
-test('snippet rows expose direct visible Duplicate and Copy to… buttons, accessible list items, a status banner and focus restoration', t => withPage(t, async page => {
+test('snippet rows expose Paste and Copy to… buttons with edit and More menus, accessible list items, a status banner and focus restoration', t => withPage(t, async page => {
   const result = await page.evaluate(async () => {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const id = start({ label: 'Box', host: 'box.example', username: 'alice', id: 'b1' }, 'ssh', {});
@@ -314,7 +314,7 @@ test('snippet rows expose direct visible Duplicate and Copy to… buttons, acces
       optionCount: document.querySelectorAll('#snippet-list [role="option"]').length,
       pasteText: first.querySelector('.paste-snippet')?.textContent,
       pasteTitle: first.querySelector('.paste-snippet')?.dataset.tooltip,
-      duplicateVisible: [...first.querySelectorAll('button')].some(button => button.textContent === 'Duplicate' && button.classList.contains('snippet-action-btn') && button.dataset.tooltip === 'Duplicate Snippet…'),
+      duplicateVisible: [...first.querySelectorAll('button')].some(button => button.textContent === 'Duplicate' && button.classList.contains('snippet-action-btn')),
       copyVisible: [...first.querySelectorAll('button')].some(button => button.textContent === 'Copy to…' && button.classList.contains('snippet-action-btn') && button.dataset.tooltip === 'Copy to Bookmark…'),
       allButtons: [...first.querySelectorAll('button')].every(button => button.tagName === 'BUTTON' && !button.disabled && (button.textContent.trim().length > 0 || button.hasAttribute('aria-label'))),
       buttonLabels: [...first.querySelectorAll('button')].map(button => button.getAttribute('aria-label') || button.textContent.trim()),
@@ -324,9 +324,10 @@ test('snippet rows expose direct visible Duplicate and Copy to… buttons, acces
     window.__commands.at(-1)('close-tab');
     await wait(20);
     const blockedClose = { tabCount: tabRecords.length, expected: tabCount };
-    first.querySelector('.snippet-duplicate').click();
-    await wait(20);
     const copyDialog = document.getElementById('copy-target-dialog');
+    window.__menuPick = 'Duplicate Snippet…';
+    first.querySelector('button[aria-label="More actions"]').click();
+    for (let i = 0; i < 50 && !copyDialog.open; i++) await wait(10);
     const opened = { open: copyDialog.open, title: document.getElementById('copy-target-title').textContent, name: document.getElementById('copy-target-name').value };
     document.getElementById('copy-target-submit').click();
     await wait(100);
@@ -349,8 +350,8 @@ test('snippet rows expose direct visible Duplicate and Copy to… buttons, acces
   });
   assert.deepEqual(result.before, {
     blocking: true, listRole: 'list', rowRoles: ['listitem', 'listitem'], optionCount: 0,
-    pasteText: 'Paste', pasteTitle: 'Paste into terminal', duplicateVisible: true, copyVisible: true, allButtons: true,
-    buttonLabels: ['Paste into terminal', 'Duplicate', 'Copy to…', 'Edit snippet', 'Remove snippet', 'More actions'],
+    pasteText: 'Paste', pasteTitle: 'Paste into terminal', duplicateVisible: false, copyVisible: true, allButtons: true,
+    buttonLabels: ['Paste into terminal', 'Copy to…', 'Edit snippet', 'More actions'],
     statusHidden: true,
   });
   assert.deepEqual(result.blockedClose, { tabCount: 1, expected: 1 });
@@ -510,7 +511,7 @@ test('a lineByLine multiline snippet shows a compact badge, remembers its checkb
   assert.equal(result.addArgs[4], true);
 }));
 
-test('Paste on a lineByLine multiline snippet types each non-blank line with CR after a delay instead of pasting', t => withPage(t, async page => {
+test('Run on a lineByLine multiline snippet types each non-blank line with CR after a delay instead of pasting', t => withPage(t, async page => {
   const result = await page.evaluate(async () => {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     window.__snippets = [
@@ -529,7 +530,13 @@ test('Paste on a lineByLine multiline snippet types each non-blank line with CR 
     const rowFor = name => [...document.querySelectorAll('#snippet-list .snippet-row')].find(row => row.snippet.name === name);
     const marker = window.__calls.length;
     const started = performance.now();
-    rowFor('Multi').querySelector('.paste-snippet').click();
+    const run = rowFor('Multi').querySelector('.paste-snippet');
+    const action = [run.textContent, run.dataset.tooltip];
+    snippetSearch.value = 'Multi';
+    snippetSearch.dispatchEvent(new Event('input'));
+    const search = [snippetSearch.type, snippetSearch.getAttribute('aria-controls'), snippetSearch.hasAttribute('aria-activedescendant'),
+      byId('snippet-selection').textContent];
+    run.click();
     await wait(50);
     const early = window.__calls.slice(marker).filter(call => call.name === 'input').map(call => call.args);
     for (let i = 0; i < 150 && window.__calls.slice(marker).filter(call => call.name === 'input').length < 3; i++) await wait(10);
@@ -545,11 +552,13 @@ test('Paste on a lineByLine multiline snippet types each non-blank line with CR 
     rowFor('Plain').querySelector('.paste-snippet').click();
     await wait(40);
     return {
-      sessionId: id, early, inputs, elapsed, pasteAfterLineByLine, closed,
+      action, search, sessionId: id, early, inputs, elapsed, pasteAfterLineByLine, closed,
       plainPaste: window.__pasteCalled,
       plainInputs: window.__calls.slice(marker2).filter(call => call.name === 'input').map(call => call.args),
     };
   });
+  assert.deepEqual(result.action, ['Run', 'Run · Box']);
+  assert.deepEqual(result.search, ['search', 'snippet-list', false, 'Multi']);
   assert.ok(result.inputs.every(args => args[0] === result.sessionId), 'every line goes to the target session');
   assert.deepEqual(result.early.map(args => args[1]), ['echo 1\r'], 'only the first line goes out immediately');
   assert.deepEqual(result.inputs.map(args => args[1]), ['echo 1\r', 'echo 2\r', 'echo 3\r']);
@@ -586,3 +595,133 @@ test('homeTab keeps its icon-button class and localizes Hosts; empty snippet cop
   assert.match(rendererSource, /\[homeTab, 'Hosts'\], \[tabScrollLeft, 'Scroll tabs left'\], \[tabScrollRight, 'Scroll tabs right'\]/);
   assert.match(rendererSource, /homeTab\.classList\.add\('home-tab'\);/);
 }));
+
+test('snippet hint shows the target label and non-empty line count for lineByLine snippets', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    window.__snippets = [
+      { id: 'ml', name: 'Multi', command: 'echo 1\n\necho 2\r\n   \necho 3\necho 4', lineByLine: true },
+      { id: 'plain', name: 'Plain', command: 'echo a\necho b' },
+    ];
+    const one = start({ label: 'Local Shell' }, 'local', {});
+    const two = start({ label: 'Local Shell' }, 'local', {});
+    await wait(20);
+    window.__emit({ id: one, event: 'ready' });
+    window.__emit({ id: two, event: 'ready' });
+    await wait(20);
+    activate(two);
+    document.getElementById('rail-snippets').click();
+    for (let i = 0; i < 50 && document.querySelectorAll('#snippet-list .snippet-row').length < 2; i++) await wait(10);
+    await wait(20);
+    const hintIdle = document.getElementById('snippet-hint').textContent;
+    snippetSearch.value = 'Multi';
+    snippetSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    const hintMulti = document.getElementById('snippet-hint').textContent;
+    const summary = snippetRunSummary(snippetActive.snippet, sessions.get(two));
+    snippetSearch.value = 'Plain';
+    snippetSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    const hintPlain = document.getElementById('snippet-hint').textContent;
+    return { hintIdle, hintMulti, summary, hintPlain, target: sessionDisplayLabel(sessions.get(two)) };
+  });
+  assert.equal(result.target, 'Local Shell #2');
+  assert.equal(result.hintIdle, 'Paste into Local Shell #2');
+  assert.equal(result.summary, 'Run · Local Shell #2 · 4 lines');
+  assert.equal(result.hintMulti, result.summary);
+  assert.equal(result.hintPlain, 'Paste into Local Shell #2');
+}));
+
+test('a lineByLine run shows an in-pane progress pill with Stop, cancels queued runs and clears on reconnect', t => withPage(t, async page => {
+  const result = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const inputsSince = marker => window.__calls.slice(marker).filter(call => call.name === 'input').map(call => call.args[1]);
+    const waitForInput = async marker => {
+      for (let i = 0; i < 100 && inputsSince(marker).length < 1; i++) await wait(5);
+    };
+    window.__snippets = [{ id: 'ml', name: 'Multi', command: 'echo 1\necho 2\necho 3\necho 4', lineByLine: true }];
+    const id = start({ label: 'Box', host: 'box.example', username: 'alice', id: 'b1' }, 'ssh', {});
+    window.__emit({ id, event: 'ready' });
+    await wait(30);
+    const session = sessions.get(id);
+    document.getElementById('rail-snippets').click();
+    for (let i = 0; i < 50 && document.querySelectorAll('#snippet-list .snippet-row').length < 1; i++) await wait(10);
+    await wait(20);
+    const marker = window.__calls.length;
+    document.querySelector('#snippet-list .snippet-row .paste-snippet').click();
+    await waitForInput(marker);
+    const pill = session.pane.querySelector('.session-tools .snippet-run-pill');
+    const during = {
+      pill: Boolean(pill), progress: pill?.querySelector('.snippet-run-progress')?.textContent,
+      stopText: pill?.querySelector('.snippet-run-stop')?.textContent,
+      stopAria: pill?.querySelector('.snippet-run-stop')?.getAttribute('aria-label'),
+      total: pill?.dataset.total, active: Boolean(session.activeSnippetRun),
+    };
+    pill.querySelector('.snippet-run-stop').click();
+    const afterClick = { pill: Boolean(session.pane.querySelector('.snippet-run-pill')), active: Boolean(session.activeSnippetRun) };
+    await wait(400);
+    const afterWait = { pill: Boolean(session.pane.querySelector('.snippet-run-pill')), inputs: inputsSince(marker) };
+
+    // A queued run behind the cancelled one is invalidated and does not start.
+    const queuedMarker = window.__calls.length;
+    sendSnippetLines(session, 'one\ntwo\nthree\nfour', 60);
+    sendSnippetLines(session, 'queued\nagain', 60);
+    await waitForInput(queuedMarker);
+    session.activeSnippetRun?.cancel?.();
+    await wait(300);
+    const queued = { inputs: inputsSince(queuedMarker), pill: Boolean(session.pane.querySelector('.snippet-run-pill')) };
+
+    // Reconnecting cancels the active run and removes its pill.
+    const reconnectMarker = window.__calls.length;
+    sendSnippetLines(session, 'alpha\nbeta\ngamma\ndelta', 60);
+    await waitForInput(reconnectMarker);
+    const hadPill = Boolean(session.pane.querySelector('.snippet-run-pill'));
+    reconnect(session, { force: true });
+    await wait(300);
+    const reconnected = {
+      hadPill, oldActive: Boolean(session.activeSnippetRun), oldInputs: inputsSince(reconnectMarker),
+      pillInTab: Boolean(sessions.get(active)?.tabRecord.root.querySelector('.snippet-run-pill')),
+      oldStillOpen: sessions.has(id),
+    };
+    return { during, afterClick, afterWait, queued, reconnected };
+  });
+  assert.equal(result.during.pill, true);
+  assert.equal(result.during.progress, 'Sending 1/4…');
+  assert.equal(result.during.stopText, 'Stop');
+  assert.equal(result.during.stopAria, 'Stop');
+  assert.equal(result.during.total, '4');
+  assert.equal(result.during.active, true);
+  assert.deepEqual(result.afterClick, { pill: false, active: false });
+  assert.deepEqual(result.afterWait, { pill: false, inputs: ['echo 1\r'] });
+  assert.deepEqual(result.queued, { inputs: ['one\r'], pill: false });
+  assert.equal(result.reconnected.hadPill, true);
+  assert.equal(result.reconnected.oldActive, false);
+  assert.deepEqual(result.reconnected.oldInputs, ['alpha\r']);
+  assert.equal(result.reconnected.pillInTab, false);
+  assert.equal(result.reconnected.oldStillOpen, false);
+}));
+
+test('the snippet dialog reserves the status slot and gives the list its own responsive height', async () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+  assert.match(html, /<div class="snippet-status-slot"><p id="snippet-status" class="snippet-status"/);
+  assert.match(styles, /\.snippet-status-slot \{ min-height: 28px;/);
+  assert.match(styles, /#snippet-list \{ max-height: min\(56vh, 460px\); overflow: auto; margin: var\(--space-3\) 0; \}/);
+  assert.ok(!/#config-dialog #aliases, #snippet-list, #workspace-list/.test(styles), 'the snippet list is isolated from the 240px list cap');
+  const rendererSource = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  assert.match(rendererSource, /function snippetRunSummary\(snippet, targetSession\) \{[\s\S]*?splitSendLines\(snippet\.command\)\.length/);
+});
+
+test('snippet runs serialize per session and stop on thrown or rejected input', async () => {
+  const source = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const writes = [], errors = [];
+  const session = { id: 's', ready: true, terminal: { focus() {} } };
+  const send = new Function('sessions', 'api', 'status',
+    source.slice(source.indexOf('function splitSendLines('), source.indexOf('function runSnippet('))
+    + '\nreturn sendSnippetLines;')(new Map([['s', session]]), { input(id, data) {
+      writes.push(data.trim());
+      if (data.startsWith('throw')) throw Error('throw');
+      if (data.startsWith('reject')) return Promise.reject(Error('reject'));
+    } }, (_, message) => errors.push(message));
+  await Promise.all(['a\nb', 'c\nd', 'throw\nx', 'reject\ny'].map(text => send(session, text, 1)));
+  assert.deepEqual(writes, ['a', 'b', 'c', 'd', 'throw', 'reject']);
+  assert.deepEqual(errors, ['throw', 'reject']);
+});

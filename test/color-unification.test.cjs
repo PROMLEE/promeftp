@@ -52,15 +52,26 @@ test('main.cjs preserves colorOverride on panes and clears pane groupColor with 
   assert.match(main, /if \(color\) saved\.color = color;\s*\n\s*else \{\s*\n\s*delete saved\.color;\s*\n\s*for \(const pane of saved\.panes \|\| \[\]\) delete pane\.groupColor;/);
 });
 
-test('style.css gives unified workspace and tab colors a stronger bar, tint and header echo', () => {
+test('style.css gives unified workspace and tab colors restrained tints and a clear active tab in both themes', () => {
   const styles = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
-  assert.match(styles, /\.tab-group\.named \.tab\.active \{ background: color-mix\(in srgb, var\(--tab-color, var\(--group-color, var\(--accent\)\)\) 16%, var\(--selection\)\); \}/);
-  assert.match(styles, /\.tab \{\s*\n\s*min-width: 0; border-radius: var\(--radius-sm\); color: var\(--muted\);\s*\n\s*background: color-mix\(in srgb, var\(--tab-color, transparent\) 7%, transparent\);\s*\n\s*box-shadow: inset 0 -2\.5px var\(--tab-color, transparent\); cursor: grab;/);
-  assert.match(styles, /\.tab\.active \{ background: color-mix\(in srgb, var\(--tab-color, transparent\) 16%, var\(--selection\)\); color: var\(--ink\); \}/);
-  assert.match(styles, /\.session-tools \{[^}]*background: color-mix\(in srgb, var\(--pane-tint, transparent\) 15%, var\(--terminal\)\);\s*\n\s*box-shadow: inset 0 -2px 0 color-mix\(in srgb, var\(--pane-tint, transparent\) 55%, transparent\);/);
-  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\s*\n\s*\.session-tools \{ background: color-mix\(in srgb, var\(--pane-tint, transparent\) 20%, var\(--terminal\)\); \}\s*\n\}/);
-  assert.match(styles, /\.file-heading \{[^}]*background: color-mix\(in srgb, var\(--pane-tint, transparent\) 15%, var\(--paper\)\);\s*\n\s*box-shadow: inset 0 -2px 0 color-mix\(in srgb, var\(--pane-tint, transparent\) 55%, transparent\);/);
-  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\s*\n\s*\.file-heading \{ background: color-mix\(in srgb, var\(--pane-tint, transparent\) 20%, var\(--paper\)\); \}\s*\n\}/);
+  // Sidebar saved workspace rows keep the crisp 3px bar with a soft 4% tint (9% on hover).
+  assert.match(styles, /\.workspace-sidebar-row\[data-color\], \.workspace-manager-row\[data-color\] \{\s*\n\s*box-shadow: inset 3px 0 0 var\(--workspace-color\);\s*\n\s*background: color-mix\(in srgb, var\(--workspace-color\) 4%, transparent\);/);
+  assert.match(styles, /\.workspace-sidebar-row\[data-color\]:hover:not\(\.order-drop-target\), \.workspace-manager-row\[data-color\]:hover \{ background: color-mix\(in srgb, var\(--workspace-color\) 9%, var\(--hover\)\); \}/);
+  // Named groups keep the colored label and 5px dot, with a softer border and 4% background.
+  assert.match(styles, /\.tab-group\.named \{[^}]*border: 1px solid color-mix\(in srgb, var\(--group-color, var\(--accent\)\) 24%, var\(--line\)\);[^}]*background: color-mix\(in srgb, var\(--group-color, var\(--accent\)\) 4%, var\(--chrome\)\);/);
+  assert.match(styles, /\.tab-group-label::before \{ content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; \}/);
+  // Inactive tabs keep a subtle 2px bottom bar and 3% tint; manual overrides get a clearer 3px bar.
+  assert.match(styles, /\.tab \{\s*\n\s*min-width: 0; border-radius: var\(--radius-sm\); color: var\(--muted\);\s*\n\s*background: color-mix\(in srgb, var\(--tab-color, transparent\) 3%, transparent\);\s*\n\s*box-shadow: inset 0 -2px var\(--tab-color, transparent\); cursor: grab;/);
+  assert.match(styles, /\.tab\[data-color-override="true"\]:not\(\.active\) \{ box-shadow: inset 0 -3px var\(--tab-color, transparent\); \}/);
+  // Active tabs use selection + 10% color, bold type and a theme-aware accent/ink ring in light and dark themes.
+  assert.match(styles, /\.tab-group\.named \.tab\.active \{ background: color-mix\(in srgb, var\(--tab-color, var\(--group-color, var\(--accent\)\)\) 10%, var\(--selection\)\); \}/);
+  assert.match(styles, /\.tab\.active \{\s*\n\s*background: color-mix\(in srgb, var\(--tab-color, var\(--accent\)\) 10%, var\(--selection\)\); color: var\(--ink\); font-weight: 600;\s*\n\s*box-shadow: inset 0 -2px var\(--tab-color, var\(--accent\)\), 0 0 0 1px color-mix\(in srgb, var\(--accent\) 65%, var\(--ink\)\);/);
+  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\s*\n\s*\.tab\.active \{\s*\n\s*background: color-mix\(in srgb, var\(--tab-color, var\(--accent\)\) 10%, var\(--selection\)\);\s*\n\s*box-shadow: inset 0 -2px var\(--tab-color, var\(--accent\)\), 0 0 0 1px color-mix\(in srgb, var\(--accent\) 75%, var\(--ink\)\);\s*\n\s*\}\s*\n\}/);
+  // In-tab headers are a subtle 9% light / 10% dark echo with a 1.5px bottom accent.
+  assert.match(styles, /\.session-tools \{[^}]*background: color-mix\(in srgb, var\(--pane-tint, transparent\) 9%, var\(--terminal\)\);\s*\n\s*box-shadow: inset 0 -1\.5px 0 color-mix\(in srgb, var\(--pane-tint, transparent\) 55%, transparent\);/);
+  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\s*\n\s*\.session-tools \{ background: color-mix\(in srgb, var\(--pane-tint, transparent\) 10%, var\(--terminal\)\); \}\s*\n\}/);
+  assert.match(styles, /\.file-heading \{[^}]*background: color-mix\(in srgb, var\(--pane-tint, transparent\) 9%, var\(--paper\)\);\s*\n\s*box-shadow: inset 0 -1\.5px 0 color-mix\(in srgb, var\(--pane-tint, transparent\) 55%, transparent\);/);
+  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\s*\n\s*\.file-heading \{ background: color-mix\(in srgb, var\(--pane-tint, transparent\) 10%, var\(--paper\)\); \}\s*\n\}/);
 });
 
 function stubBridge() {
@@ -93,6 +104,7 @@ function stubBridge() {
         return Promise.resolve(typeof reply === 'function' ? reply(...args) : reply);
       }
       if (name === 'set-workspace-color') {
+        if (window.__failColor) return Promise.reject(Error('save failed'));
         const saved = (window.__workspaceList || []).find(item => item.id === args[0]);
         if (saved) {
           if (args[1]) saved.color = args[1];
@@ -685,4 +697,26 @@ test('Workspace Manager save groups, links and colors chosen open tabs, and same
     groupColors: ['#00ff00', '#00ff00'], colors: ['', ''], tabs: ['#00ff00', '#00ff00'],
     panes: ['#00ff00', '#00ff00'], updateCalls: 1,
   });
+}));
+
+test('saved workspace edits isolate overrides and failed clears restore them before showing errors', t => withPage(t, async page => {
+  const result = await page.evaluate(async workspaces => {
+    window.__workspaceList = workspaces;
+    await renderWorkspaces(byId('sidebar-workspace-list'));
+    for (const workspace of workspaces) restoreWorkspace(workspace);
+    const [first, other] = workspaces.map(w => tabRecords.find(tab => groupWorkspaceIds.get(tab.group) === w.id));
+    first.color = '#123456';
+    other.color = '#654321';
+    await setWorkspaceColor(workspaces[0], '#abcdef');
+    const snapshot = () => [savedWorkspaceList.find(w => w.id === 'w1').color, first.groupColor, first.color, other.color];
+    const success = snapshot();
+    first.color = '#112233';
+    window.__failColor = true;
+    let failure;
+    showError = () => { failure = snapshot(); };
+    await setWorkspaceColor(workspaces[0], '');
+    return { success, failure };
+  }, [savedWorkspace(), savedWorkspace({ id: 'w2', name: 'Other' })]);
+  assert.deepEqual(result.success, ['#abcdef', '#abcdef', '', '#654321']);
+  assert.deepEqual(result.failure, ['#abcdef', '#abcdef', '#112233', '#654321']);
 }));
