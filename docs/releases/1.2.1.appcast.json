@@ -1,0 +1,15 @@
+{
+  "heading": "Automatic agent bookmark access and tab cleanup",
+  "summary": "PromeFTP 1.2.1 adds per-folder access rules for selected agent clients and a one-click action for disconnected agent tabs.",
+  "changes": [
+    [
+      "Automatically grant access to new bookmarks",
+      "In Settings → Agents, save an access rule for a client and a bookmark folder. New bookmarks created in that folder receive the configured access. OTP follows the bookmark setting and the global default."
+    ],
+    [
+      "Close disconnected agent tabs in one action",
+      "A tab bar button appears when an agent session ends. It closes ended agent tabs across workspaces in the current window and leaves live sessions open."
+    ]
+  ],
+  "notice": "Close active sessions before updating. Requires macOS 13 or later on Apple Silicon."
+}
