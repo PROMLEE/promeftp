@@ -175,13 +175,18 @@ async function moveBookmark(entry, folder) {
   await refresh();
 }
 
+const bookmarkAgentGrantNotice = entry => entry.agentGrantSkipped
+  ? t('Bookmark saved. Automatic agent access could not be granted for %s client(s).').replace('%s', String(entry.agentGrantSkipped))
+  : '';
+
 async function duplicateBookmark(entry) {
   const baseName = entry.label || entry.host || 'Bookmark';
   const name = await askName(baseName + ' copy', 'Duplicate bookmark');
   if (name === undefined) return;
   try {
-    await api['save-profile']({ ...entry, id: undefined, label: name.trim() || baseName + ' copy' });
+    const saved = await api['save-profile']({ ...entry, id: undefined, label: name.trim() || baseName + ' copy' });
     await refresh();
+    if (saved.agentGrantSkipped) showError(Error(bookmarkAgentGrantNotice(saved)));
   } catch (error) { showError(error); }
 }
 
@@ -517,7 +522,16 @@ groupFilter.className = 'tab-group-filter';
 groupFilter.setAttribute('aria-label', t('Show workspace'));
 const sessionSwitcherButton = iconButton('search', 'Switch Session…', () => showSessionSwitcher());
 sessionSwitcherButton.classList.add('session-switcher-button');
-tabs.append(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter, sessionSwitcherButton);
+const closeEndedAgentTabsButton = iconButton('trash', 'Close disconnected agent tabs', () => {
+  const hadFocus = document.activeElement === closeEndedAgentTabsButton;
+  closeTabs(endedAgentTabs());
+  if (hadFocus && [document.body, closeEndedAgentTabsButton].includes(document.activeElement)) {
+    (sessions.get(active)?.tabRecord.element.querySelector('[role=tab]') || homeTab).focus();
+  }
+});
+closeEndedAgentTabsButton.classList.add('close-ended-agent-tabs-button');
+closeEndedAgentTabsButton.hidden = true;
+tabs.append(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter, closeEndedAgentTabsButton, sessionSwitcherButton);
 let selectedTabGroup = localStorage.getItem('tab-group-filter') || '*';
 // A tab group linked to a saved workspace, by group name. Opening a workspace links its group, and saving a group links it too.
 // The link lasts while the group has tabs, so it is dropped once the group is empty.
@@ -714,6 +728,7 @@ function reorderWorkspaceGroup(sourceGroupName, targetGroupName, place) {
 }
 
 function renderTabs() {
+  updateCloseEndedAgentTabsButton();
   for (const tab of tabRecords) syncTabColor(tab);
   const groups = new Map();
   for (const tab of tabRecords) {
@@ -1316,12 +1331,14 @@ function renderConnectionHistory() {
         const saved = await api['save-profile'](input);
         await refresh();
         edit(saved, mode);
+        if (saved.agentGrantSkipped) showError(Error(bookmarkAgentGrantNotice(saved)));
       }],
       ['Open Connection', () => start(input, mode)],
       null,
       ['Add to Bookmarks', async () => {
-        await api['save-profile'](input);
+        const saved = await api['save-profile'](input);
         await refresh();
+        historyMessage.textContent = bookmarkAgentGrantNotice(saved);
       }],
       ['Remove from History', async () => {
         await api['remove-history-item'](entry.id);
@@ -1699,8 +1716,9 @@ editor.addEventListener('submit', async event => {
       selected = entry.id;
       byId('update-bookmark').disabled = false;
       renderHosts();
-      message.className = '';
-      message.textContent = event.submitter.value === 'save-bookmark-copy' ? t('New bookmark created') : t('Bookmark changes saved');
+      const notice = bookmarkAgentGrantNotice(entry);
+      message.className = notice ? 'error' : '';
+      message.textContent = notice || (event.submitter.value === 'save-bookmark-copy' ? t('New bookmark created') : t('Bookmark changes saved'));
     } else if (event.submitter?.value === 'effective') {
       const output = byId('effective');
       output.textContent = await api['effective-config'](input);
@@ -2422,6 +2440,12 @@ function inTabGroupFilter(tab) {
 function closeTabs(records) {
   for (const record of records) closeTab(record);
 }
+function endedAgentTabs() {
+  return [...sessions.values()].filter(session => session.agent && session.closed).map(session => session.tabRecord);
+}
+function updateCloseEndedAgentTabsButton() {
+  closeEndedAgentTabsButton.hidden = endedAgentTabs().length === 0;
+}
 // The open tabs of a workspace (a tab group), in tab order.
 function workspaceTabs(name) {
   return tabRecords.filter(tab => tab.group === name);
@@ -3054,6 +3078,7 @@ function showAgentEvent(session, event, value) {
   if (event === 'agent-closed') {
     session.closed = true;
     session.ready = false;
+    updateCloseEndedAgentTabsButton();
     const text = t('Agent session ended') + ': ' + agentEndText(value?.reason);
     terminal.write('\r\n\x1b[2m[agent] ' + text + '\x1b[0m\r\n');
     status(session, text, true);
@@ -3076,7 +3101,7 @@ byId('rail-pam').addEventListener('click', () => openPreferences('authentication
 // (review R-16). Pane toolbars keep the language they were made in until their pane is made again.
 function refreshLocalizedViews() {
   for (const [control, key] of [[homeTab, 'Hosts'], [tabScrollLeft, 'Scroll tabs left'], [tabScrollRight, 'Scroll tabs right'],
-    [sessionSwitcherButton, 'Switch Session…']]) {
+    [sessionSwitcherButton, 'Switch Session…'], [closeEndedAgentTabsButton, 'Close disconnected agent tabs']]) {
     control.title = t(key);
     control.dataset.tooltip = t(key);
     control.setAttribute('aria-label', t(key));

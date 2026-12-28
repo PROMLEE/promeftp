@@ -36,6 +36,20 @@ More information|자세히 보기|詳細|更多信息
 SFTP|SFTP|SFTP|SFTP
 SSH commands|SSH 명령|SSH コマンド|SSH 命令
 Authentication and triggers|인증과 트리거|認証とトリガー|身份验证和触发器
+Automatic access for new bookmarks|새 북마크 권한 자동 부여|新規ブックマークへのアクセスを自動付与|自动授予新书签访问权限
+Choose a folder for the selected client. The rule applies when a bookmark is created there. Existing access is managed under Bookmark access.|선택한 에이전트에 적용할 폴더를 고르세요. 이 폴더에 새 북마크를 만들면 권한이 부여됩니다. 이미 부여한 권한은 북마크 접근 권한에서 관리합니다.|選択したクライアントのフォルダーを指定します。そのフォルダーに新しいブックマークを作成したときにルールが適用されます。付与済みの権限は「ブックマークへのアクセス」で管理します。|为选中的客户端选择文件夹。在该文件夹中创建新书签时会应用规则。已授予的权限可在“书签访问权限”中管理。
+Bookmark folder|북마크 폴더|ブックマークフォルダー|书签文件夹
+Choose a bookmark folder|북마크 폴더 선택|ブックマークフォルダーを選択|选择书签文件夹
+Folder no longer exists.|폴더가 더 이상 존재하지 않습니다.|フォルダーはすでに存在しません。|文件夹已不存在。
+SSH commands and authentication|SSH 명령 및 인증|SSH コマンドと認証|SSH 命令和身份验证
+OTP follows the bookmark’s OTP setting, including the global default.|OTP는 북마크의 설정을 따릅니다. 북마크에서 전역 기본값을 사용할 수도 있습니다.|OTP はブックマークの設定に従います。ブックマークで全体の既定値を使用することもできます。|OTP 遵循书签的设置，包括全局默认设置。
+Save Folder Rule|폴더 규칙 저장|フォルダールールを保存|保存文件夹规则
+Remove Folder Rule|폴더 규칙 삭제|フォルダールールを削除|删除文件夹规则
+Automatic access on|자동 권한 부여 켜짐|自動付与オン|已启用自动授权
+Folder rule saved|폴더 규칙을 저장했습니다|フォルダールールを保存しました|已保存文件夹规则
+Folder rule removed|폴더 규칙을 삭제했습니다|フォルダールールを削除しました|已删除文件夹规则
+Choose SFTP browsing or approved SSH commands for the folder rule.|폴더 규칙에 SFTP 탐색 또는 승인 후 SSH 명령 실행을 선택하세요.|フォルダールールに SFTP 閲覧または承認付き SSH コマンドを選択してください。|请为文件夹规则选择 SFTP 浏览或经审批的 SSH 命令。
+Bookmark saved. Automatic agent access could not be granted for %s client(s).|북마크를 저장했지만 에이전트 %s개에 권한을 자동으로 부여하지 못했습니다.|ブックマークは保存されましたが、%s 件のクライアントにアクセス権限を自動付与できませんでした。|书签已保存，但无法为 %s 个客户端自动授予访问权限。
 This key is fixed for|이 키는 다음 기능에 고정되어 있습니다:|このキーは次の機能に固定されています：|此按键固定用于：
 PAM rules and triggers are per bookmark and were left out here.|PAM 규칙과 트리거는 북마크마다 다르므로 여기서는 제외했습니다.|PAM ルールとトリガーはブックマークごとに異なるため、ここでは除外しました。|PAM 规则和触发器因书签而异，此处已省略。
 Press keys…|키를 누르세요…|キーを押してください…|请按下按键…
@@ -44,6 +58,7 @@ Shortcut saved|단축키를 저장했습니다|ショートカットを保存し
 Mode|모드|モード|模式
 Access|권한|アクセス|权限
 connecting…|연결 중…|接続中…|正在连接…
+Close disconnected agent tabs|연결이 끊긴 에이전트 탭 모두 닫기|切断されたエージェントタブをすべて閉じる|关闭所有已断开的代理标签页
 SFTP browsing|SFTP 탐색|SFTP 閲覧|SFTP 浏览
 downloads|다운로드|ダウンロード|下载
 SSH task|SSH 작업|SSH タスク|SSH 任务

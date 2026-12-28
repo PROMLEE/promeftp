@@ -113,6 +113,30 @@
         <div class="agent-controls"><span class="settings-note" id="agent-saved-token-status" hidden>Saved token for installed skills. The CLI reads it automatically.</span><button id="agent-clear-token" type="button" hidden data-tip="Deletes the local token file that the CLI reads automatically.">Forget saved token</button></div>
       </section>
       <section class="agent-section">
+        <h3>Automatic access for new bookmarks</h3>
+        <p class="settings-note">Choose a folder for the selected client. The rule applies when a bookmark is created there. Existing access is managed under Bookmark access.</p>
+        <label>Bookmark folder<select id="agent-auto-folder" disabled><option value="">Choose a bookmark folder</option></select></label>
+        <fieldset id="agent-folder-grant-fields" class="agent-groups" disabled>
+          <fieldset class="agent-group">
+            <legend>SFTP</legend>
+            <label class="settings-check"><input id="agent-folder-sftp" type="checkbox" checked>Allow SFTP browsing</label>
+            <label>Remote directory<input id="agent-folder-root" placeholder="/srv/releases" maxlength="1024"></label>
+            <label class="settings-check"><input id="agent-folder-download" type="checkbox">Allow downloads</label>
+          </fieldset>
+          <fieldset class="agent-group">
+            <legend>SSH commands and authentication</legend>
+            <label class="settings-check"><input id="agent-folder-commands" type="checkbox">Allow SSH commands with approval</label>
+            <label class="settings-check"><input id="agent-folder-saved-auth" type="checkbox">Use saved authentication</label>
+            <p class="settings-note">OTP follows the bookmark’s OTP setting, including the global default.</p>
+          </fieldset>
+        </fieldset>
+        <div class="agent-controls">
+          <button id="agent-save-folder-grant" type="button" class="primary" disabled>Save Folder Rule</button>
+          <button id="agent-remove-folder-grant" type="button" disabled>Remove Folder Rule</button>
+        </div>
+        <p id="agent-folder-grant-status" class="settings-note" role="status" aria-live="polite"></p>
+      </section>
+      <section class="agent-section">
         <h3>Bookmark access</h3>
         <select id="agent-profile" size="6" aria-label="Bookmark" data-tip="Connects with this bookmark's OpenSSH settings, including aliases and ProxyJump. ProxyCommand may start a local process."></select>
         <div class="agent-controls"><button id="agent-renew-stale" type="button" hidden>Renew Access for Changed Bookmarks</button></div>

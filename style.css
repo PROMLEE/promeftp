@@ -932,7 +932,7 @@ body.preferences-body {
 #agent-token-form .settings-note { margin: 0; }
 #agent-token-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; }
 #agent-token-form .actions { margin-top: var(--space-2); }
-#agent-grant-fields, .agent-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-4) var(--space-6); min-width: 0; margin: var(--space-4) 0; }
+#agent-grant-fields, #agent-folder-grant-fields, .agent-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-4) var(--space-6); min-width: 0; margin: var(--space-4) 0; }
 /* Access fields in three groups: SFTP, SSH commands, authentication and triggers. */
 .agent-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding: 0; border: 0; margin: var(--space-4) 0; }
 .agent-group { display: grid; align-content: start; gap: var(--space-3); min-width: 0; margin: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); }
@@ -1218,12 +1218,13 @@ select, :is(#preferences-window, .pref-sheet) select {
 
 #snippet-selection { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* Session quick switcher: filter box, MRU list and per-pane run indicator. */
-.session-switcher-button {
+:is(.session-switcher-button, .close-ended-agent-tabs-button) {
   width: 32px; height: 28px; flex: none; border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--chrome); color: var(--muted);
 }
-.session-switcher-button:hover { background: var(--hover); color: var(--ink); }
+:is(.session-switcher-button, .close-ended-agent-tabs-button):hover { background: var(--hover); color: var(--ink); }
+.close-ended-agent-tabs-button[hidden] { display: none; }
+/* Session quick switcher: filter box and MRU list. */
 #session-switcher-dialog { width: min(560px, 92vw); }
 #session-switcher-search { margin-bottom: var(--space-4); }
 .session-switcher-list {

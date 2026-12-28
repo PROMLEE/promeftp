@@ -163,7 +163,7 @@ async function updateState(change) {
   syncUpdateBusy();
   const operation = stateWrites.then(async () => {
     const next = structuredClone(state);
-    change(next);
+    await change(next);
     const temp = statePath() + '.tmp';
     await fs.writeFile(temp, JSON.stringify(next, null, 2), { mode: 0o600 });
     await fs.rename(temp, statePath());
@@ -199,7 +199,7 @@ const preferencesMethods = new Set([
   'set-saved-auto-setting', 'transfer-conflict-policy', 'set-transfer-conflict-policy', 'global-auth-rules', 'save-global-auth-rule', 'remove-global-auth-rule',
   'update-auth-reply', 'remove-auth-reply', 'otp-list', 'save-otp-command', 'remove-otp-command', 'set-global-otp', 'test-otp-command', 'check-auth-question', 'build-auth-pattern', 'keychain-preferences', 'set-keychain-preferences',
   'shortcut-set', 'shortcut-reset', 'shortcut-capture', 'shortcut-diagnostics',
-  'agent-info', 'agent-diagnostic', 'agent-enable', 'agent-register', 'agent-revoke', 'agent-save-token', 'agent-clear-token', 'agent-grant', 'agent-grant-bulk', 'agent-answer',
+  'agent-info', 'agent-diagnostic', 'agent-enable', 'agent-register', 'agent-revoke', 'agent-save-token', 'agent-clear-token', 'agent-grant', 'agent-grant-bulk', 'agent-folder-grant', 'agent-answer',
   'agent-history', 'agent-retention', 'agent-export', 'agent-skill',
   'write-clipboard',
 ]);
@@ -343,6 +343,10 @@ handle('save-bookmark-folder', (value, previous) => updateState(next => {
   next.bookmarkFolders = [...names];
   if (previous) {
     for (const entry of next.profiles) if (entry.group === previous) entry.group = name;
+    for (const client of next.agent?.clients || []) {
+      const rule = client.folderGrants?.find(rule => rule.folder === previous);
+      if (rule) rule.folder = name;
+    }
     // A renamed folder keeps its place in the dragged order.
     if (next.bookmarkOrder?.folders) next.bookmarkOrder.folders = next.bookmarkOrder.folders.map(folder => folder === previous ? name : folder);
   }
@@ -350,6 +354,9 @@ handle('save-bookmark-folder', (value, previous) => updateState(next => {
 handle('remove-bookmark-folder', name => updateState(next => {
   next.bookmarkFolders = [...bookmarkFolderNames(next)].filter(folder => folder !== name);
   for (const entry of next.profiles) if (entry.group === name) entry.group = '';
+  for (const client of next.agent?.clients || []) {
+    if (client.folderGrants) client.folderGrants = client.folderGrants.filter(rule => rule.folder !== name);
+  }
 }));
 handle('bookmark-order', () => bookmarkOrder(state.bookmarkOrder, state));
 handle('set-bookmark-order', order => updateState(next => {
@@ -365,10 +372,15 @@ handle('move-bookmark', (id, folder) => updateState(next => {
 handle('profiles', () => state.profiles);
 handle('save-profile', async (input) => {
   const entry = { ...profile(input), id: input.id || randomUUID() };
-  await updateState(next => {
+  let automatic = { events: [], skipped: 0 };
+  await updateState(async next => {
     const index = next.profiles.findIndex(item => item.id === entry.id);
-    if (index < 0) next.profiles.push(entry);
-    else {
+    if (index < 0) {
+      next.profiles.push(entry);
+      if (agent) automatic = await agent.grantNewBookmark(next.agent, entry);
+      else if (entry.group) automatic.skipped = (next.agent?.clients || [])
+        .filter(client => client.folderGrants?.some(rule => rule.folder === entry.group)).length;
+    } else {
       const identity = ['host', 'hostname', 'username', 'port', 'configPath', 'usesAlias'];
       if (identity.some(key => next.profiles[index][key] !== entry[key])) {
         next.comparePresets = (next.comparePresets || []).filter(item => item.bookmarkId !== entry.id);
@@ -377,7 +389,10 @@ handle('save-profile', async (input) => {
     }
     if (entry.group) next.bookmarkFolders = [...bookmarkFolderNames(next)];
   });
-  return entry;
+  for (const event of automatic.events) {
+    try { agent.audit(event); } catch (error) { console.error('Could not record automatic bookmark access:', error.message); }
+  }
+  return automatic.skipped ? { ...entry, agentGrantSkipped: automatic.skipped } : entry;
 });
 // Removing a bookmark also forgets the saved SSH password and saved replies for its scope, unless another bookmark uses it.
 handle('remove-profile', async id => {
@@ -387,6 +402,9 @@ handle('remove-profile', async id => {
   await updateState(next => {
     next.profiles = next.profiles.filter(item => item.id !== id);
     next.comparePresets = (next.comparePresets || []).filter(preset => preset.bookmarkId !== id);
+    for (const client of next.agent?.clients || []) {
+      if (client.grants) delete client.grants[id];
+    }
     savedAuth.forgetRemovedScopes(next, removedScopes, usedScopes);
   });
 });
@@ -2888,9 +2906,9 @@ handle('agent-info', async () => {
   const savedAuthReady = state.useStoredAuthOnConnect !== false && state.useSavedRepliesAutomatically !== false;
   // Startup can fail before the service exists. The window still opens and shows the offline state.
   if (!agent) return { enabled: state.agent?.enabled === true, online: false, offlineReason: 'STARTUP_FAILED', days: 30,
-    clients: [], profiles: [], prompts: [], targets: [], skills: [], hasSavedToken: false, cli: null, savedAuthReady, unavailable: true };
+    clients: [], profiles: [], bookmarkFolders: [], prompts: [], targets: [], skills: [], hasSavedToken: false, cli: null, savedAuthReady, unavailable: true };
   const info = agent.info();
-  return { ...info, savedAuthReady, profiles: await Promise.all(info.profiles.map(async p => ({ ...p,
+  return { ...info, savedAuthReady, bookmarkFolders: [...bookmarkFolderNames(state)], profiles: await Promise.all(info.profiles.map(async p => ({ ...p,
     trusted: await profileTrusted(p),
     ...(!p.eligible && { reason: agentTransport.eligibilityReason(state.profiles.find(entry => entry.id === p.id)) }),
     ...(p.eligible && agentTransport.catalog(state.profiles.find(entry => entry.id === p.id))),
@@ -2937,6 +2955,7 @@ handle('agent-revoke', async id => {
   } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
 });
 handle('agent-grant', (client, profileId, grant) => getAgent().grant(client, profileId, grant));
+handle('agent-folder-grant', (client, folder, grant) => getAgent().setFolderGrant(client, folder, grant));
 handle('agent-grant-bulk', (client, ids, grant) => {
   if (!Array.isArray(ids) || ids.length > 200 || ids.some(id => typeof id !== 'string')) throw Error('Invalid bookmark list.');
   return getAgent().grantMany(client, ids, grant);

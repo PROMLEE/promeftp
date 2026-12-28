@@ -32,7 +32,7 @@ test('the renderer opens the switcher from the command while blocking dialogs ke
   assert.match(renderer, /if \(command === 'open-switcher'\) \{ if \(!blockedDialog \|\| blockedDialog === sessionSwitcherDialog\) showSessionSwitcher\(\); return; \}/);
   assert.match(renderer, /const sessionSwitcherButton = iconButton\('search', 'Switch Session…', \(\) => showSessionSwitcher\(\)\);/);
   assert.match(renderer, /if \(selectedTabGroup !== '\*' && !inTabGroupFilter\(entry\.tabRecord\)\) \{\s*\n\s*selectedTabGroup = '\*';\s*\n\s*localStorage\.setItem\('tab-group-filter', selectedTabGroup\);\s*\n\s*renderTabs\(\);/);
-  assert.match(renderer, /tabs\.append\(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter, sessionSwitcherButton\);/);
+  assert.match(renderer, /tabs\.append\(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter, closeEndedAgentTabsButton, sessionSwitcherButton\);/);
 });
 
 test('index.html and style.css provide the switcher dialog, search box, listbox and empty status', () => {

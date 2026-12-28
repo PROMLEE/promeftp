@@ -63,8 +63,9 @@ test('preferences allow-list only names handled methods', () => {
 // then 130 with copy-snippet and copy-sftp-favorite (duplicate/copy/move snippets and SFTP path favorites).
 // then 131 with preview-terminal-trigger (read-only Trigger Editor dry-run preview).
 // then 133 with compare-presets and mutate-compare-preset (saved folder-compare presets).
+// then 134 with agent-folder-grant (automatic access for new bookmarks).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (133 handlers)', () => {
-  assert.equal(handledSet.size, 133);
-  assert.equal(exposedSet.size, 133);
+test('the surface sizes match the current app (134 handlers)', () => {
+  assert.equal(handledSet.size, 134);
+  assert.equal(exposedSet.size, 134);
 });

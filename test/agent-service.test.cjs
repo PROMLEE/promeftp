@@ -50,16 +50,19 @@ function request(dir, body) {
 let counter = 0;
 // Starts a service with mock timers enabled first, so its interval and the socket timers are controlled by the test.
 // profiles and permission(profile) default to the test bookmark with its older-style grant.
-async function start(t, { profiles = [p1], permission = p => grant(p), onView } = {}) {
+async function start(t, { profiles = [p1], bookmarkFolders = [], permission = p => grant(p), onView,
+  resolve = async () => ({ route: 'route' }) } = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] });
   const dir = path.join(root, `case-${++counter}`);
   await fs.mkdir(dir, { mode: 0o700 });
-  const st = { agent: { enabled: true, clients: [{ id: 'c1', name: 'test', digest: hash(token),
+  const st = { profiles, bookmarkFolders, agent: { enabled: true, clients: [{ id: 'c1', name: 'test', digest: hash(token),
     grants: Object.fromEntries(profiles.map(p => [p.id, permission(p)])) }] } };
   const fake = { notify: null, connection: null, answers: [], downloads: 0, approvals: [], approved: true, runs: 0, mirror: null, shells: [],
     holdApproval: false, answerApproval: null, hang: false, finishDownload: false, changedAfterCheck: null };
   const transport = {
     eligible: () => true,
+    resolve,
+    validateGrant: value => value,
     nextFor: () => [{ action: 'ask_user', message: 'Check PromeFTP.' }],
     connect(p, g, mode, notify) {
       fake.notify = notify;
@@ -127,6 +130,57 @@ async function occupiedService(t, { plainFile = false } = {}) {
   t.after(() => { service.stop(); if (blocker?.listening) blocker.close(); });
   return { service, st, blocker };
 }
+
+test('folder rules grant only new bookmarks to selected clients and pin the route', async t => {
+  const profiles = [{ ...p1, group: 'Logs' }];
+  const ctx = await start(t, { profiles, bookmarkFolders: ['Logs', 'Lab'] });
+  // Start with registered clients that have no access. Only c1 gets a rule for Logs.
+  const [first] = ctx.st.agent.clients;
+  first.grants = {};
+  ctx.st.agent.clients.push({ id: 'c2', name: 'Other', grants: {} });
+  await ctx.service.setFolderGrant('c1', 'Logs', {
+    sftp: true, root: '/srv/logs/', download: false, commandApproval: true, savedAuth: true,
+    commandAutoApprove: true, hostKeyTrust: 'changed',
+  });
+  await ctx.service.setFolderGrant('c2', 'Lab', { commandApproval: true });
+  const list = () => ctx.call({ method: 'profiles.list', params: {} });
+  assert.deepEqual((await list()).data, []);
+  const newest = { ...p1, id: 'new', group: 'Logs', otp: 'off' };
+  profiles.push(newest);
+  const result = await ctx.service.grantNewBookmark(ctx.st.agent, newest);
+  for (const event of result.events) ctx.service.audit(event);
+  assert.equal(result.skipped, 0);
+  assert.deepEqual(first.grants.new, { sftp: true, root: '/srv/logs', download: false, commandApproval: true,
+    savedAuth: true, fingerprint: stampOf(newest), route: 'route' });
+  assert.deepEqual(ctx.st.agent.clients[1].grants, {});
+  assert.equal(newest.otp, 'off');
+  assert.deepEqual((await list()).data.map(p => p.id), ['new']);
+  assert.equal(ctx.service.history({ operation: 'grant.auto', result: 'success' }).length, 1);
+  const outside = { ...p1, id: 'outside', group: 'Other' };
+  profiles.push(outside);
+  assert.deepEqual(await ctx.service.grantNewBookmark(ctx.st.agent, outside), { events: [], skipped: 0 });
+  await ctx.service.setFolderGrant('c1', 'Logs', null);
+  const next = { ...newest, id: 'after-removal' };
+  profiles.push(next);
+  assert.deepEqual(await ctx.service.grantNewBookmark(ctx.st.agent, next), { events: [], skipped: 0 });
+  assert.deepEqual((await list()).data.map(p => p.id), ['new']);
+  newest.username = 'other';
+  const stale = await ctx.call({ method: 'session.open', params: { profile: 'new', mode: 'ssh' } });
+  assert.equal(stale.reason, 'GRANT_STALE');
+});
+
+test('folder rules validate the folder and capability and skip an unresolved route', async t => {
+  const ctx = await start(t, { bookmarkFolders: ['Logs'], resolve: async () => { throw Error('unresolved route'); } });
+  await assert.rejects(ctx.service.setFolderGrant('c1', 'Missing', { commandApproval: true }), /BOOKMARK_FOLDER_MISSING/);
+  await assert.rejects(ctx.service.setFolderGrant('c1', 'Logs', { download: true }), /INVALID_FOLDER_GRANT/);
+  await assert.rejects(ctx.service.setFolderGrant('c1', 'Logs', { sftp: true, root: '/srv/../logs' }), /INVALID_PATH/);
+  await ctx.service.setFolderGrant('c1', 'Logs', { commandApproval: true });
+  const bookmark = { ...p1, id: 'unresolved', group: 'Logs' };
+  ctx.st.profiles.push(bookmark);
+  assert.deepEqual(await ctx.service.grantNewBookmark(ctx.st.agent, bookmark), { events: [], skipped: 1 });
+  assert.ok(!Object.hasOwn(ctx.st.agent.clients[0].grants, bookmark.id));
+  assert.equal(ctx.service.history({ operation: 'grant.auto', result: 'failed' })[0].reason, 'OPERATION_FAILED');
+});
 
 test('a new session is connecting, its status carries a wait step, and it expires 120 seconds after open', async t => {
   const ctx = await start(t);

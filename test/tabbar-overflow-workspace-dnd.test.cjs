@@ -137,7 +137,7 @@ test('reorderWorkspaceGroup treats the ungrouped block as a target and handles s
 });
 
 test('the tab bar DOM order pins Home and the filter around a scrollable viewport and keeps scroll buttons out of the tablist', () => {
-  assert.match(renderer, /tabs\.append\(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter, sessionSwitcherButton\);/);
+  assert.match(renderer, /tabs\.append\(homeTab, tabScrollLeft, tabStripViewport, tabScrollRight, groupFilter, closeEndedAgentTabsButton, sessionSwitcherButton\);/);
   assert.match(renderer, /const sessionSwitcherButton = iconButton\('search', 'Switch Session…', \(\) => showSessionSwitcher\(\)\);/);
   assert.match(renderer, /tabStripViewport\.className = 'tab-strip-viewport';/);
   assert.match(renderer, /tabStripViewport\.append\(tabGroups\);/);
@@ -372,14 +372,14 @@ test('UI: overflow buttons appear and navigate, Home and the workspace filter st
     children: [...document.getElementById('tabs').children].map(element => element === homeTab ? 'home'
       : element === tabScrollLeft ? 'scroll-left' : element === tabStripViewport ? 'viewport'
       : element === tabScrollRight ? 'scroll-right' : element === groupFilter ? 'filter'
-      : element === sessionSwitcherButton ? 'switcher' : element.className),
+      : element === closeEndedAgentTabsButton ? 'close-ended-agents' : element === sessionSwitcherButton ? 'switcher' : element.className),
     tabsInStrip: tabGroups.querySelectorAll('[role=tab]').length,
     tabsInViewport: tabStripViewport.querySelectorAll('[role=tab]').length,
     allTabs: document.getElementById('tabs').querySelectorAll('[role=tab]').length,
     scrollButtonsLeakRoles: document.querySelectorAll('.tab-scroll-button[role=tab], #tabs > .tab-groups [role=tab]').length,
   }));
   assert.equal(overflowing.overflow, true);
-  assert.deepEqual(overflowing.children, ['home', 'scroll-left', 'viewport', 'scroll-right', 'filter', 'switcher']);
+  assert.deepEqual(overflowing.children, ['home', 'scroll-left', 'viewport', 'scroll-right', 'filter', 'close-ended-agents', 'switcher']);
   assert.equal(overflowing.tabsInStrip, overflowing.allTabs);
   assert.equal(overflowing.tabsInViewport, overflowing.allTabs);
   assert.equal(overflowing.scrollButtonsLeakRoles, 0);

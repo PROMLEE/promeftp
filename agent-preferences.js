@@ -313,6 +313,59 @@ function renderAgentProfiles() {
   }));
   agentElement('renew-stale').hidden = staleBookmarkIds(client).length === 0;
 }
+function folderGrantContext() {
+  const client = agentInfo?.clients.find(client => client.id === agentValue('client'));
+  const folder = agentValue('auto-folder');
+  const rule = client?.folderGrants?.find(rule => rule.folder === folder);
+  return { client, folder, rule };
+}
+function setFolderGrantStatus(text, failed = false) {
+  const status = agentElement('folder-grant-status');
+  status.textContent = text;
+  status.classList.toggle('error', failed);
+}
+function updateFolderSftpFields() {
+  const enabled = agentChecked('folder-sftp');
+  agentElement('folder-root').disabled = !enabled;
+  agentElement('folder-download').disabled = !enabled;
+}
+function showFolderGrant() {
+  const { client, folder, rule } = folderGrantContext();
+  const grant = rule?.grant;
+  agentElement('folder-sftp').checked = grant?.sftp ?? true;
+  agentElement('folder-root').value = grant?.root || '';
+  agentElement('folder-download').checked = grant?.download === true;
+  agentElement('folder-commands').checked = grant?.commandApproval === true;
+  agentElement('folder-saved-auth').checked = grant?.savedAuth === true;
+  agentElement('folder-grant-fields').disabled = !client || !folder;
+  agentElement('save-folder-grant').disabled = !client || !folder;
+  agentElement('remove-folder-grant').disabled = !rule;
+  updateFolderSftpFields();
+}
+function renderAgentFolders() {
+  const { client, folder } = folderGrantContext();
+  const folders = [...(agentInfo?.bookmarkFolders || [])].sort((a, b) => a.localeCompare(b));
+  agentOptions('auto-folder', folders.map(name => ({ id: name,
+    name: client?.folderGrants?.some(rule => rule.folder === name) ? `${name} · ${t('Automatic access on')}` : name,
+  })), 'Choose a bookmark folder');
+  agentElement('auto-folder').disabled = !client || !folders.length;
+  if (folder !== agentValue('auto-folder')) showFolderGrant();
+}
+async function saveFolderGrant(remove) {
+  const { client, folder } = folderGrantContext();
+  if (agentBusy || !client || !folder) return;
+  const sftp = agentChecked('folder-sftp');
+  const grant = remove ? null : { sftp, root: agentValue('folder-root').trim(), download: agentChecked('folder-download'),
+    commandApproval: agentChecked('folder-commands'), savedAuth: agentChecked('folder-saved-auth') };
+  agentBusy = true;
+  setFolderGrantStatus('');
+  try {
+    await api['agent-folder-grant'](client.id, folder, grant);
+    await refreshAgents();
+    setFolderGrantStatus(t(remove ? 'Folder rule removed' : 'Folder rule saved'));
+  } catch (error) { setFolderGrantStatus(agentErrorText(error), true); }
+  finally { agentBusy = false; }
+}
 // Bookmarks whose grant went stale and that can still be used. Only these can be renewed.
 function staleBookmarkIds(client) {
   return Object.entries(client?.grants || {})
@@ -355,15 +408,26 @@ async function refreshAgents(full = true) {
   const turn = ++agentRefresh;
   const info = await api['agent-info']();
   if (turn !== agentRefresh || agentElement('enabled').closest('[hidden]')) return;
+  const previous = agentInfo;
   agentInfo = info;
   renderAgentStatus(info);
   renderAgentPrompts(info.prompts);
-  if (!full) return;
+  if (!full) {
+    if (JSON.stringify(previous?.bookmarkFolders) !== JSON.stringify(info.bookmarkFolders)) renderAgentFolders();
+    if (JSON.stringify(previous?.profiles) !== JSON.stringify(info.profiles)) {
+      const profile = agentValue('profile');
+      renderAgentProfiles();
+      if (profile !== agentValue('profile')) showAgentGrant();
+    }
+    return;
+  }
   agentElement('enabled').checked = info.enabled;
   agentElement('cli-path').textContent = info.cli || t('The installed app provides the CLI.');
   agentOptions('client', info.clients.map(client => ({ ...client, name: `${client.name} · ${Object.keys(client.grants || {}).length} ${t('bookmark(s)')}` })), 'Choose client');
   restoreAgentChoice();
   renderAgentProfiles();
+  renderAgentFolders();
+  showFolderGrant();
   agentOptions('skill-engine', [...info.targets].sort((a, b) => Number(b.detected) - Number(a.detected))
     .map(target => ({ ...target, name: target.name + (target.detected ? ' · ' + t('Detected') : '') })));
   agentOptions('filter-client', info.clients, 'All');
@@ -440,6 +504,8 @@ const agentCodeMessages = {
   PROFILE_NOT_ELIGIBLE: "This bookmark can't be used by agents. Check its SSH settings.",
   ACCESS_DENIED: 'The bookmark changed after this page loaded. Choose it again and save.',
   INVALID_REQUEST: 'Choose at least one permission: SFTP browsing, approved SSH commands, or a task.',
+  INVALID_FOLDER_GRANT: 'Choose SFTP browsing or approved SSH commands for the folder rule.',
+  BOOKMARK_FOLDER_MISSING: 'Folder no longer exists.',
   SOCKET_IN_USE: 'Another PromeFTP is still using the agent socket.',
   UNSAFE_SOCKET: 'Agent service could not start.',
   AUDIT_UNAVAILABLE: 'Agent service could not start.',
@@ -466,8 +532,20 @@ agentElement('enabled').addEventListener('change', () => agentAction(async () =>
   try { await api['agent-enable'](agentChecked('enabled')); }
   catch (error) { agentElement('enabled').checked = !agentChecked('enabled'); throw error; }
 }));
-agentElement('client').addEventListener('change', () => { setGrantStatus(''); rememberAgentChoice(); renderAgentProfiles(); showAgentGrant(); });
+agentElement('client').addEventListener('change', () => {
+  setGrantStatus('');
+  setFolderGrantStatus('');
+  rememberAgentChoice();
+  renderAgentProfiles();
+  showAgentGrant();
+  renderAgentFolders();
+  showFolderGrant();
+});
 agentElement('profile').addEventListener('change', () => { setGrantStatus(''); rememberAgentChoice(); showAgentGrant(); });
+agentElement('auto-folder').addEventListener('change', () => { setFolderGrantStatus(''); showFolderGrant(); });
+agentElement('folder-sftp').addEventListener('change', updateFolderSftpFields);
+agentElement('save-folder-grant').addEventListener('click', () => saveFolderGrant(false));
+agentElement('remove-folder-grant').addEventListener('click', () => saveFolderGrant(true));
 agentElement('sftp').addEventListener('change', updateAgentSftpFields);
 agentElement('download').addEventListener('change', updateAgentSftpFields);
 agentElement('approve-commands').addEventListener('change', updateAgentAutoApprove);

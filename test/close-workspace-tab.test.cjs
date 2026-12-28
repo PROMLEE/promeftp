@@ -16,6 +16,7 @@ function stubBridge() {
     'preferences-data': {}, 'application-info': {}, 'global-auth-rules': [], 'sftp-favorites': [], 'agent-info': {}, 'update-status': {} };
   window.__calls = [];
   window.promeftp = new Proxy({}, { get(_, name) {
+    if (name === 'onSession') return callback => { window.__sessionEvent = callback; };
     if (name === 'onRestoreTabs') return () => {};
     if (name.startsWith('on')) return () => {};
     return (...args) => {
@@ -30,6 +31,40 @@ function stubBridge() {
     };
   } });
 }
+
+test('the tab bar closes disconnected agent tabs across workspaces and keeps live agent and regular tabs', t => withPage(t, async page => {
+  const cleanup = page.getByRole('button', { name: 'Close disconnected agent tabs', exact: true });
+  await page.evaluate(() => {
+    const emit = (id, event, value) => window.__sessionEvent({ id, event, value });
+    start({ label: 'Regular SSH', host: 'example.test' }, 'ssh', { id: 'regular' });
+    emit('regular', 'closed');
+    for (const id of ['ended-ssh', 'ended-sftp', 'connecting', 'waiting', 'shell-ended']) {
+      emit(id, 'agent-open', { label: id, client: 'Test agent', mode: id === 'ended-sftp' ? 'sftp' : 'ssh' });
+    }
+    emit('waiting', 'agent-status', { status: 'waiting_for_user' });
+    emit('shell-ended', 'agent-status', { status: 'ready' });
+    emit('shell-ended', 'agent-shell-closed');
+  });
+  assert.equal(await cleanup.isVisible(), false);
+  await page.evaluate(() => {
+    for (const id of ['ended-ssh', 'ended-sftp']) window.__sessionEvent({ id, event: 'agent-closed', value: { reason: 'REMOTE_CLOSED' } });
+    sessions.get('ended-sftp').tabRecord.group = 'Hidden workspace';
+    selectedTabGroup = '_';
+    renderTabs();
+    activate('ended-ssh');
+  });
+  await cleanup.click();
+  assert.equal(await cleanup.isVisible(), false);
+  assert.deepEqual(await page.evaluate(() => ({
+    kept: [...sessions.keys()],
+    disconnected: window.__calls.filter(call => call.name === 'disconnect').map(call => call.args[0]),
+    activeTab: active,
+  })), {
+    kept: ['regular', 'connecting', 'waiting', 'shell-ended'],
+    disconnected: ['ended-ssh', 'ended-sftp'],
+    activeTab: 'connecting',
+  });
+}));
 
 // Page-side helpers. They run inside the page, so they are defined there from their source text.
 // Opens a two-tab workspace named "Work", the same way a saved workspace opens.

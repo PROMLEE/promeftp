@@ -46,6 +46,24 @@ Each failure response includes `error.next`, a list of steps the agent may take.
   Trigger matches are reported as events. A trigger cannot send a reply or
   run another command on an agent's session.
 
+## Automatically grant new bookmarks in a folder
+
+In **Preferences → Agents**, choose a client and a bookmark folder under
+**Automatic access for new bookmarks**. Set the SFTP directory, choose
+whether to allow downloads or SSH commands with approval, and save the folder
+rule. Saved authentication is a separate option. OTP follows the bookmark's
+OTP setting, including the global default.
+
+When you create a bookmark in that folder, PromeFTP saves a grant for the
+selected client with the bookmark's SSH endpoint and effective OpenSSH route.
+Each automatic grant appears in **Activity** as `grant.auto`. If PromeFTP
+cannot resolve the route, it saves the bookmark and reports the skipped grant.
+Host key confirmation follows the usual rules.
+
+Moving an existing bookmark into a folder leaves its permissions as they were.
+Renaming a folder keeps its rule, and deleting the folder removes its rule.
+Use **Bookmark access** to change or remove grants already created by a rule.
+
 ## Agent tabs
 
 PromeFTP opens a tab for each agent session as soon as the agent asks for it,

@@ -4,6 +4,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { SAVED_AUTH_REASONS } = require('./saved-auth.cjs');
+const { bookmarkFolderNames } = require('./state-rules.cjs');
 
 const protocol = 1;
 const socketLimit = 16384;
@@ -286,6 +287,13 @@ async function createAgentService({ directory, state, save, profiles, transport,
     if (typeof value !== 'string' || value.length > 1024 || !value.startsWith('/') ||
         /[\x00-\x1f\x7f]/.test(value) || value.split('/').some(part => part === '..' || part === '.')) throw problem('INVALID_PATH');
     return path.posix.normalize(value).replace(/\/$/, '') || '/';
+  }
+  function folderGrantOptions(value) {
+    const sftp = value?.sftp === true;
+    const commandApproval = value?.commandApproval === true;
+    if (!sftp && !commandApproval) throw problem('INVALID_FOLDER_GRANT');
+    return { sftp, root: sftp ? remotePath(value.root) : null, download: sftp && value.download === true,
+      commandApproval, savedAuth: value.savedAuth === true };
   }
   // The root may itself be a symbolic link (for example /tmp on macOS). It is resolved once when the session is ready.
   function resolveRoot(s) {
@@ -684,8 +692,9 @@ async function createAgentService({ directory, state, save, profiles, transport,
       // enabled is the saved setting. A failed start shows here as the reason the service is offline.
       const offlineReason = online || !enabled ? '' : storageFailed ? 'AUDIT_UNAVAILABLE' : lastListenError || 'STARTUP_FAILED';
       return { enabled, online, offlineReason, days: settings().days || 30,
-        clients: (settings().clients || []).map(({ id, name, grants }) => ({
-          id, name, grants: Object.fromEntries(Object.entries(grants || {}).map(([id, { fingerprint, task, ...g }]) =>
+        clients: (settings().clients || []).map(({ id, name, grants, folderGrants }) => ({
+          id, name, folderGrants: structuredClone(folderGrants || []),
+          grants: Object.fromEntries(Object.entries(grants || {}).map(([id, { fingerprint, task, ...g }]) =>
             [id, { ...g, task, stale: !profileFor(id) || fingerprint !== stamp(profileFor(id)) }])),
         })),
         profiles: profiles().map(p => ({ id: p.id, name: clean(p.label), eligible: transport.eligible(p), host: clean(p.host), username: clean(p.username), port: p.port })),
@@ -723,6 +732,55 @@ async function createAgentService({ directory, state, save, profiles, transport,
       await save(g => { g.clients = (g.clients || []).filter(c => c.id !== id); });
       reconcile();
       audit({ client: id, operation: 'client.revoke', result: 'success' });
+    },
+    async setFolderGrant(clientId, folder, grant) {
+      const checked = grant === null ? null : folderGrantOptions(grant);
+      const event = { client: clientId, operation: checked ? 'grant.folder.set' : 'grant.folder.remove', detail: clean(folder) };
+      await save(g => {
+        if (typeof folder !== 'string' || !bookmarkFolderNames(state()).has(folder)) throw problem('BOOKMARK_FOLDER_MISSING');
+        const client = g.clients?.find(item => item.id === clientId);
+        if (!client) throw problem('INVALID_REQUEST');
+        audit({ ...event, result: 'allowed' });
+        client.folderGrants = (client.folderGrants || []).filter(rule => rule.folder !== folder);
+        if (checked) client.folderGrants.push({ folder, grant: checked });
+      });
+      audit({ ...event, result: 'success' });
+    },
+    // Called only on insertion, inside the same state update as the new bookmark. Each resulting grant is independent
+    // of the folder rule, and uses the same endpoint fingerprint and OpenSSH route pin as a grant saved by hand.
+    async grantNewBookmark(agentSettings, p) {
+      if (!p.group) return { events: [], skipped: 0 };
+      const candidates = (agentSettings?.clients || []).flatMap(client => {
+        const rule = client.folderGrants?.find(rule => rule.folder === p.group);
+        return rule && !Object.hasOwn(client.grants || {}, p.id) ? [{ client, rule }] : [];
+      });
+      if (!candidates.length) return { events: [], skipped: 0 };
+      const events = [];
+      const eventFor = client => ({ client: client.id, profile: p.id, operation: 'grant.auto', detail: clean(p.group) });
+      const skip = (client, reason) => {
+        try { audit({ ...eventFor(client), result: 'failed', reason }); } catch { /* Audit failure also prevents the grant. */ }
+      };
+      let route;
+      try {
+        if (!transport.eligible(p)) throw problem('PROFILE_NOT_ELIGIBLE');
+        route = (await transport.resolve(p)).route;
+        if (!route) throw problem('OPERATION_FAILED');
+      } catch (error) {
+        for (const { client } of candidates) skip(client, error.agentCode || 'OPERATION_FAILED');
+        return { events, skipped: candidates.length };
+      }
+      const fingerprint = stamp(p);
+      for (const { client, rule } of candidates) {
+        try {
+          const options = folderGrantOptions(rule.grant);
+          const checked = { ...transport.validateGrant(options, p), root: options.root, fingerprint, route };
+          const event = eventFor(client);
+          audit({ ...event, result: 'allowed' });
+          client.grants = { ...client.grants, [p.id]: checked };
+          events.push({ ...event, result: 'success' });
+        } catch (error) { skip(client, error.agentCode || 'OPERATION_FAILED'); }
+      }
+      return { events, skipped: candidates.length - events.length };
     },
     // Applies one grant to several bookmarks. PAM rules and triggers can be host-scoped, so for each bookmark only the ids
     // that bookmark offers are kept; the rest are reported as skipped. Each bookmark is then checked again on its own.
