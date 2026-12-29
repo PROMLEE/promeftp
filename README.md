@@ -2,7 +2,7 @@
   <h1>PromeFTP</h1>
   <p><strong>SSH terminals and SFTP file transfers in one workspace on Mac and Windows.</strong></p>
   <p><a href="https://github.com/PROMLEE/promeftp/releases/latest">Download for Mac and Windows</a> · <a href="docs/INSTALL.md">Install</a> · <a href="docs/USAGE.md">User guide</a> · <a href="README.ko.md">한국어</a></p>
-  <p>macOS 13+ (Apple Silicon) · Windows x64 · MIT-licensed open source · Stable version 1.3.1</p>
+  <p>macOS 13+ (Apple Silicon) · Windows x64 · MIT-licensed open source · Stable version 1.3.2</p>
   <p><a href="docs/WINDOWS.md">Windows installation and build instructions</a></p>
 </div>
 
@@ -39,7 +39,7 @@ Upgrading from the beta? Use **PromeFTP → Check for Updates…** after closing
 | [Features and limits](docs/FEATURES.md) | Check transfer behavior, workspace persistence, terminal support, and what requires a new login. |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Diagnose config, login, upload, font, and update issues. |
 | [Privacy and security](SECURITY.md) | See what is stored locally, when the app contacts a service, and how to report a problem. |
-| [Release notes](docs/releases/1.3.1.md) | Review the 1.3.1 changes and update instructions. |
+| [Release notes](docs/releases/1.3.2.md) | Review the 1.3.2 changes and update instructions. |
 | [Release runbook](docs/RELEASE.md) | Build, sign, publish, and verify a macOS release. |
 | [Documentation index](llms.txt) | Find canonical plain-text and Markdown sources for assistants. |
 

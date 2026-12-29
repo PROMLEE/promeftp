@@ -1,0 +1,9 @@
+{
+  "heading": "Bring an existing Mac OTP entry to Windows",
+  "summary": "PromeFTP 1.3.2 can convert an otp code entry that uses a Mac Keychain generic password into built-in TOTP.",
+  "changes": [
+    ["Import one Keychain item", "Edit the command on the original Mac, select Built-in TOTP, confirm the service and account and provide a current code. The original Keychain item is preserved."],
+    ["Keep your existing settings", "The entry keeps its bookmark links, global choice and question rule. Enable Built-in TOTP keys on both devices to share it through encrypted sync."]
+  ],
+  "notice": "Update both devices first. Import requires a matching Base32 key or TOTP URI. Close active sessions before updating."
+}

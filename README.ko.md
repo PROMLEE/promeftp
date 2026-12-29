@@ -1,8 +1,8 @@
 # PromeFTP
 
-MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.1은 macOS 13 이상 Apple Silicon Mac과 Windows x64에서 사용할 수 있습니다.
+MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.2은 macOS 13 이상 Apple Silicon Mac과 Windows x64에서 사용할 수 있습니다.
 
-**1.3.1 Windows x64**은 [Windows 설치 가이드](docs/WINDOWS.md)를 참고하세요. Windows 선택적 기능에서 OpenSSH 클라이언트를 설치하고, [공식 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.1)에서 설치 파일 또는 ZIP을 받으세요. OTP 명령은 Windows PowerShell에서 실행됩니다. Windows 버전은 서명과 자동 업데이트를 지원하지 않습니다.
+**1.3.2 Windows x64**은 [Windows 설치 가이드](docs/WINDOWS.md)를 참고하세요. Windows 선택적 기능에서 OpenSSH 클라이언트를 설치하고, [공식 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.2)에서 설치 파일 또는 ZIP을 받으세요. OTP 명령은 Windows PowerShell에서 실행됩니다. Windows 버전은 서명과 자동 업데이트를 지원하지 않습니다.
 
 [Mac·Windows 클라우드 설정 동기화](docs/CLOUD-SYNC.ko.md) · [다운로드](https://github.com/PROMLEE/promeftp/releases/latest) · [설치 가이드](docs/INSTALL.ko.md) · [사용 가이드](docs/USAGE.ko.md) · [English](README.md)
 
@@ -10,7 +10,7 @@ MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.1은 macOS 13 
 
 ## 설치와 첫 실행
 
-1. [공식 GitHub 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.1)의 **Assets**에서 `PromeFTP-1.3.1-macos-arm64.dmg`를 받습니다.
+1. [공식 GitHub 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.2)의 **Assets**에서 `PromeFTP-1.3.2-macos-arm64.dmg`를 받습니다.
 2. DMG를 열고 **PromeFTP**를 **Applications** 폴더로 드래그합니다.
 3. Finder의 **응용 프로그램**에서 **PromeFTP**를 실행합니다.
 
@@ -39,7 +39,7 @@ MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.1은 macOS 13 
 | 설정 | ⌘,로 열어 테마, 글꼴, 무제한 스크롤백, 업데이트, 버전을 확인합니다. |
 | AI 에이전트 | 클라이언트·북마크별 권한을 부여해 SSH 명령, SFTP 조회, PAM·트리거, 활동 이력을 로컬 CLI에서 사용합니다. |
 
-자세한 조작은 [한국어 사용 가이드](docs/USAGE.ko.md)를 참고하세요. [기능 및 제한](docs/FEATURES.md) · [문제 해결](docs/TROUBLESHOOTING.md) · [1.3.1 릴리스 노트](docs/releases/1.3.1.md)
+자세한 조작은 [한국어 사용 가이드](docs/USAGE.ko.md)를 참고하세요. [기능 및 제한](docs/FEATURES.md) · [문제 해결](docs/TROUBLESHOOTING.md) · [1.3.2 릴리스 노트](docs/releases/1.3.2.md)
 
 ## 로드맵
 
