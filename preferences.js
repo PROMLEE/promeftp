@@ -555,8 +555,19 @@ byId('preferences-copy-info').addEventListener('click', async event => {
 let aboutInfo;
 async function refreshUpdateStatus() {
   if (!aboutInfo || aboutInfo.automatic === null) return;
-  const { lastCheck } = await api['update-status']();
+  const { lastCheck, phase, percent, installed } = await api['update-status']();
+  if (isWindows) {
+    byId('automatic-label').textContent = t('Download updates automatically');
+    byId('preferences-automatic').closest('label').hidden = !installed;
+    byId('update-note').textContent = installed ? t('Confirm before restarting. Updates wait for sessions, transfers and saves.') : t('Download the new ZIP and replace the extracted folder.');
+    byId('preferences-check').disabled = Boolean(phase);
+  }
   const label = byId('preferences-last-check');
+  if (phase) {
+    label.textContent = phase === 'downloading' ? t('Download') + ' · ' + percent + '%' :
+      phase === 'ready' ? t('Update ready') : t('Checking for updates…');
+    return;
+  }
   label.textContent = lastCheck
     ? t('Last update check') + ' · ' + new Date(lastCheck).toLocaleString(document.documentElement.lang)
     : t('No update checks yet');
@@ -564,6 +575,9 @@ async function refreshUpdateStatus() {
 window.addEventListener('focus', () => {
   if (!byId('settings-about').hidden) refreshUpdateStatus().catch(showError);
 });
+if (isWindows) setInterval(() => {
+  if (!document.hidden && !byId('settings-about').hidden) refreshUpdateStatus().catch(showError);
+}, 1000);
 const updateAutomatic = byId('preferences-automatic');
 updateAutomatic.addEventListener('change', async () => {
   updateAutomatic.disabled = true;

@@ -4,6 +4,17 @@ const supportedLocale = locale => {
 };
 
 const messages = Object.fromEntries(`
+Download updates automatically|업데이트 자동 다운로드|更新を自動ダウンロード|自动下载更新
+Confirm before restarting. Updates wait for sessions, transfers and saves.|설치 전 확인을 요청하며 세션, 전송, 저장이 끝날 때까지 기다립니다.|セッション・転送・保存の終了を待ち、再起動前に確認します。|等待会话、传输和保存结束，重启前会询问。
+Download the new ZIP and replace the extracted folder.|새 ZIP 파일을 내려받아 압축을 푼 폴더를 교체하세요.|新しい ZIP をダウンロードし、展開したフォルダーを置き換えてください。|请下载新 ZIP 并替换解压后的文件夹。
+PromeFTP is up to date.|최신 버전의 PromeFTP를 사용 중입니다.|PromeFTP は最新です。|PromeFTP 已是最新版本。
+Update ready. Finish sessions, transfers and pending saves first.|업데이트가 준비됐습니다. 세션과 전송, 저장 작업이 끝난 뒤 설치할 수 있습니다.|更新の準備ができました。セッション、転送、保存を先に終了してください。|更新已就绪。请先结束会话、传输和保存。
+Update check or verification failed. Please retry.|업데이트 확인 또는 검증에 실패했습니다. 다시 시도하세요.|更新の確認または検証に失敗しました。再試行してください。|更新检查或验证失败。请重试。
+The update is verified. Quit PromeFTP, install and restart?|업데이트 검증을 마쳤습니다. PromeFTP를 종료하고 설치한 뒤 다시 시작할까요?|検証済みです。PromeFTP を終了し、更新後に再起動しますか？|更新已验证。退出 PromeFTP 并安装后重新启动？
+Later|나중에|後で|稍后
+Install and restart|설치 후 재시작|インストールして再起動|安装并重启
+Update ready|업데이트 준비 완료|更新の準備完了|更新已就绪
+Checking for updates…|업데이트 확인 중…|更新を確認中…|正在检查更新…
 Import from Mac Keychain|Mac 키체인에서 가져오기|Mac のキーチェーンから読み込む|从 Mac 钥匙串导入
 Import TOTP|TOTP 가져오기|TOTP を読み込む|导入 TOTP
 Import this entry on the original Mac.|기존 OTP를 사용하던 Mac에서 가져오세요.|元の Mac でこの項目を読み込んでください。|请在原 Mac 上导入此项。

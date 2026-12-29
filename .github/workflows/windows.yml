@@ -1,7 +1,7 @@
 name: Windows desktop
 on:
   push:
-    branches: [feature/windows-1.3.0, feature/release-1.3.1, feature/release-1.3.2]
+    branches: [feature/windows-1.3.0, feature/release-1.3.1, feature/release-1.3.2, feature/release-1.3.3]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
           'C:\Program Files (x86)\NSIS' >> $env:GITHUB_PATH
           Get-Command ssh, go
       - name: Test SSH, OTP prompts, SFTP and exec
-        run: node --test test/windows-ssh.test.cjs test/cloud-sync.test.cjs test/native-otp.test.cjs test/otp-import.test.cjs
+        run: node --test test/windows-ssh.test.cjs test/cloud-sync.test.cjs test/native-otp.test.cjs test/otp-import.test.cjs test/windows-update.test.cjs
       - name: Package desktop and CLI
         run: npm run build:windows
       - name: Install and exercise Windows app
@@ -38,6 +38,8 @@ jobs:
           $env:NODE_PATH = "$PWD/.build/node_modules"
           Copy-Item -Recurse test/fixtures/cloud-mac exchange
           node scripts/smoke-sync.cjs windows exchange "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
+      - name: Exercise signed installer handoff and restart
+        run: node scripts/smoke-windows-update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: sync-windows

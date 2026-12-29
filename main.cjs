@@ -1004,7 +1004,7 @@ function initializeCloudSync() {
   });
   return cloudSync.start();
 }
-handle('update-status', () => ({ lastCheck: updater?.lastUpdateCheck() ?? null }));
+handle('update-status', () => ({ lastCheck: updater?.lastUpdateCheck() ?? null, ...(windows && updater?.status()) }));
 handle('preferences-data', () => ({
   locale: activeLocale(), language: state.language || 'system',
   terminal: state.terminalPreferences || preferencesLaunch?.terminal,
@@ -1038,19 +1038,20 @@ const defaultFonts = windows ? ['Consolas', 'Cascadia Mono', 'Courier New'] : ['
 handle('application-info', () => ({
   version: app.getVersion(),
   build: process.defaultApp ? 'development' : app.getVersion(),
-  fonts: [...new Set(updater?.fontFamilies() || defaultFonts)].sort((a, b) => a.localeCompare(b)),
+  fonts: [...new Set(updater?.fontFamilies?.() || defaultFonts)].sort((a, b) => a.localeCompare(b)),
   architecture: process.arch,
   systemVersion: process.getSystemVersion(),
   automatic: updater?.automatic() ?? null,
 }));
 function checkForUpdates() {
+  if (windows) return updater?.check();
   if (sessions.size || agentConnections || pendingWrites) {
     return dialog.showMessageBox(BrowserWindow.getFocusedWindow() || primaryWindow(), { type: 'info', message: localized('Close active sessions before updating.') }).then(() => {});
   }
   updater?.check();
 }
-function setAutomaticUpdates(enabled) {
-  const automatic = updater?.setAutomatic(enabled === true) ?? false;
+async function setAutomaticUpdates(enabled) {
+  const automatic = (await updater?.setAutomatic(enabled === true)) ?? false;
   const menuItem = Menu.getApplicationMenu()?.getMenuItemById('automatic-updates');
   if (menuItem) menuItem.checked = automatic;
   return automatic;
@@ -2855,8 +2856,8 @@ handle('shortcut-diagnostics', async enabled => {
 function buildApplicationMenu() {
   const updateMenu = updater ? [
     { label: localized('Check for Updates…'), click: checkForUpdates },
-    { id: 'automatic-updates', label: localized('Install Updates Automatically'), type: 'checkbox', checked: updater.automatic(),
-      click: item => setAutomaticUpdates(item.checked) },
+    { id: 'automatic-updates', label: localized(windows ? 'Download updates automatically' : 'Install Updates Automatically'), type: 'checkbox', checked: updater.automatic(), enabled: !windows || updater.status().installed,
+      click: item => setAutomaticUpdates(item.checked).catch(() => { item.checked = updater.automatic(); }) },
     { type: 'separator' },
   ] : [];
   // Catalog shortcuts are displayed from the user's settings; before-input-event performs them.
@@ -3262,6 +3263,29 @@ app.whenReady().then(async () => {
   await transferQueue.start();
   if (['system', 'light', 'dark'].includes(state.appearance)) nativeTheme.themeSource = state.appearance;
   const bridge = path.join(process.resourcesPath, '..', 'Frameworks', 'PromeFTPUpdate.node');
+  if (windows && app.isPackaged) {
+    const local = process.env.LOCALAPPDATA;
+    const installed = Boolean(local && path.resolve(process.execPath).toLowerCase() === path.join(local, 'Programs', 'PromeFTP', 'PromeFTP.exe').toLowerCase());
+    const parent = () => BrowserWindow.getFocusedWindow() || primaryWindow();
+    updater = require('./windows-update.cjs').createUpdater({
+      current: app.getVersion(), publicKey: (await fs.readFile(path.join(__dirname,'updates/public-key.txt'),'utf8')).trim(),
+      cache: path.join(local || app.getPath('userData'),'PromeFTP','Updates'), installed,
+      enabled: installed && state.windowsAutoUpdate !== false,
+      persist: value => updateState(next => { next.windowsAutoUpdate = value; }),
+      quit: () => app.quit(),
+      notify: message => dialog.showMessageBox(parent(), {type:'info', message:localized(message)}),
+      prompt: async (version, portable) => {
+        const result = await dialog.showMessageBox(parent(), {
+          type:'info', message: app.name + ' ' + version,
+          detail: localized(portable ? 'Download the new ZIP and replace the extracted folder.' : 'The update is verified. Quit PromeFTP, install and restart?'),
+          buttons:[localized('Later'),localized(portable ? 'Download' : 'Install and restart')], defaultId:1,cancelId:0,
+        });
+        if (result.response === 1 && portable) await shell.openExternal('https://github.com/PROMLEE/promeftp/releases/tag/v'+version);
+        return result.response === 1 && !portable;
+      },
+    });
+    syncUpdateBusy();
+  }
   if (!windows && existsSync(bridge)) {
     updater = require(bridge);
     updater.start();
@@ -3271,6 +3295,7 @@ app.whenReady().then(async () => {
   await initializeCloudSync();
   await createMainWindow();
   windowsReady = true;
+  if (windows) updater?.start();
   const refreshSkills = () => {
     for (const skill of Object.values(state.agent?.skills || {})) {
       if (skill.automatic) installAgentSkill({ ...skill, action: 'install' }, skill.base).catch(() => {});
@@ -3327,6 +3352,7 @@ app.on('before-quit', event => {
   Promise.resolve(transferQueue?.stop()).finally(() => app.quit());
 });
 app.on('will-quit', () => {
+  if (windows) updater?.stop();
   cloudSync?.stop();
   if (dragStagingDir) require('node:fs').rmSync(dragStagingDir, { recursive: true, force: true });
 });

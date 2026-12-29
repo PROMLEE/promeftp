@@ -54,6 +54,12 @@ async function main() {
     await page.evaluate(() => window.promeftp['open-preferences']('agent'));
     const prefs = await next;
     await prefs.waitForSelector('#agent-enabled', { state: 'attached' });
+    await prefs.locator('#settings-tab-about').click();
+    await prefs.locator('#preferences-automatic').uncheck({timeout:5000});
+    await prefs.waitForFunction(() => !document.querySelector('#preferences-automatic').disabled);
+    assert.equal(await prefs.evaluate(async () => (await window.promeftp['application-info']()).automatic),false);
+    assert.ok(await prefs.evaluate(async () => (await window.promeftp['update-status']()).installed));
+    console.log('Windows installed update settings verified');
     await prefs.locator('#settings-tab-general').click();
     await prefs.locator('#preferences-config').click();
     await page.locator('#config-dialog').waitFor({ state:'visible', timeout:5000 });

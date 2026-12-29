@@ -2,6 +2,8 @@ Unicode true
 RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
+Var UpdatePID
 Name "PromeFTP"
 OutFile "${OUT}\PromeFTP-${VERSION}-windows-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\PromeFTP"
@@ -21,6 +23,22 @@ Function .onInit
   ${IfNot} ${RunningX64}
     Abort "64-bit Windows required"
   ${EndIf}
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/PROMEUPDATE=" $UpdatePID
+  ${If} ${Errors}
+    StrCpy $UpdatePID ""
+  ${Else}
+    System::Call 'kernel32::OpenProcess(i 0x00100000, i 0, i $UpdatePID) p.r1'
+    ${If} $1 P<> 0
+      System::Call 'kernel32::WaitForSingleObject(p r1, i 60000) i.r2'
+      System::Call 'kernel32::CloseHandle(p r1)'
+      ${If} $2 != 0
+        Abort
+      ${EndIf}
+    ${EndIf}
+    Sleep 1200
+  ${EndIf}
 FunctionEnd
 Section
   SetOutPath "$INSTDIR"
@@ -31,6 +49,9 @@ Section
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PromeFTP" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PromeFTP" "DisplayIcon" "$INSTDIR\PromeFTP.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PromeFTP" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
+  ${If} $UpdatePID != ""
+    Exec '"$INSTDIR\PromeFTP.exe"'
+  ${EndIf}
 SectionEnd
 Section "Uninstall"
   Delete "$SMPROGRAMS\PromeFTP.lnk"

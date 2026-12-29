@@ -1,0 +1,57 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { generateKeyPairSync, sign, createHash } = require('node:crypto');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { tmpdir } = require('node:os');
+const { newer, readRelease, createUpdater, feed } = require('../windows-update.cjs');
+const pair = generateKeyPairSync('ed25519');
+const publicKey = pair.publicKey.export({type:'spki',format:'der'}).subarray(-32).toString('base64');
+const file = Buffer.from('synthetic installer');
+function envelope(fields = {}) {
+  const data=Buffer.from(JSON.stringify({product:'PromeFTP-windows-x64-setup-v1',version:'1.3.4',size:file.length,
+    sha256:createHash('sha256').update(file).digest('hex'),...fields}));
+  return JSON.stringify({manifest:data.toString('base64'),signature:sign(null,data,pair.privateKey).toString('base64')});
+}
+test('only signed newer windows releases with bounded metadata are eligible',()=>{
+  assert.ok(newer('1.10.0','1.9.99'));
+  for(const version of ['1.3.3','1.2.99']) assert.equal(readRelease(envelope({version}),publicKey,'1.3.3'),null);
+  for(const fields of [{product:'mac'},{version:'../x'},{size:1e10},{sha256:'xx'}])
+    assert.throws(()=>readRelease(envelope(fields),publicKey,'1.3.3'));
+  const bad=JSON.parse(envelope()); bad.manifest=JSON.parse(envelope({version:'9.0.0'})).manifest;
+  assert.throws(()=>readRelease(JSON.stringify(bad),publicKey,'1.3.3'));
+});
+async function fixture(t, options={}) {
+  const cache=await fs.mkdtemp(path.join(tmpdir(),'pftp-update-'));
+  const events=[];
+  const updater=createUpdater({cache,current:'1.3.3',installed:true,enabled:true,publicKey,
+    request:async url=>{events.push(url===feed?'feed':'download');return new Response(url===feed?envelope():file);},
+    prompt:()=>{events.push('prompt');return true;},notify:()=>events.push('notice'),run:()=>events.push('install'),
+    quit:()=>events.push('quit'),persist:v=>events.push(v),...options});
+  t.after(async()=>{updater.stop();await fs.rm(cache,{recursive:true,force:true});});
+  return {updater,events,cache};
+}
+test('download now, postpone while busy and verify cached installer on manual retry',async t=>{
+  const {updater,events}=await fixture(t);
+  updater.setBusy(true);await updater.check();
+  assert.deepEqual(events,['feed','download','notice']);
+  updater.setBusy(false);await updater.check();
+  assert.deepEqual(events.slice(3),['feed','prompt','install','quit']);
+});
+test('reject altered file after approval, truncated response and oversize data',async t=>{
+  const {updater,events,cache}=await fixture(t,{prompt:async()=>{await fs.writeFile(path.join(cache,(await fs.readdir(cache))[0]),'changed');return true;}});
+  await updater.check();
+  assert.deepEqual(events,['feed','download','notice']);
+  for(const bytes of [file.subarray(1),Buffer.concat([file,file]),Buffer.alloc(file.length)]){
+    const f=await fixture(t,{request:async url=>new Response(url===feed?envelope():bytes)});
+    await f.updater.check();assert.deepEqual(f.events,['notice']);assert.deepEqual(await fs.readdir(f.cache),[]);
+  }
+});
+test('automatic off, Later, portable mode and a session starting during confirmation',async t=>{
+  const f=await fixture(t,{prompt:()=>false});
+  await f.updater.setAutomatic(false);await f.updater.check(false);assert.deepEqual(f.events,[false]);
+  await f.updater.check();assert.deepEqual(f.events,[false,'feed','download']);
+  const zip=await fixture(t,{installed:false});await zip.updater.check();assert.deepEqual(zip.events,['feed','prompt']);
+  const race=await fixture(t,{prompt:()=>{race.updater.setBusy(true);return true;}});
+  await race.updater.check();assert.deepEqual(race.events,['feed','download','notice']);
+});
