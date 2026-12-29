@@ -271,3 +271,13 @@ curl -fsSL "https://api.github.com/repos/$REPO/releases/tags/$TAG"
 - 기존 PromeFTP 서명 키로 서명했다. 앱 코드 서명, DMG 검증, DMG·ZIP 체크섬 검증을 통과했다. DMG SHA-256은 `39ff1099e09d5477ebffd4fd8aaec24b3caf04d84ecaf53d9f118be3f797b85a`, ZIP SHA-256은 `c9df1f03395053f355aaa9c74ec7180ba78e9a44b588c3483f4016b0e6e3b859`이다.
 - 공개 첨부 다섯 개를 모두 내려받아 로컬 서명본과 바이트 단위로 비교했다. 공개 안정판·베타 피드와 스킬 매니페스트도 로컬 서명본과 일치했고, 태그의 `skills/promeftp/SKILL.md`는 매니페스트의 SHA-256과 같았다.
 - 빌드 전에 `main`(d00c3c3)을 개발 실행해 ⌘⇧N 새 창, 창마다 따로 열린 SFTP 탭, ⌘F 필터, 한 창에서 바꾼 도구 막대가 다른 창에 바로 반영되는지 확인했다. 실제 SFTP 서버 대신 메인 프로세스의 연결 IPC를 가짜로 바꿔 확인했다. 실제 앱의 Sparkle 자동 설치는 확인하지 않았다.
+
+## Windows x64 업데이트 배포 (1.3.3 이상)
+
+Windows Actions에서 설치 및 재시작 테스트가 통과한 커밋의 EXE, ZIP과 체크섬 두 개를 사용한다. 앱 버전, 빌드 소스, SHA-256을 확인한다. 기존 macOS 키체인 서명 환경에서 다음 명령으로 Windows 업데이트용 서명 파일을 만든다.
+
+```bash
+python3 scripts/sign-windows-update.py "$WIN/PromeFTP-$VERSION-windows-x64-setup.exe" "$SPARKLE_DIST/bin/sign_update" "$ARTIFACTS/windows-x64.json"
+```
+
+Windows 파일 네 개와 windows-x64.json을 Mac 파일과 함께 GitHub 릴리스에 게시한다. 다운로드 해시를 확인한 뒤에만 서명한 JSON을 바이트 변경 없이 main의 updates/windows-x64.json에 복사한다. 이 파일은 설치본 전용이며 ZIP과 macOS Sparkle에는 사용하지 않는다.
