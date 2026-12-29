@@ -125,6 +125,11 @@ async function project(state, env) {
     }
   }
   if (env.selected.includes('auth') && (Object.keys(state.sshPasswords || {}).length || Object.keys(state.authReplies || {}).length)) {
+    const fingerprint = hash([state.profiles, state.sshPasswords, state.authReplies]);
+    if (env.credentialCache?.fingerprint === fingerprint) {
+      for (const [k,v] of env.credentialCache.items) entries.set(k, v);
+      return entries;
+    }
     for (const p of state.profiles) {
       const target = await binding(p, env);
       if (!target) continue;
@@ -138,6 +143,12 @@ async function project(state, env) {
         if (entry.scope === scope && entry.prompt && key === replyKey(p, endpoint, entry.prompt)) await save(entry, entry.prompt);
       }
     }
+    if (env.credentialCache) Object.assign(env.credentialCache, {
+      fingerprint, items: [...entries].filter(([k]) => JSON.parse(k)[0] === 'credential'),
+    });
+  } else if (env.credentialCache) {
+    delete env.credentialCache.fingerprint;
+    delete env.credentialCache.items;
   }
   return entries;
 }

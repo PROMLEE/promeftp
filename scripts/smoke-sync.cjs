@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { _electron } = require('playwright');
 const [stage, directory, binary] = process.argv.slice(2);
-assert.ok(['seed', 'windows', 'verify'].includes(stage));
+assert.ok(['seed', 'windows', 'verify', 'probe'].includes(stage));
 const folder = path.resolve(directory);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promeftp-cloud-'));
 const password = 'ci-only-synthetic-data';
@@ -75,10 +75,18 @@ async function smoke() {
     assert.equal(otp.command, stage === 'windows' ? 'Write-Output 654321' : 'printf 654321');
     assert.equal(otp.code, '654321');
     assert.equal(otp.prompt, 'Sample PIN:');
-    if (stage === 'windows') {
-      const start = info.last;
+    if (stage === 'windows' || stage === 'probe') {
       await page.evaluate(() => window.promeftp['save-profile']({ host:'windows.invalid', label:'Windows', group:'Servers' }));
-      await prefs.waitForFunction(async time => (await window.promeftp['cloud-sync']('status')).last > time, start, {timeout:10000});
+      // Poll the encrypted file itself. A successful status check need not have published this edit.
+      const meta = JSON.parse(fs.readFileSync(path.join(folder, 'vault.json')));
+      const key = require('node:crypto').scryptSync(password, meta.salt, 32, { N: 65536, maxmem: 96 * 1024 * 1024 });
+      const readBack = () => fs.readdirSync(folder).filter(f => f.endsWith('.pftp')).some(file => {
+        const snapshot = require('../cloud-sync.cjs').open(key, 'snapshot:' + meta.id, fs.readFileSync(path.join(folder,file),'utf8'));
+        return snapshot.records.some(([,row]) => row.value?.host === 'windows.invalid');
+      });
+      for (let i = 0; i < 60 && !readBack(); i++) await new Promise(resolve => setTimeout(resolve, 200));
+      assert.ok(readBack(), 'Auto-sync did not publish the new bookmark: ' + (await call('status')).error);
+      console.log('Confirmed encrypted bookmark on disk');
     }
     if (stage === 'verify') assert.ok(result.profiles.some(p => p.host === 'windows.invalid'));
     for (const file of fs.readdirSync(folder)) assert.doesNotMatch(fs.readFileSync(path.join(folder,file),'utf8'), /sample\.invalid|fixture-only|Shared OTP/);

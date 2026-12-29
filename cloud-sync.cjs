@@ -20,6 +20,7 @@ function seal(key, purpose, value) {
 function open(key, purpose, text) {
   try {
     const data = Buffer.from(text, 'base64');
+    if (data.toString('base64') !== text.trim()) throw Error('Invalid encoding');
     const decipher = createDecipheriv('aes-256-gcm', key, data.subarray(0,12));
     decipher.setAAD(Buffer.from('PromeFTP-sync-v1:' + purpose));
     decipher.setAuthTag(data.subarray(12,28));
@@ -73,7 +74,7 @@ function merge(id, local, others, choices = {}) {
 }
 function describe(key, v) {
   const [field, id] = JSON.parse(key);
-  if (v === null) return field + ' · Delete';
+  if (v === null) return field + ' · Delete · ' + id;
   if (field === 'credential') return 'SSH / PAM · ' + v.route.join(' · ') + ' ' + v.prompt;
   if (field === 'globalAuthRules') return 'PAM · ' + v.prompt;
   if (field === 'privateKey') return 'SSH key · ' + v.name;
@@ -144,7 +145,13 @@ function createSync({ get, commit, safeStorage, local, env, afterApply, pickFold
     backups = (await fs.readdir(archive).catch(e => { if (e.code === 'ENOENT') return []; throw e; }))
       .filter(file => file.startsWith(c.vault + '-') && /^[0-9]{13}\.bak$/.test(file.slice(37))).sort().reverse();
   }
-  const cache = c => c.cache ? open(key, 'cache:' + c.id, c.cache) : { records: [], baseline: [] };
+  function cache(c) {
+    const { records } = c.cache ? open(key, 'cache:' + c.id, c.cache) : { records: [] };
+    return { records, baseline: records.filter(([, row]) => row.value !== null).map(([k, row]) => [k, row.value]) };
+  }
+  // ssh -G can invoke Match exec. Do not run it on every poll when no identity or secret changed.
+  let credentialCache = {};
+
   async function run(request = {}) {
     const original = get(), c = original.cloudSync;
     if (!c || !key) throw Error('Unlock cloud sync first.');
@@ -155,7 +162,7 @@ function createSync({ get, commit, safeStorage, local, env, afterApply, pickFold
     if (files.length > 64) throw Error('Too many device snapshots.');
     const previous = cache(c);
     const localRecords = new Map(previous.records), baseline = new Map(previous.baseline);
-    const context = { ...env, selected: c.selected, previous: baseline };
+    const context = { ...env, selected: c.selected, previous: baseline, credentialCache };
     const current = await project(original, context);
     for (const [k, v] of baseline) if (groupOf(JSON.parse(k)[0]) === 'keys') current.set(k, v);
     const initial = new Map(current);
@@ -181,6 +188,7 @@ function createSync({ get, commit, safeStorage, local, env, afterApply, pickFold
     devices = seen;
     await listBackups(c);
     const { records, conflicts } = merge(c.id, localRecords, others, request.choices);
+    if (request.restore && conflicts.length) throw Error('Resolve sync conflicts before restoring.');
     if (request.restore) {
       if (!backups.includes(request.restore)) throw Error('Choose a local backup.');
       const target = new Map(open(key, 'backup:' + c.vault, await read(path.join(archive, request.restore))));
@@ -199,16 +207,18 @@ function createSync({ get, commit, safeStorage, local, env, afterApply, pickFold
         review.push(describe(k, value));
       }
     }
-    const token = digest([c.id, [...localRecords], others.map(m => [...m]), request.restore || '']);
+    const token = digest([c.id, [...localRecords], others.map(m => [...m]), request.restore || '',
+      original.agent?.clients?.map(client => [client.id, client.name, client.folderGrants])]);
     if (request.token && request.token !== token) throw Error('Sync data changed. Refresh before approving.');
     if (conflicts.length || (review.length && !request.token && !request.restore)) {
+      if (request.add || request.remove) throw Error('Review incoming changes before editing keys.');
       pending = { token, review, conflicts: conflicts.map(f => ({ token: f.token, local: f.local, values: f.values.map(v => describe(f.key, v)) })) };
       return;
     }
     pending = undefined;
     const nextBaseline = new Map([...records].filter(([,r]) => r.value !== null).map(([k,r]) => [k,r.value]));
-    const checkpoint = { records: [...records], baseline: [...nextBaseline] };
-    const updated = !equal(previous, checkpoint) || !c.cache;
+    const checkpoint = { records: [...records] };
+    const updated = !equal(previous.records, checkpoint.records) || !c.cache;
     if (updated) {
       if (changes.size || previous.records.length) await backup(c, changes.size ? initial : baseline);
       await commit(original, async next => {
@@ -228,7 +238,11 @@ function createSync({ get, commit, safeStorage, local, env, afterApply, pickFold
   function schedule() {
     if (!key || !config()) return;
     clearTimeout(timer);
-    timer = setTimeout(() => { if (!busy) exclusive(run).catch(() => {}); }, 1400);
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (busy) schedule();
+      else exclusive(run).catch(() => {});
+    }, 1400);
     timer.unref();
   }
   async function start() {
@@ -248,10 +262,12 @@ function createSync({ get, commit, safeStorage, local, env, afterApply, pickFold
       if (!c) throw Error('Connect a folder first.');
       if (action === 'disconnect') {
         await commit(get(), next => { delete next.cloudSync; });
+        credentialCache = {};
         key?.fill(0); key = pending = undefined; devices = backups = keys = []; last = 0;
         return;
       }
       if (action === 'unlock') {
+        if (key) throw Error('Already unlocked.');
         const meta = await header(c.folder);
         const secret = await derive(input.password, meta.salt);
         if (open(secret, 'check', meta.check) !== c.vault) throw Error('Incorrect sync password.');
@@ -281,6 +297,15 @@ function createSync({ get, commit, safeStorage, local, env, afterApply, pickFold
       throw Error('Refresh the sync status and try again.');
     });
   }
-  return { start, schedule, command, stop() { clearTimeout(timer); clearInterval(poll); } };
+  function flush() {
+    if (!key || !config() || (!timer && !busy)) return null;
+    clearTimeout(timer);
+    timer = undefined;
+    return (async () => {
+      while (busy) await new Promise(resolve => setTimeout(resolve, 50));
+      if (key && config() && !pending) await exclusive(run);
+    })();
+  }
+  return { start, schedule, command, flush, stop() { clearTimeout(timer); clearInterval(poll); } };
 }
 module.exports = { createSync, merge, seal, open };

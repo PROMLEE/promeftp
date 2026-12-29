@@ -25,7 +25,7 @@ async function setup(t) {
       afterApply() {},
     });
     const cmd = sync.command;
-    return { get state() { return state; }, cmd, effective, connect: (create, options = {}) => cmd('connect', { create, password, selected: Object.keys(groups), ...options }) };
+    return { get state() { return state; }, cmd, effective, schedule: sync.schedule, flush: sync.flush, connect: (create, options = {}) => cmd('connect', { create, password, selected: Object.keys(groups), ...options }) };
   }
   return { a: device('mac'), b: device('win', true), device, folder, root };
 }
@@ -109,4 +109,44 @@ test('selected keys require explicit file selection at both ends and never overw
   await assert.rejects(b.cmd('save-key', { id }), /EEXIST/);
   await a.cmd('remove-key', { id });
   assert.equal((await b.cmd('sync')).keys.length, 0);
+});
+test('offline edits wait for the folder to return and unselected secrets are never sent', async t => {
+  const { a, b, folder, root } = await setup(t);
+  a.state.globalAuthRules = [{ id: 'secret', prompt: 'PIN:', answer: 'fixture' }];
+  await a.connect(true, { selected: ['bookmarks'] });
+  const away = path.join(root, 'away');
+  await fs.rename(folder, away);
+  a.state.profiles.push({ id: 'offline', host: 'offline.invalid' });
+  await assert.rejects(a.cmd('sync'), /ENOENT/);
+  assert.equal(a.state.profiles.length, 1);
+  await fs.rename(away, folder);
+  await a.cmd('sync');
+  await b.connect(false);
+  assert.equal(b.state.profiles[0].host, 'offline.invalid');
+  assert.equal(b.state.globalAuthRules, undefined);
+  await b.cmd('disconnect');
+  assert.equal(b.state.cloudSync, undefined);
+  assert.equal(b.state.profiles.length, 1);
+});
+test('a changed credential target rejects the transaction before saving a password', async t => {
+  const { a, b } = await setup(t);
+  const p = { id: 'one', label: 'demo', host: 'old.invalid' };
+  a.state.profiles.push(p);
+  a.state.sshPasswords = { [authScope(p, await a.effective(p))]: { answer: 'example' } };
+  await a.connect(true);
+  b.state.profiles.push({ ...p, host: 'new.invalid' });
+  const review = await b.connect(false);
+  assert.equal(review.conflicts.length, 1);
+  await assert.rejects(b.cmd('approve', { token: review.token, choices: { [review.conflicts[0].token]: 0 } }), /target differs/);
+  assert.equal(b.state.sshPasswords, undefined);
+  assert.equal(b.state.profiles[0].host, 'new.invalid');
+});
+test('flush publishes an edit made immediately before quitting', async t => {
+  const { a, b } = await setup(t);
+  await a.connect(true);
+  a.state.profiles.push({ id: 'last', host: 'just-before-quit.invalid' });
+  a.schedule();
+  await a.flush();
+  await b.connect(false);
+  assert.equal(b.state.profiles[0].host, 'just-before-quit.invalid');
 });

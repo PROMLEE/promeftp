@@ -4,7 +4,7 @@ MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 현재 정식 버�
 
 **1.3.0 Windows x64 시험판**은 [Windows 설치 가이드](docs/WINDOWS.md)를 참고하세요. Windows 선택적 기능에서 OpenSSH 클라이언트를 설치하고, 작업 브랜치의 Windows 빌드 결과물에서 설치 파일 또는 ZIP을 받으세요. OTP 명령은 Windows PowerShell에서 실행됩니다. 시험판은 서명과 자동 업데이트를 지원하지 않습니다.
 
-[다운로드](https://github.com/PROMLEE/promeftp/releases/latest) · [설치 가이드](docs/INSTALL.ko.md) · [사용 가이드](docs/USAGE.ko.md) · [English](README.md)
+[Mac·Windows 클라우드 설정 동기화](docs/CLOUD-SYNC.ko.md) · [다운로드](https://github.com/PROMLEE/promeftp/releases/latest) · [설치 가이드](docs/INSTALL.ko.md) · [사용 가이드](docs/USAGE.ko.md) · [English](README.md)
 
 ![로컬과 원격 샘플 파일을 나란히 보여주는 PromeFTP SFTP 화면](docs/assets/sftp.png)
 

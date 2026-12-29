@@ -3208,6 +3208,7 @@ app.whenReady().then(async () => {
   app.exit(1);
 });
 let waitingForTransfersBeforeQuit = false;
+let cloudQuitAttempted = false;
 // Set once the user confirms quitting while sessions are open, so the quit that follows does not ask again.
 let quitConfirmed = false;
 let quitPromptOpen = false;
@@ -3235,6 +3236,16 @@ app.on('before-quit', event => {
       app.quit();
     });
     return;
+  }
+  if (!cloudQuitAttempted) {
+    cloudQuitAttempted = true;
+    const flush = cloudSync?.flush();
+    if (flush) {
+      event.preventDefault();
+      // A provider may be offline. Local edits survive and will sync on the next launch.
+      Promise.race([flush, new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {}).finally(() => app.quit());
+      return;
+    }
   }
   if (!queuedTransferBusy) { agent?.stop(); return; }
   event.preventDefault(); waitingForTransfersBeforeQuit = true; agent?.stop();
