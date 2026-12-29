@@ -375,3 +375,22 @@ test('OpenSSH dialog opens immediately with blocked I/O and ignores late aliases
   await page.locator('#aliases button').waitFor({timeout:2000});
   assert.equal(await page.locator('#aliases').textContent(), 'new');
 }));
+
+test('Mac helper conversion asks for a single Keychain item and current code without a seed', t => withPreferences(t, async page => {
+  await page.evaluate(async () => {
+    const entry = { id:'test', name:'CI', command:'otp code pam', macLabel:'pam', prompt:'OTP:' };
+    __replies['otp-list']={entries:[entry],globalOtpId:entry.id};
+    await refreshPamPreferences();
+    openOtpEditor(entry);
+  });
+  await page.selectOption('#otp-source','totp');
+  assert.ok(await page.isChecked('#otp-keychain'));
+  assert.equal(await page.inputValue('#otp-account'),'pam');
+  assert.equal(await page.isVisible('#otp-seed'),false);
+  await page.fill('#otp-service','CI only');
+  await page.fill('#otp-current','123456');
+  await page.click('#otp-editor-form button.primary');
+  const item=await page.evaluate(()=>__calls.find(c=>c.name==='save-otp-command').args[0]);
+  assert.deepEqual(item.keychainImport,{service:'CI only',account:'pam',code:'123456'});
+  assert.ok(item.useForAll && item.convert && !item.seed);
+}));

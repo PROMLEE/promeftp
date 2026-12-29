@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <Sparkle/Sparkle.h>
 #include <node_api.h>
+#include "otp-keychain.h"
 
 @interface PromeFTPUpdateDelegate : NSObject <SPUUpdaterDelegate>
 @property(nonatomic) BOOL busy;
@@ -111,6 +112,7 @@ static napi_value lastUpdateCheck(napi_env env, napi_callback_info info) {
 
 NAPI_MODULE_INIT() {
     napi_property_descriptor properties[] = {
+        {"importOtpItem", nullptr, importOtpItem, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"start", nullptr, start, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"check", nullptr, check, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"automatic", nullptr, automatic, nullptr, nullptr, nullptr, napi_default, nullptr},

@@ -328,6 +328,10 @@
       <label>Name<input name="name" maxlength="40" required autocomplete="off" spellcheck="false"></label>
       <label>OTP source<select id="otp-source"><option value="shell">Command</option><option value="totp">Built-in TOTP</option></select></label>
       <label hidden>Base32 key or otpauth://totp URI<input id="otp-seed" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false"></label>
+      <label class="settings-check" hidden><input id="otp-keychain" type="checkbox">Import from Mac Keychain</label>
+      <small id="otp-import-help" hidden></small>
+      <label hidden>Keychain service<input id="otp-service" maxlength="200" autocomplete="off" spellcheck="false"></label>
+      <label hidden>Keychain account<input id="otp-account" maxlength="200" autocomplete="off" spellcheck="false"></label>
       <small id="otp-convert" hidden></small>
       <label hidden>Current code from the original authenticator<input id="otp-current" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
       <small id="otp-preserve" hidden>Leave blank to keep the current key.</small>

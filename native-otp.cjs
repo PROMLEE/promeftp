@@ -32,7 +32,13 @@ function createNativeOtp(storage) {
   function code(entry, timestamp = Date.now()) {
     return URI.parse(read(entry)).generate({ timestamp });
   }
-  return { protect, read, code };
+  async function readAsync(entry) {
+    if (!storage.decryptStringAsync) return read(entry);
+    try { return parse((await storage.decryptStringAsync(Buffer.from(entry.sealed, 'base64'))).result); }
+    catch { throw Error('Cannot open the local TOTP key.'); }
+  }
+  async function codeAsync(entry) { return URI.parse(await readAsync(entry)).generate(); }
+  return { protect, read, code, readAsync, codeAsync };
 }
 module.exports = { createNativeOtp, parse };
 

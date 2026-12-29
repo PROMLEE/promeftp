@@ -1,7 +1,7 @@
 name: Windows desktop
 on:
   push:
-    branches: [feature/windows-1.3.0, feature/release-1.3.1]
+    branches: [feature/windows-1.3.0, feature/release-1.3.1, feature/release-1.3.2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
           'C:\Program Files (x86)\NSIS' >> $env:GITHUB_PATH
           Get-Command ssh, go
       - name: Test SSH, OTP prompts, SFTP and exec
-        run: node --test test/windows-ssh.test.cjs test/cloud-sync.test.cjs test/native-otp.test.cjs
+        run: node --test test/windows-ssh.test.cjs test/cloud-sync.test.cjs test/native-otp.test.cjs test/otp-import.test.cjs
       - name: Package desktop and CLI
         run: npm run build:windows
       - name: Install and exercise Windows app
@@ -48,3 +48,17 @@ jobs:
           name: PromeFTP-windows-x64
           path: dist/windows-*/*-x64*
           retention-days: 7
+  mac-keychain:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Verify import from a synthetic Mac Keychain item
+        run: |
+          npm ci --ignore-scripts
+          mkdir -p .build
+          xcrun clang++ -fobjc-arc -bundle -undefined dynamic_lookup -I "$(node -p 'require("node:path").resolve(process.execPath, "../../include/node")')" -framework Foundation -framework Security test/keychain-fixture.mm -o .build/keychain-fixture.node
+          node scripts/smoke-keychain.cjs

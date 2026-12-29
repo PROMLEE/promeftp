@@ -254,12 +254,25 @@ function updateOtpSource() {
   const builtin = byId('otp-source').value === 'totp';
   for (const field of ['command', 'otherCommand']) form.elements.namedItem(field).closest('label').hidden = builtin;
   form.elements.namedItem('command').required = !builtin;
-  byId('otp-seed').closest('label').hidden = !builtin;
   const converting = builtin && form.dataset.original === 'shell' && !!form.dataset.id;
-  const auto = converting && form.dataset.convertible === 'true';
-  byId('otp-seed').required = builtin && (!form.dataset.id || (converting && !auto));
+  const linked = converting && Boolean(form.dataset.macLabel);
+  const importing = linked && !isWindows && byId('otp-keychain').checked;
+  byId('otp-keychain').closest('label').hidden = !linked || isWindows;
+  byId('otp-import-help').hidden = !linked || (!importing && !isWindows);
+  byId('otp-import-help').textContent = isWindows ? t('Import this entry on the original Mac.') :
+    t('Use the service and account shown in Keychain Access. Run the original command for a current code. Saving verifies it before replacing both commands.');
+  for (const id of ['otp-service','otp-account']) {
+    byId(id).closest('label').hidden = !importing;
+    byId(id).required = importing;
+  }
+  byId('otp-test').closest('.otp-test').hidden = importing;
+  form.querySelector('button.primary').textContent = importing ? t('Import TOTP') : t('Save');
+  const auto = !importing && converting && form.dataset.convertible === 'true';
+  byId('otp-seed').closest('label').hidden = !builtin || importing;
+  if (importing) byId('otp-seed').value = '';
+  byId('otp-seed').required = !importing && builtin && (!form.dataset.id || (converting && !auto));
   byId('otp-preserve').hidden = !builtin || !form.dataset.id || converting;
-  byId('otp-convert').hidden = !converting;
+  byId('otp-convert').hidden = !converting || importing;
   byId('otp-convert').textContent = auto ? t('Leave the key empty to convert the saved oathtool command. Saving removes both shell commands.') : t('Enter the original TOTP key or URI and a current code.');
   byId('otp-current').closest('label').hidden = !converting || auto;
   byId('otp-current').required = converting && !auto;
@@ -267,6 +280,7 @@ function updateOtpSource() {
   byId('otp-test-code').textContent = '';
   if (!builtin) byId('otp-seed').value = '';
 }
+byId('otp-keychain').addEventListener('change', updateOtpSource);
 byId('otp-source').addEventListener('change', updateOtpSource);
 function openOtpEditor(entry) {
   closeAuthMenus();
@@ -282,6 +296,10 @@ function openOtpEditor(entry) {
   form.elements.namedItem('useForAll').checked = Boolean(entry && entry.id === otpSnapshot.globalOtpId);
   form.dataset.id = entry?.id || '';
   byId('otp-source').value = entry?.kind === 'totp' ? 'totp' : 'shell';
+  form.dataset.macLabel = entry?.macLabel || '';
+  byId('otp-keychain').checked = !isWindows && !!entry?.macLabel;
+  byId('otp-account').value = form.dataset.macLabel;
+  byId('otp-service').value = '';
   form.dataset.original = byId('otp-source').value;
   form.dataset.convertible = String(entry?.convertible === true);
   byId('otp-source').disabled = entry?.kind === 'totp';
@@ -320,6 +338,9 @@ byId('otp-editor-form').addEventListener('submit', async event => {
       id: form.dataset.id || undefined,
       name: form.elements.namedItem('name').value,
       ...(byId('otp-source').value === 'totp' && { kind: 'totp', seed: byId('otp-seed').value, currentCode: byId('otp-current').value, convert: Boolean(form.dataset.id && form.dataset.original === 'shell') }),
+      ...(byId('otp-source').value === 'totp' && byId('otp-keychain').checked && {
+        keychainImport: { service: byId('otp-service').value, account: byId('otp-account').value, code: byId('otp-current').value },
+      }),
       command: form.elements.namedItem('command').value,
       ...((form.dataset.id || form.elements.namedItem('otherCommand').value) && { otherCommand: form.elements.namedItem('otherCommand').value }),
       prompt: form.elements.namedItem('prompt').value,

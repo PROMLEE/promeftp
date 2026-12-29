@@ -4,6 +4,21 @@ const supportedLocale = locale => {
 };
 
 const messages = Object.fromEntries(`
+Import from Mac Keychain|Mac 키체인에서 가져오기|Mac のキーチェーンから読み込む|从 Mac 钥匙串导入
+Import TOTP|TOTP 가져오기|TOTP を読み込む|导入 TOTP
+Import this entry on the original Mac.|기존 OTP를 사용하던 Mac에서 가져오세요.|元の Mac でこの項目を読み込んでください。|请在原 Mac 上导入此项。
+Keychain service|키체인 서비스 이름|キーチェーンのサービス名|钥匙串服务名称
+Keychain account|키체인 계정|キーチェーンのアカウント|钥匙串账户
+Use the service and account shown in Keychain Access. Run the original command for a current code. Saving verifies it before replacing both commands.|키체인 접근 앱에서 서비스 이름과 계정을 확인하세요. 기존 명령의 현재 코드를 입력하면 일치 여부를 확인한 뒤 두 OS의 명령을 대체합니다.|キーチェーンアクセスでサービス名とアカウントを確認してください。元のコマンドの現在のコードを検証して両方のコマンドを置き換えます。|请在钥匙串访问中确认服务和账户。验证原命令的当前验证码后会替换两个系统的命令。
+Import this Keychain item as built-in TOTP?|이 키체인 항목을 내장 TOTP로 가져올까요?|この項目を内蔵 TOTP として読み込みますか？|将此钥匙串项目导入内置 TOTP？
+This key will sync to connected devices.|이 키는 연결된 기기에 동기화됩니다.|接続済み端末に鍵を同期します。|此密钥将同步到已连接的设备。
+This key will stay on this Mac.|이 키는 이 Mac에만 저장됩니다.|この Mac にのみ保存します。|此密钥仅保存在本机。
+Saving replaces both commands. The original Keychain item stays intact.|저장 시 두 OS의 명령을 대체하며 키체인 원본은 유지합니다.|両方のコマンドを置き換え、元の項目は保持します。|保存将替换两条命令并保留原钥匙串项目。
+Enable Built-in TOTP keys on both devices before importing a synced command.|동기화 중인 명령을 가져오려면 양쪽 기기에서 내장 TOTP 비밀키 동기화를 먼저 켜세요.|両方の端末で内蔵 TOTP 秘密鍵の同期を有効にしてください。|请先在两台设备上启用内置 TOTP 密钥同步。
+Check the service, account and current OTP. The label must appear in the service or account.|서비스, 계정, 현재 코드를 확인하세요. 서비스나 계정에 OTP 라벨이 포함되어야 합니다.|サービス名またはアカウントにラベルを含め、現在のコードを確認してください。|请检查服务、账户和当前验证码。服务或账户必须包含 OTP 标签。
+Import cancelled.|가져오기를 취소했습니다.|読み込みをキャンセルしました。|已取消导入。
+Cannot read this TOTP item. Check the service, account and Keychain access.|이 TOTP 항목을 읽을 수 없습니다. 서비스, 계정, 키체인 접근 권한을 확인하세요.|サービス名、アカウントとキーチェーンの権限を確認してください。|请检查服务、账户和钥匙串访问权限。
+Cannot protect the TOTP key on this Mac.|이 Mac에서 TOTP 키를 암호화할 수 없습니다.|この Mac で TOTP 鍵を暗号化できません。|无法在此 Mac 上加密 TOTP 密钥。
 Loading SSH config…|SSH 설정을 읽는 중…|SSH 設定を読み込み中…|正在读取 SSH 配置…
 SSH config timed out. Check Include paths and retry.|SSH 설정 읽기 시간이 초과됐습니다. Include 경로를 확인하고 다시 시도하세요.|SSH 設定の読み込みがタイムアウトしました。Include パスを確認してください。|读取 SSH 配置超时。请检查 Include 路径并重试。
 Current code from the original authenticator|기존 인증기의 현재 코드|元の認証アプリの現在のコード|原验证器的当前验证码

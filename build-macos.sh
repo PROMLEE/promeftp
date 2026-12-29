@@ -17,7 +17,7 @@ bundle="$staging/PromeFTP.app"
 ditto node_modules/electron/dist/Electron.app "$bundle"
 resource="$bundle/Contents/Resources/app"
 mkdir "$resource"
-cp main.cjs native-otp.cjs cloud-sync.cjs portable-settings.cjs cloud-preferences.js windows-path.cjs window-registry.cjs context-menu.cjs remote-backup.cjs backup-names.js alias-search.js transfer-conflicts.cjs auth-rules.cjs saved-auth.cjs auth-command.cjs host-key-trust.cjs state-rules.cjs path-favorites.cjs transfer-service.cjs sftp-parallel.cjs directory-compare.cjs agent-service.cjs agent-transport.cjs pty-exec.cjs agent-skills.cjs agent-preferences.js terminal-triggers.cjs openssh.cjs askpass.cjs askpass.sh preload.cjs renderer.js index.html preferences.html preferences.js ui-controls.js terminal-text.js localization.js app-icon.svg style.css package.json package-lock.json "$resource/"
+cp main.cjs native-otp.cjs otp-import.cjs cloud-sync.cjs portable-settings.cjs cloud-preferences.js windows-path.cjs window-registry.cjs context-menu.cjs remote-backup.cjs backup-names.js alias-search.js transfer-conflicts.cjs auth-rules.cjs saved-auth.cjs auth-command.cjs host-key-trust.cjs state-rules.cjs path-favorites.cjs transfer-service.cjs sftp-parallel.cjs directory-compare.cjs agent-service.cjs agent-transport.cjs pty-exec.cjs agent-skills.cjs agent-preferences.js terminal-triggers.cjs openssh.cjs askpass.cjs askpass.sh preload.cjs renderer.js index.html preferences.html preferences.js ui-controls.js terminal-text.js localization.js app-icon.svg style.css package.json package-lock.json "$resource/"
 cp LICENSE THIRD-PARTY-NOTICES.md "$resource/"
 cp file-view.js "$resource/"
 mkdir "$resource/updates"
@@ -62,7 +62,7 @@ if [[ -n "${SPARKLE_DIST:-}" ]]; then
   cp "$SPARKLE_DIST/LICENSE" "$bundle/Contents/Resources/Sparkle-LICENSE"
   node_include="${NODE_INCLUDE:-$(node -p 'require("node:path").resolve(process.execPath, "../../include/node")')}"
   xcrun clang++ -arch arm64 -mmacosx-version-min=13.0 -fobjc-arc -bundle -undefined dynamic_lookup \
-    -I "$node_include" -F "$frameworks" -framework AppKit -framework Sparkle \
+    -I "$node_include" -F "$frameworks" -framework AppKit -framework Security -framework Sparkle \
     -Wl,-rpath,@loader_path native/update.mm -o "$frameworks/PromeFTPUpdate.node"
   feed="${PROMEFTP_UPDATE_FEED:-https://raw.githubusercontent.com/PROMLEE/promeftp/main/updates/appcast-arm64.xml}"
   /usr/libexec/PlistBuddy -c "Add :SUFeedURL string $feed" "$plist"

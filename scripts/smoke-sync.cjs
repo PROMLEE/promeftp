@@ -44,6 +44,22 @@ async function smoke() {
         await api['save-otp-command']({ name:'Shared OTP', command:'printf 654321', otherCommand:'Write-Output 654321', prompt:'Sample OTP:', useForAll:true });
       });
     }
+    if (stage === 'windows') {
+      const blocked = await prefs.evaluate(async () => {
+        const api = window.promeftp;
+        const record = { name:'Mac only', command:'Write-Output 123456', otherCommand:'otp code pam', prompt:'OTP:' };
+        const id = await api['save-otp-command'](record);
+        try {
+          const info = (await api['otp-list']()).entries.find(e => e.id === id);
+          if (info.macLabel !== 'pam') return false;
+          try { await api['save-otp-command']({ ...record, id, kind:'totp', convert:true, keychainImport:{} }); }
+          catch { return true; }
+          return false;
+        } finally { await api['remove-otp-command'](id); }
+      });
+      assert.ok(blocked, 'Keychain imports must be Mac-only');
+      console.log('Windows recognizes Mac OTP label and refuses local Keychain import');
+    }
     await prefs.locator('#cloud-password').fill(password);
     await prefs.locator('#cloud-remember').setChecked(stage === 'windows');
     for (const group of ['auth','otp','totp']) await prefs.locator('.cloud-grid [value=' + group + ']').check();

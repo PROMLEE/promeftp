@@ -956,7 +956,7 @@ handle('close-preferences', () => preferencesWindow?.close());
 handle('cloud-sync', (action, input) => cloudSync.command(action, input));
 const { literalTotp, conversion } = require('./native-otp.cjs');
 const nativeOtp = require('./native-otp.cjs').createNativeOtp(safeStorage);
-const otpRunner = entry => entry.kind === 'totp' ? Object.assign(() => nativeOtp.code(entry), { builtinTotp: true }) : authCommand.runLoginShell;
+const otpRunner = entry => entry.kind === 'totp' ? Object.assign(() => nativeOtp.codeAsync(entry), { builtinTotp: true }) : authCommand.runLoginShell;
 
 function initializeCloudSync() {
   async function choose(properties) {
@@ -1213,26 +1213,64 @@ function otpFailure(result, entry) {
   if (result.reason === 'failed' && entry && !entry.command) return Error(localized('No OTP command for this device. Edit the entry or switch to built-in TOTP.'));
   return Error(localized(result.reason === 'unchanged' ? 'The authenticator code did not change in time.' : 'Authenticator command failed.'));
 }
+const { otpLabel, importOtp } = require('./otp-import.cjs');
 const otpSnapshot = () => ({
   entries: (state.otpCommands || []).filter(entry => typeof entry === 'object' && entry)
     .map(({ id, name, kind, command, otherCommand, prompt, match }) => ({ id, name, kind, command, otherCommand, prompt, match,
+      macLabel: otpLabel(windows ? otherCommand : command),
       convertible: Boolean(literalTotp(command) || literalTotp(otherCommand)) })),
   globalOtpId: state.globalOtpId || '',
 });
 handle('otp-list', () => otpSnapshot());
 handle('save-otp-command', async input => {
   const requested = typeof input?.id === 'string' && /^[\w-]{1,64}$/.test(input.id) ? input.id : randomUUID();
+  let imported, prior, active;
+  if (input?.keychainImport) {
+    const panel = preferencesWindow;
+    if (windows || !updater?.importOtpItem || !panel || requestContext.getStore()?.window !== panel ||
+        !panel.isVisible() || input.kind !== 'totp' || !input.convert || input.seed) throw Error(localized('Import this entry on the original Mac.'));
+    prior = state.otpCommands?.find(item => item.id === requested);
+    const sync = state.cloudSync;
+    if (sync?.selected?.includes('otp') && !sync.selected.includes('totp'))
+      throw Error(localized('Enable Built-in TOTP keys on both devices before importing a synced command.'));
+    const changed = () => JSON.stringify(state.otpCommands?.find(e => e.id === requested)) !== JSON.stringify(prior)
+      || state.cloudSync?.vault !== sync?.vault || JSON.stringify(state.cloudSync?.selected) !== JSON.stringify(sync?.selected);
+    active = () => preferencesWindow === panel && !panel.isDestroyed() && panel.isVisible() && !changed();
+    try {
+      imported = await importOtp(prior, input.keychainImport, {
+        confirm: async ({ label, service, account }) => {
+          const result = await dialog.showMessageBox(panel, {
+            type: 'question', buttons: [localized('Cancel'), localized('Import TOTP')], defaultId: 0, cancelId: 0,
+            message: localized('Import this Keychain item as built-in TOTP?'),
+            detail: ['otp code ' + label, localized('Keychain service') + ' · ' + service,
+              localized('Keychain account') + ' · ' + account,
+              localized(sync?.selected?.includes('totp') ? 'This key will sync to connected devices.' : 'This key will stay on this Mac.'),
+              localized('Saving replaces both commands. The original Keychain item stays intact.')].join('\n'),
+          });
+          return result.response === 1 && active();
+        },
+        read: (service, account) => updater.importOtpItem(service, account),
+        seal: async uri => {
+          const sealed = (await safeStorage.encryptStringAsync(uri)).toString('base64');
+          if (await nativeOtp.readAsync({ sealed }) !== uri) throw Error();
+          return sealed;
+        },
+      });
+    } catch (error) { throw Error(localized(error.message)); }
+    if (!active()) throw Error(localized('Import cancelled.'));
+  }
   let saved;
   await updateState(next => {
     const entries = next.otpCommands ??= [];
     const existing = entries.find(item => item.id === requested);
+    if (imported && !active()) throw Error(localized('Import cancelled.'));
     const builtin = input?.kind === 'totp';
     if (input.convert && (!existing || existing.kind === 'totp')) throw Error(localized('OTP command no longer exists.'));
     if (existing?.kind === 'totp' && !builtin) throw Error('Cannot change OTP type.');
     const entry = localizedFailure(() => authCommand.validEntry(input, { entries, id: requested, builtin }));
     if (builtin) {
       entry.kind = 'totp';
-      entry.sealed = localizedFailure(() => {
+      entry.sealed = imported || localizedFailure(() => {
         if (existing && existing.kind !== 'totp') return nativeOtp.protect(conversion(existing, input));
         return !input.seed && existing ? existing.sealed : nativeOtp.protect(input.seed);
       });
@@ -1266,7 +1304,7 @@ handle('test-otp-command', async command => {
     const entry = command.seed ? { sealed: localizedFailure(() => nativeOtp.protect(command.seed)) }
       : state.otpCommands?.find(item => item.id === command.id && item.kind === 'totp');
     if (!entry) throw Error(localized('Invalid TOTP key or URI.'));
-    return { code: nativeOtp.code(entry) };
+    return { code: await nativeOtp.codeAsync(entry) };
   }
   if (!command) throw otpFailure({ reason: 'failed' }, {});
   const result = await authCommand.fetchCode({ run: authCommand.runLoginShell, command: localizedFailure(() => authCommand.validCommand(command)) });

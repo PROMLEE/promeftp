@@ -112,7 +112,7 @@ async function project(state, env) {
       for (const entry of state.otpCommands || []) {
         if (entry.kind !== 'totp') continue;
         const { id, name, prompt, match } = entry;
-        put(field, id, { id, name, prompt, match, seed: env.nativeOtp.read(entry) });
+        put(field, id, { id, name, prompt, match, seed: await (env.nativeOtp.readAsync || env.nativeOtp.read)(entry) });
       }
       continue;
     }
