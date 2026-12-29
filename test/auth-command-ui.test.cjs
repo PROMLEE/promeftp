@@ -323,3 +323,24 @@ test('the auth dialogs fit their width and the ⋯ menu stays inside the window'
   assert.equal(result.ruleFits, true, 'rule dialog does not scroll sideways');
   assert.equal(result.inside, true, 'the ⋯ menu is inside the window');
 }));
+
+test('Built-in TOTP editor masks the key, skips shell validation and clears the key on close', t => withPreferences(t, async page => {
+  const result = await page.evaluate(async () => {
+    __replies['save-otp-command'] = () => 'native';
+    await refreshPamPreferences();
+    openOtpEditor(null);
+    const form = document.getElementById('otp-editor-form');
+    const source = document.getElementById('otp-source');
+    const seed = document.getElementById('otp-seed');
+    source.value = 'totp';
+    source.dispatchEvent(new Event('change'));
+    form.elements.namedItem('name').value = 'Synthetic';
+    form.elements.namedItem('prompt').value = 'Verification code:';
+    seed.value = 'JBSWY3DPEHPK3PXP';
+    form.requestSubmit();
+    await new Promise(resolve => setTimeout(resolve, 60));
+    const saved = __calls.find(call => call.name === 'save-otp-command')?.args[0];
+    return [seed.type, seed.value, saved?.kind, saved?.command, saved?.seed?.length];
+  });
+  assert.deepEqual(result, ['password', '', 'totp', '', 16]);
+}));

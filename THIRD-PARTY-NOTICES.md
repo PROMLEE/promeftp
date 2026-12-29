@@ -12,6 +12,8 @@ license texts are included with the app bundle, beside each dependency under
 | Electron and Chromium | MIT and Chromium third-party notices | `Contents/Resources/LICENSE` and `Contents/Resources/LICENSES.chromium.html` |
 | Sparkle (when included in a release build) | MIT | `Contents/Resources/Sparkle-LICENSE` |
 | xterm.js and xterm.js addons | MIT | `Contents/Resources/app/node_modules/@xterm/*/LICENSE` |
+| OTPAuth | MIT | `Contents/Resources/app/node_modules/otpauth/LICENSE.md` |
+| @noble/hashes | MIT | `Contents/Resources/app/node_modules/@noble/hashes/LICENSE` |
 | node-pty | MIT | `Contents/Resources/app/node_modules/node-pty/LICENSE` |
 | ssh2 | MIT-style permission license | `Contents/Resources/app/node_modules/ssh2/LICENSE` |
 | cpu-features, buildcheck | MIT-style permission license | `Contents/Resources/app/node_modules/{cpu-features,buildcheck}/LICENSE` |

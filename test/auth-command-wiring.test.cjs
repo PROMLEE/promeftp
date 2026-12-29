@@ -50,7 +50,7 @@ test('an entry is chosen per bookmark, the question must match it, and a code is
 });
 
 test('agents get the OTP command through the injected adapter, with the same per-entry state as the app', () => {
-  assert.match(main, /const agentOtp = authCommand\.agentOtpAdapter\(\{ entries: \(\) => state\.otpCommands \|\| \[\], globalId: \(\) => state\.globalOtpId,/);
+  assert.match(main, /const agentOtp = authCommand\.agentOtpAdapter\(\{ runner: otpRunner, entries: \(\) => state\.otpCommands \|\| \[\], globalId: \(\) => state\.globalOtpId,/);
   assert.match(main, /stateFor: otpStateFor, matches: matchesGlobalPattern \}\);/);
   assert.match(main, /trustHostKey: trustAgentHostKey, otp: agentOtp,/);
   const adapter = fs.readFileSync(path.join(root, 'auth-command.cjs'), 'utf8');
