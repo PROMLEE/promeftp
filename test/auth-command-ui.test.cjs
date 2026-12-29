@@ -344,3 +344,34 @@ test('Built-in TOTP editor masks the key, skips shell validation and clears the 
   });
   assert.deepEqual(result, ['password', '', 'totp', '', 16]);
 }));
+
+test('OTP conversion keeps the ID, question and global selection, with no new key required for oathtool', t => withPreferences(t, async page => {
+  await page.evaluate(async () => {
+    const entry = { id:'existing', name:'Example', prompt:'Verification code:', command:'', otherCommand:'oathtool --totp -b JBSWY3DPEHPK3PXP', convertible:true };
+    __replies['otp-list'] = { entries:[entry], globalOtpId:entry.id };
+    await refreshPamPreferences();
+    openOtpEditor(entry);
+  });
+  await page.locator('#otp-source').selectOption('totp');
+  assert.equal(await page.locator('#otp-current').isVisible(), false);
+  await page.locator('#otp-editor-form button.primary').click();
+  const item = await page.evaluate(() => __calls.find(c => c.name === 'save-otp-command').args[0]);
+  assert.deepEqual([item.kind,item.id,item.prompt,item.useForAll,item.convert,item.seed],['totp','existing','Verification code:',true,true,'']);
+}));
+
+test('OpenSSH dialog opens immediately with blocked I/O and ignores late aliases after reopening', t => withIndex(t, async page => {
+  await page.evaluate(() => {
+    __replies['config-aliases'] = () => new Promise(resolve => { window.finishAliases = resolve; });
+    document.getElementById('rail-config').click();
+  });
+  await page.waitForFunction(() => typeof finishAliases === 'function', null, {timeout:2000});
+  await page.locator('#close-config').click({timeout:2000});
+  await page.waitForTimeout(60);
+  await page.evaluate(() => {
+    __replies['config-aliases'] = ['new'];
+    document.getElementById('rail-config').click();
+    finishAliases(['stale']);
+  });
+  await page.locator('#aliases button').waitFor({timeout:2000});
+  assert.equal(await page.locator('#aliases').textContent(), 'new');
+}));

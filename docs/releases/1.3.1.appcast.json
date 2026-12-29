@@ -1,0 +1,9 @@
+{
+  "heading": "Convert saved OTP commands and open SSH settings faster",
+  "summary": "PromeFTP 1.3.1 keeps your existing bookmark links and global selection when you switch an OTP command to built-in TOTP.",
+  "changes": [
+    ["Convert an existing OTP entry", "In Settings → Authentication, edit the entry and choose Built-in TOTP. Supported oathtool commands with a literal Base32 key can be converted without retyping it. For other commands, enter the original TOTP key and a current code."],
+    ["Open SSH settings immediately", "The alias browser opens while config files load. Slow reads time out and you can close the window or retry."]
+  ],
+  "notice": "Update both devices before converting a synced entry. Select Built-in TOTP keys on both devices. Close active sessions before updating."
+}
