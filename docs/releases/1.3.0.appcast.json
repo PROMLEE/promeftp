@@ -1,0 +1,10 @@
+{
+  "heading": "Share settings between Mac and Windows",
+  "summary": "PromeFTP 1.3.0 adds optional encrypted folder sync, built-in TOTP and a Windows x64 edition.",
+  "changes": [
+    ["Sync selected settings", "In Settings → Sync, create an encrypted folder on a shared drive. Connect another device to share bookmarks, workspaces and other selected settings."],
+    ["Generate codes inside PromeFTP", "Choose Built-in TOTP in Authentication to use a Base32 key or provisioning URI for PAM prompts and authorized agents. Sharing TOTP keys is optional."],
+    ["Use PromeFTP on Windows", "The GitHub release includes a Windows x64 installer and ZIP. Windows requires OpenSSH Client and manual updates."]
+  ],
+  "notice": "Close active sessions before updating. This update requires macOS 13 or later on Apple Silicon."
+}
