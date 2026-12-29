@@ -1,4 +1,5 @@
 const api = window.promeftp;
+const isWindows = api.windows === true;
 const byId = id => document.getElementById(id);
 const editor = byId('editor');
 const message = byId('message');
@@ -3304,7 +3305,7 @@ function copyTerminalText(session, text, button) {
 function setupTerminal(session, label) {
   const { id, pane, mode } = session;
   const openLink = (event, uri) => {
-    if (event.metaKey) api['open-link'](uri).catch(error => status(session, error.message, true));
+    if ((isWindows ? event.ctrlKey : event.metaKey)) api['open-link'](uri).catch(error => status(session, error.message, true));
   };
   const terminal = new Terminal({
     ...terminalOptions(), allowTransparency: true, allowProposedApi: true, cursorBlink: true, cursorStyle: 'block', lineHeight: 1.18,
@@ -3451,13 +3452,14 @@ function setupTerminal(session, label) {
   }
 
   terminal.attachCustomKeyEventHandler(event => {
-    if (event.type !== 'keydown' || !event.metaKey) return true;
+    if (event.type !== 'keydown' || !(isWindows ? event.ctrlKey : event.metaKey)) return true;
     // A Latin character wins, so Dvorak, Colemak and AZERTY keep their own letters.
     // Non-Latin input sources (Korean, Japanese, Russian) fall back to the physical key.
     const typed = /^[\x21-\x7e]$/.test(event.key) ? event.key.toLowerCase() : '';
     const physical = event.code?.startsWith('Key') ? event.code.slice(3).toLowerCase() : '';
     const letter = ['c', 'v'].includes(typed || physical) ? (typed || physical) : '';
     const key = event.key.toLowerCase();
+    if (isWindows && letter === 'c' && !terminal.hasSelection()) return true;
     if (!letter && !(event.altKey && ['arrowup', 'arrowdown'].includes(key))) return true;
     event.preventDefault();
     event.stopPropagation();
@@ -4152,6 +4154,9 @@ function setupFiles(session) {
   let hiddenFiles = true;
   try { hiddenFiles = localStorage.getItem('sftp-show-hidden') !== 'false'; } catch {}
 
+  function folderRoot(side, directory) {
+    return isWindows && isLocal(side) ? directory.match(/^(?:[A-Za-z]:\/|\/\/[^/]+\/[^/]+\/?)/)?.[0] || '/' : '/';
+  }
   function itemPath(side, name) {
     const directory = isLocal(side) ? side.directory : session.remoteDirectory;
     return directory.replace(/\/$/, '') + '/' + name;
@@ -4166,7 +4171,7 @@ function setupFiles(session) {
   function recentFolders(side) {
     try {
       const paths = JSON.parse(localStorage.getItem(historyKey(side)));
-      return Array.isArray(paths) ? paths.filter(path => typeof path === 'string' && path.startsWith('/')).slice(0, 20)
+      return Array.isArray(paths) ? paths.filter(path => typeof path === 'string' && (path.startsWith('/') || (isWindows && isLocal(side) && /^[A-Za-z]:\//.test(path)))).slice(0, 20)
         .sort((a, b) => fileNameOrder.compare(a.split('/').filter(Boolean).at(-1) || '/', b.split('/').filter(Boolean).at(-1) || '/')
           || fileNameOrder.compare(a, b)) : [];
     } catch { return []; }
@@ -4461,9 +4466,10 @@ function setupFiles(session) {
   // in the middle go behind an ellipsis, and the folders nearest the current one stay in view.
   function fitCrumbs(side) {
     const directory = side.crumbDirectory;
-    const crumbs = [['/', '/']];
-    let path = '';
-    for (const part of directory.split('/').filter(Boolean)) { path += '/' + part; crumbs.push([part, path]); }
+    const root = folderRoot(side, directory);
+    const crumbs = [[root, root]];
+    let path = root.replace(/\/$/, '');
+    for (const part of directory.slice(root.length).split('/').filter(Boolean)) { path += '/' + part; crumbs.push([part, path]); }
     const nav = side.breadcrumbs;
     side.crumbWidth = side.pathBar.clientWidth;
     for (let trailing = crumbs.length; trailing >= 1; trailing--) {
@@ -4563,9 +4569,9 @@ function setupFiles(session) {
       if (!side.treeReveal) side.treeReveal = 'scroll';
     }
     const branches = new Map();
-    let parent = '/';
-    for (const part of directory.split('/').filter(Boolean)) {
-      const child = parent === '/' ? '/' + part : parent + '/' + part;
+    let parent = folderRoot(side, directory);
+    for (const part of directory.slice(parent.length).split('/').filter(Boolean)) {
+      const child = parent.replace(/\/$/, '') + '/' + part;
       branches.set(parent, { name: part, path: child });
       side.expanded.add(parent);
       parent = child;
@@ -4656,7 +4662,8 @@ function setupFiles(session) {
       return item;
     }
     side.treeBranches = branches;
-    list.append(branch({ path: '/', name: '/' }, new Set()));
+    const root = folderRoot(side, currentDirectory(side));
+    list.append(branch({ path: root, name: root }, new Set()));
     // The header holds the locate button and must survive each redraw of the rows.
     side.tree.replaceChildren(...(side.treeHeader ? [side.treeHeader] : []), list);
     side.tree.scrollTop = scroll;
@@ -4777,7 +4784,7 @@ function setupFiles(session) {
     const remoteTarget = session.remoteDirectory.replace(/\/$/, '');
     const decisionGroup = crypto.randomUUID();
     for (const [index, localPath] of paths.entries()) {
-      const name = localPath.split('/').pop();
+      const name = (isWindows ? localPath.replaceAll('\\', '/') : localPath).split('/').pop();
       await api['transfer-enqueue']({
         operation: 'upload', sessionId: session.id, localPath, remotePath: remoteTarget + '/' + name, label: name,
         decisionGroup, decisionTotal: paths.length, decisionIndex: index,
@@ -4911,16 +4918,17 @@ function setupFiles(session) {
     side.sortType.setAttribute('aria-sort', side.sortKey === 'type' ? (side.sortDescending ? 'descending' : 'ascending') : 'none');
     side.items.replaceChildren();
     const directory = currentDirectory(side);
-    if (directory !== '/') {
+    const root = folderRoot(side, directory);
+    if (directory !== root) {
       const row = document.createElement('div');
       row.className = 'file-row file-parent';
       // Opens like the other folders: double-click or Enter. A single click only focuses the row.
-      const up = () => navigate(side, directory.replace(/\/[^/]+\/?$/, '') || '/');
+      const up = () => navigate(side, directory.slice(0, Math.max(root.length, directory.lastIndexOf('/'))));
       const parent = button(t('..'), () => {});
       parent.className = 'file-name';
       parent.title = 'Parent folder · Double-click to open';
       parent.setAttribute('aria-label', t('Parent folder (..)'));
-      parent.addEventListener('dblclick', event => { if (!event.shiftKey && !event.metaKey) up(); });
+      parent.addEventListener('dblclick', event => { if (!event.shiftKey && !(isWindows ? event.ctrlKey : event.metaKey)) up(); });
       parent.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); up(); } });
       setFileButtonIcon(parent, 'folder');
       row.append(parent);
@@ -4949,17 +4957,17 @@ function setupFiles(session) {
       if (entry.directory && !entry.link) { row.dataset.path = itemPath(side, entry.name); markFavorite(side, row); }
       const name = button(entry.name, event => {
         if (entry.link) {
-          if (!event.shiftKey && !event.metaKey) navigate(side, itemPath(side, entry.name));
+          if (!event.shiftKey && !(isWindows ? event.ctrlKey : event.metaKey)) navigate(side, itemPath(side, entry.name));
           return;
         }
         const index = side.entries.indexOf(entry);
-        if (!event.metaKey) side.selected.clear();
+        if (!(isWindows ? event.ctrlKey : event.metaKey)) side.selected.clear();
         if (event.shiftKey && side.selectionAnchor !== undefined) {
           const first = Math.min(side.selectionAnchor, index);
           const last = Math.max(side.selectionAnchor, index);
           for (const item of side.entries.slice(first, last + 1)) if (!item.link) side.selected.add(item.name);
         } else {
-          if (event.metaKey && side.selected.has(entry.name)) side.selected.delete(entry.name);
+          if ((isWindows ? event.ctrlKey : event.metaKey) && side.selected.has(entry.name)) side.selected.delete(entry.name);
           else side.selected.add(entry.name);
           side.selectionAnchor = index;
         }
@@ -4992,7 +5000,7 @@ function setupFiles(session) {
       row.append(typeLabel);
       if (entry.directory) {
         name.addEventListener('dblclick', event => {
-          if (!event.shiftKey && !event.metaKey) navigate(side, itemPath(side, entry.name));
+          if (!event.shiftKey && !(isWindows ? event.ctrlKey : event.metaKey)) navigate(side, itemPath(side, entry.name));
         });
         name.addEventListener('keydown', event => {
           if (event.key === 'Enter') { event.preventDefault(); navigate(side, itemPath(side, entry.name)); }
@@ -5024,7 +5032,7 @@ function setupFiles(session) {
       // Keyboard equivalents of the context menu's Rename and Delete (Delete moves local items to Trash; remote deletes still confirm in main).
       name.addEventListener('keydown', event => {
         if (event.key === 'F2') { event.preventDefault(); rename().catch(error => status(session, error.message, true)); }
-        else if (event.metaKey && (event.key === 'Backspace' || event.key === 'Delete')) {
+        else if ((isWindows ? event.ctrlKey : event.metaKey) && (event.key === 'Backspace' || event.key === 'Delete')) {
           event.preventDefault();
           removeItems(targetsOf()).catch(error => status(session, error.message, true));
         }
@@ -7732,7 +7740,7 @@ snippetSearch.addEventListener('keydown', event => {
     const index = rows.indexOf(snippetActive);
     const step = event.key === 'ArrowDown' ? 1 : -1;
     highlightSnippet(rows[index < 0 ? (step > 0 ? 0 : rows.length - 1) : (index + step + rows.length) % rows.length]);
-  } else if (event.key === 'Enter' && event.metaKey && snippetActive && !event.isComposing) {
+  } else if (event.key === 'Enter' && (isWindows ? event.ctrlKey : event.metaKey) && snippetActive && !event.isComposing) {
     event.preventDefault();
     openSnippetEditor(snippetActive.snippet);
   } else if (event.key === 'Enter' && !event.isComposing) {

@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const os = require('node:os');
 const path = require('node:path');
 const { downloadParallel, uploadParallel } = require('./sftp-parallel.cjs');
+const windows = process.platform === 'win32';
 const openssh = require('./openssh.cjs');
 const { compileTrigger, scanTriggers, splitSendLines, formatTriggerPayload, previewTrigger, validatePreviewChunks, LINE_SEND_DELAY_MS } = require('./terminal-triggers.cjs');
 const { translate, supportedLocale } = require('./localization.js');
@@ -149,7 +150,7 @@ let agentStartupError;
 const sessions = new Map();
 // Local folder comparison stats at most this many entries at a time.
 const localStatConcurrency = 32;
-const statePath = () => path.join(app.getPath('userData'), 'profiles.json');
+const statePath = () => path.join(app.getPath('userData'), windows ? 'profiles.dat' : 'profiles.json');
 
 function syncUpdateBusy() {
   updater?.setBusy(sessions.size > 0 || agentConnections > 0 || pendingWrites > 0 || queuedTransferBusy);
@@ -165,7 +166,8 @@ async function updateState(change) {
     const next = structuredClone(state);
     await change(next);
     const temp = statePath() + '.tmp';
-    await fs.writeFile(temp, JSON.stringify(next, null, 2), { mode: 0o600 });
+    const json = JSON.stringify(next, null, 2);
+    await fs.writeFile(temp, windows ? safeStorage.encryptString(json) : json, { mode: 0o600 });
     await fs.rename(temp, statePath());
     const previous = state;
     state = next;
@@ -933,7 +935,7 @@ function openPreferences(page, legacyTerminal) {
     recordKey(input);
     if (shortcutCapture || input.type !== 'keyDown') return;
     // ⌘W always closes Settings, whatever Close Tab is set to. Close Tab never reaches the main window from here.
-    if (input.meta && !input.shift && !input.control && !input.alt && keyOfInput(input) === 'w') { event.preventDefault(); panel.close(); return; }
+    if ((windows ? input.control && !input.meta : input.meta && !input.control) && !input.shift && !input.alt && keyOfInput(input) === 'w') { event.preventDefault(); panel.close(); return; }
     // Other app shortcuts pressed in Settings act on the main window, the same as the menu.
     const item = shortcutCatalog.find(entry => entry.scope === 'app' && !['preferences', 'close-tab'].includes(entry.id) && matchAccelerator(input, effectiveShortcut(entry.id)));
     if (item) { event.preventDefault(); runCommand(primaryWindow(), item.id); }
@@ -977,7 +979,7 @@ handle('open-config-from-preferences', () => {
   target.webContents.send('command', 'open-config');
 });
 
-const defaultFonts = ['Menlo', 'Monaco', 'SF Mono', 'Courier New'];
+const defaultFonts = windows ? ['Consolas', 'Cascadia Mono', 'Courier New'] : ['Menlo', 'Monaco', 'SF Mono', 'Courier New'];
 handle('application-info', () => ({
   version: app.getVersion(),
   build: process.defaultApp ? 'development' : app.getVersion(),
@@ -1276,7 +1278,8 @@ handle('connect', async (id, input, mode, dimensions, rules = [], enteredPasswor
   try {
     let password = enteredPassword;
     if (config) {
-      record.authEndpoint = openssh.effective(config).catch(() => '');
+      if (windows) Object.defineProperty(config, 'windowsResolved', { value: await openssh.effectiveOutput(config) });
+      record.authEndpoint = windows ? Promise.resolve(openssh.authEndpoint(config.windowsResolved)) : openssh.effective(config).catch(() => '');
       const endpoint = await record.authEndpoint;
       if (sessions.get(id) !== record) return;
       const scope = authScope(config, endpoint || config.host);
@@ -1663,6 +1666,7 @@ function sftpCall(channel, method, ...args) {
   });
 }
 function validName(name) {
+  if (windows) return require('./windows-path.cjs').validLeaf(name);
   return typeof name === 'string' && name.length > 0 && !/[\/\x00]/.test(name) && !['.', '..'].includes(name);
 }
 function verifySource(attrs, expected, remote, name) {
@@ -1938,6 +1942,7 @@ transferQueue = createTransferService({
       // Fallback for a server without shell commands: download the item, then upload it under its backup name.
       const stage = await fs.mkdtemp(path.join(app.getPath('temp'), 'promeftp-duplicate-'));
       try {
+        if (!validName(path.posix.basename(job.sourcePath))) throw Error('Invalid remote name.');
         const local = path.join(stage, path.posix.basename(job.sourcePath));
         await download(channel, job.sourcePath, local, false, 0, signal, progress, undefined, undefined, job.expectedSource);
         if (signal.aborted) throw Error('Transfer cancelled.');
@@ -1957,6 +1962,7 @@ transferQueue = createTransferService({
       if (!target?.readdir || target === channel) throw Error('Both SFTP connections must be open.');
       const stage = await fs.mkdtemp(path.join(app.getPath('temp'), 'promeftp-transfer-'));
       try {
+        if (!validName(path.posix.basename(job.sourcePath))) throw Error('Invalid remote name.');
         const local = path.join(stage, path.posix.basename(job.sourcePath));
         await download(channel, job.sourcePath, local, false, 0, signal, progress, undefined, undefined, job.expectedSource);
         if (signal.aborted) throw Error('Transfer cancelled.');
@@ -2297,6 +2303,10 @@ ipcMain.on('drag-out', (event, payload) => {
 ipcMain.on('drag-out-cancel', event => {
   if (pendingDragOut?.sender === event.sender) pendingDragOut.signal.aborted = true;
 });
+function openAsText(target) {
+  return windows ? promisify(execFile)(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32/notepad.exe'), [target])
+    : promisify(execFile)('/usr/bin/open', ['-t', target]);
+}
 handle('local-directory', async directory => {
   const result = await dialog.showOpenDialog(dialogParent(), {
     title: 'Choose local folder', defaultPath: directory || app.getPath('home'), properties: ['openDirectory'],
@@ -2306,7 +2316,7 @@ handle('local-directory', async directory => {
 handle('local-list', async directory => {
   const resolved = await fs.realpath(directory ? expandHome(directory) : app.getPath('home'));
   const entries = await fs.readdir(resolved, { withFileTypes: true });
-  return { directory: resolved, entries: await Promise.all(entries.filter(entry => entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()).map(async entry => {
+  return { directory: windows ? resolved.replaceAll('\\', '/') : resolved, entries: await Promise.all(entries.filter(entry => entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()).map(async entry => {
     const link = entry.isSymbolicLink();
     // A link is followed with stat, so it shows its target's kind. A dangling link is still listed, without size or time.
     const attributes = await fs.stat(path.join(resolved, entry.name)).catch(error => { if (link) return null; throw error; });
@@ -2365,7 +2375,7 @@ handle('local-action', async (action, directory, name, nextName) => {
     if (error) throw Error(error);
   } else if (action === 'edit') {
     if (!attributes.isFile()) throw Error('Only files can be edited.');
-    await promisify(execFile)('/usr/bin/open', ['-t', target]);
+    await openAsText(target);
   } else if (action === 'reveal') shell.showItemInFolder(target);
   else if (action === 'copy') {
     clipboard.writeText(target);
@@ -2500,6 +2510,7 @@ handle('sftp', async (id, action, target, name) => {
     if (!result.canceled) await enqueueTransfer({ operation: 'download', sessionId: id, sourceName: sessions.get(id)?.input.label || sessions.get(id)?.input.host, targetName: 'Local', remotePath: target, localPath: result.filePath, label: path.posix.basename(target), replace: true, conflictPolicy: 'replace' });
   } else if (action === 'edit') {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'promeftp-edit-'));
+    if (!validName(path.posix.basename(target))) throw Error('Invalid remote name.');
     const local = path.join(directory, path.posix.basename(target));
     let preserve = false;
     try {
@@ -2508,7 +2519,7 @@ handle('sftp', async (id, action, target, name) => {
       // What the remote file looked like when it was opened; the upload must not replace a newer remote version silently.
       const opened = await sftpCall(channel, 'lstat', target);
       const openedRemote = { size: opened.size, modifiedAt: opened.mtime * 1000 };
-      await promisify(execFile)('/usr/bin/open', ['-t', local]);
+      await openAsText(local);
       const decision = await dialog.showMessageBox(dialogParent(), {
         type: 'question', message: localized('Save your changes in the editor before uploading.'),
         detail: path.posix.basename(target),
@@ -2654,6 +2665,7 @@ function keyOfInput(input) {
 function matchAccelerator(input, accel) {
   if (input.type !== 'keyDown' || !accel) return false;
   const want = parseAccelerator(accel);
+  if (windows && want.meta) { want.meta = false; want.control = true; }
   if (input.meta !== want.meta || input.control !== want.control || input.alt !== want.alt) return false;
   // Shift matters for letters and digits only: ⌘+ arrives as ⌘⇧= on many layouts.
   if (/^[a-z0-9]$/i.test(want.key) && input.shift !== want.shift) return false;
@@ -2915,7 +2927,7 @@ handle('agent-info', async () => {
   }))), targets: await (detectedAgents ??= detectAgents(app.getPath('home'))),
     skills: Object.values(state.agent?.skills || {}),
     hasSavedToken: await fs.access(agentSkillTokenPath()).then(() => true, () => false),
-    cli: process.defaultApp ? null : path.join(path.dirname(process.execPath), 'promeftp') };
+    cli: process.defaultApp ? null : path.join(path.dirname(process.execPath), windows ? 'bin/promeftp.exe' : 'promeftp') };
 });
 handle('agent-enable', enabled => getAgent().enable(enabled));
 handle('agent-register', async name => {
@@ -2935,12 +2947,22 @@ handle('agent-save-token', async (clientId, token) => {
   const directory = path.dirname(agentSkillTokenPath());
   await fs.mkdir(directory, { recursive: true, mode: 0o700 });
   const directoryInfo = await fs.lstat(directory);
-  if (!directoryInfo.isDirectory() || directoryInfo.uid !== process.getuid()) throw Error('Unsafe agent token directory.');
-  await fs.chmod(directory, 0o700);
+  if (!directoryInfo.isDirectory() || (!windows && directoryInfo.uid !== process.getuid())) throw Error('Unsafe agent token directory.');
+  if (!windows) await fs.chmod(directory, 0o700);
   const target = agentSkillTokenPath();
   const temp = `${target}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(temp, JSON.stringify({ clientId, token }), { flag: 'wx', mode: 0o600 });
+    let data = { clientId, token };
+    if (windows) {
+      const encrypted = await new Promise((resolve, reject) => {
+        const cli = execFile(path.join(path.dirname(process.execPath), 'bin/promeftp.exe'), ['--protect-token'],
+          { windowsHide: true, timeout: 5000 }, (error, output) => error ? reject(error) : resolve(output));
+        cli.stdin.on('error', reject);
+        cli.stdin.end(token);
+      });
+      data = { clientId, protected: JSON.parse(encrypted) };
+    }
+    await fs.writeFile(temp, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
     await fs.chmod(temp, 0o600);
     await fs.rename(temp, target);
   } catch (error) { await fs.rm(temp, { force: true }); throw error; }
@@ -3048,8 +3070,10 @@ async function createMainWindow() {
   const from = primaryWindow();
   const created = new BrowserWindow({
     width: 1200, height: 760, minWidth: 800, minHeight: 530, ...cascadeBounds(from?.getBounds()),
-    titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 17 },
-    transparent: true, backgroundColor: '#00000000',
+    ...(windows ? { backgroundColor: '#161a20' } : {
+      titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 17 },
+      transparent: true, backgroundColor: '#00000000',
+    }),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true },
   });
   mainWindows.add(created);
@@ -3086,6 +3110,7 @@ handle('open-tabs-window', async (tabs, layout = {}) => {
 // Set once the first window has opened; a relaunch during startup does not open a second one.
 let windowsReady = false;
 app.setName('PromeFTP');
+if (windows && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'PromeFTP'));
 if (!app.requestSingleInstanceLock()) app.quit();
 else fs.rm(dragStagingRoot(), { recursive: true, force: true }).catch(() => {});
 // Opening PromeFTP again while it runs opens another window.
@@ -3099,7 +3124,8 @@ app.on('activate', () => {
 });
 app.whenReady().then(async () => {
   try {
-    state = JSON.parse(await fs.readFile(statePath(), 'utf8'));
+    state = windows ? JSON.parse(safeStorage.decryptString(await fs.readFile(statePath())))
+      : JSON.parse(await fs.readFile(statePath(), 'utf8'));
     state.snippets ??= [];
     state.sftpPathFavorites ??= [];
     state.workspaces ??= [];
@@ -3111,7 +3137,7 @@ app.whenReady().then(async () => {
   await transferQueue.start();
   if (['system', 'light', 'dark'].includes(state.appearance)) nativeTheme.themeSource = state.appearance;
   const bridge = path.join(process.resourcesPath, '..', 'Frameworks', 'PromeFTPUpdate.node');
-  if (existsSync(bridge)) {
+  if (!windows && existsSync(bridge)) {
     updater = require(bridge);
     updater.start();
   }

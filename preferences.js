@@ -1,5 +1,7 @@
 const api = window.promeftp;
+const isWindows = api.windows === true;
 const byId = id => document.getElementById(id);
+if (isWindows) byId('openssh-keychain').closest('label').hidden = true;
 const terminalDialog = byId('preferences-window');
 const terminalForm = byId('terminal-form');
 let terminalPreferences = defaultTerminal;
@@ -654,6 +656,7 @@ savedAuto.addEventListener('change', async () => {
 // Shortcut settings: change a key by pressing it, reset it, and read key diagnostics.
 function formatAccelerator(accelerator) {
   if (!accelerator) return '';
+  if (isWindows) return accelerator.replaceAll('CmdOrCtrl', 'Ctrl').replaceAll('Control', 'Ctrl');
   const parts = accelerator.split('+');
   const key = parts.pop();
   const symbols = { Control: '⌃', Alt: '⌥', Shift: '⇧', CmdOrCtrl: '⌘' };
@@ -664,8 +667,8 @@ function formatAccelerator(accelerator) {
 function acceleratorFromEvent(event) {
   if (['Meta', 'Control', 'Alt', 'Shift'].includes(event.key)) return null;
   const parts = [];
-  if (event.metaKey) parts.push('CmdOrCtrl');
-  if (event.ctrlKey) parts.push('Control');
+  if (!isWindows && event.metaKey) parts.push('CmdOrCtrl');
+  if (event.ctrlKey) parts.push(isWindows ? 'CmdOrCtrl' : 'Control');
   if (event.altKey) parts.push('Alt');
   if (event.shiftKey) parts.push('Shift');
   const names = { Equal: '=', Minus: '-', Comma: ',', Period: '.', Slash: '/', Backquote: '`', NumpadAdd: '=', NumpadSubtract: '-' };

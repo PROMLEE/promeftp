@@ -1,13 +1,14 @@
 {
   "name": "promeftp",
-  "version": "1.2.1",
-  "description": "PromeFTP SSH and SFTP for macOS",
+  "version": "1.3.0",
+  "description": "PromeFTP SSH and SFTP for macOS and Windows",
   "license": "MIT",
   "author": "Promlee",
   "main": "main.cjs",
   "scripts": {
-    "start": "chmod +x node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper && electron .",
-    "test": "node --test test/*.test.cjs"
+    "start": "node scripts/prepare-start.cjs && electron .",
+    "test": "node --test test/*.test.cjs",
+    "build:windows": "node scripts/build-windows.mjs"
   },
   "type": "commonjs",
   "dependencies": {
@@ -21,6 +22,8 @@
     "ssh2": "1.17.0"
   },
   "devDependencies": {
-    "electron": "45.2.3"
+    "@electron/get": "5.1.0",
+    "electron": "45.2.3",
+    "resedit": "3.1.1"
   }
 }

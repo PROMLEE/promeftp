@@ -14,6 +14,8 @@ function scopeFor(input = {}) {
   return createHash('sha256').update(JSON.stringify([input.configPath || '', input.host || '', input.hostname || '', input.port ?? null, input.username || ''])).digest('hex');
 }
 function normalizePath(value) {
+  if (process.platform === 'win32' && typeof value === 'string' && /^[A-Za-z]:[\\/]/.test(value) && !value.includes('\0'))
+    return require('node:path').win32.normalize(value).replaceAll('\\', '/');
   if (typeof value !== 'string' || !value.startsWith('/') || value.includes('\0')) throw Error('Favorite path must be absolute.');
   return path.normalize(value);
 }

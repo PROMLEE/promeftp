@@ -6,6 +6,7 @@ const path = require('node:path');
 const { SAVED_AUTH_REASONS } = require('./saved-auth.cjs');
 const { bookmarkFolderNames } = require('./state-rules.cjs');
 
+const windows = process.platform === 'win32';
 const protocol = 1;
 const socketLimit = 16384;
 const idle = 10 * 60_000;
@@ -60,9 +61,9 @@ function socketDirectory(uid = process.getuid()) { return '/tmp/promeftp-agent-'
 const fields = 'id, time, request, client, profile, session, operation, result, reason, detail';
 
 async function createAgentService({ directory, state, save, profiles, transport, sftpCall, busy, onPrompt = () => {},
-  onView = () => {}, socketDir = socketDirectory() }) {
+  onView = () => {}, socketDir = windows ? directory : socketDirectory() }) {
   const dir = socketDir;
-  const socketPath = path.join(dir, 'api.sock');
+  let socketPath = windows ? null : path.join(dir, 'api.sock');
   const clients = new Set();
   const sessions = new Map();
   const diagnostics = new Map();
@@ -80,14 +81,15 @@ async function createAgentService({ directory, state, save, profiles, transport,
   });
   await fs.mkdir(directory, { recursive: true, mode: 0o700 });
   const directoryInfo = await fs.lstat(directory);
-  if (!directoryInfo.isDirectory() || directoryInfo.uid !== process.getuid() || (directoryInfo.mode & 0o077)) throw problem('AUDIT_UNAVAILABLE');
+  if (!directoryInfo.isDirectory() || (!windows && (directoryInfo.uid !== process.getuid() || (directoryInfo.mode & 0o077)))) throw problem('AUDIT_UNAVAILABLE');
   const dbPath = path.join(directory, 'activity.sqlite');
   const { O_NOFOLLOW, O_WRONLY, O_CREAT } = require('node:fs').constants;
+  if (windows && await fs.lstat(dbPath).then(s => !s.isFile() || s.nlink !== 1, e => { if (e.code !== 'ENOENT') throw e; return false; })) throw problem('AUDIT_UNAVAILABLE');
   const file = await fs.open(dbPath, O_NOFOLLOW | O_WRONLY | O_CREAT, 0o600);
   try {
     const info = await file.stat();
-    if (!info.isFile() || info.uid !== process.getuid() || info.nlink !== 1) throw problem('AUDIT_UNAVAILABLE');
-    await file.chmod(0o600);
+    if (!info.isFile() || (!windows && info.uid !== process.getuid()) || info.nlink !== 1) throw problem('AUDIT_UNAVAILABLE');
+    if (!windows) await file.chmod(0o600);
   } finally { await file.close(); }
   db = new DatabaseSync(dbPath);
   db.exec(`PRAGMA synchronous=FULL;
@@ -616,7 +618,7 @@ async function createAgentService({ directory, state, save, profiles, transport,
     if (stopping) await stopping;
     if (starting) return starting;
     if (server) return;
-    starting = (async () => {
+    async function prepareUnixSocket() {
       await fs.mkdir(dir, { mode: 0o700 }).catch(e => { if (e.code !== 'EEXIST') throw e; });
       const info = await fs.lstat(dir);
       if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077)) throw problem('UNSAFE_SOCKET');
@@ -631,10 +633,21 @@ async function createAgentService({ directory, state, save, profiles, transport,
         if (live) throw problem('SOCKET_IN_USE');
         await fs.unlink(socketPath);
       }
+    }
+    starting = (async () => {
+      // Publish a fresh pipe name only after binding, in the user's private app data.
+      if (windows) socketPath = '\\\\.\\pipe\\promeftp-' + randomUUID();
+      else await prepareUnixSocket();
       const listener = net.createServer(accept);
       await new Promise((resolve, reject) => { listener.once('error', reject); listener.listen(socketPath, resolve); });
       listener.removeAllListeners('error');
-      try { await fs.chmod(socketPath, 0o600); }
+      try {
+        if (windows) {
+          const tmp = path.join(directory, randomUUID() + '.tmp');
+          await fs.writeFile(tmp, JSON.stringify({ pipe: socketPath, pid: process.pid }), { flag: 'wx' });
+          await fs.rename(tmp, path.join(directory, 'endpoint.json'));
+        } else await fs.chmod(socketPath, 0o600);
+      }
       catch (error) { listener.close(); throw error; }
       listener.on('error', () => { storageFailed = true; for (const s of sessions.values()) close(s); });
       server = listener;

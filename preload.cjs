@@ -14,6 +14,7 @@ document.addEventListener('drop', event => {
   }).filter(Boolean);
 }, true);
 contextBridge.exposeInMainWorld('promeftp', {
+  windows: process.platform === 'win32',
   takeDroppedPaths: () => droppedPaths.splice(0),
   dragOut: payload => ipcRenderer.send('drag-out', payload),
   onDragOutResult: callback => ipcRenderer.on('drag-out-result', (_event, result) => callback(result)),

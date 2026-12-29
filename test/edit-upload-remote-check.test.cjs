@@ -14,7 +14,7 @@ const editBlock = main.slice(start, end);
 test('the edit action records the remote size and time right after the download', () => {
   const download = editBlock.indexOf("await download(channel, target, local, true);");
   const record = editBlock.indexOf("const opened = await sftpCall(channel, 'lstat', target);");
-  const open = editBlock.indexOf("await promisify(execFile)('/usr/bin/open'");
+  const open = editBlock.indexOf("await openAsText(local)");
   assert.ok(download !== -1 && record > download && record < open, 'the stat comes after the download and before the editor opens');
   assert.match(editBlock, /const openedRemote = \{ size: opened\.size, modifiedAt: opened\.mtime \* 1000 \};/);
 });

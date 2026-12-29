@@ -7,7 +7,9 @@ const pty = require('node-pty');
 const askpass = require('./askpass.cjs');
 const { SFTP } = require('ssh2/lib/protocol/SFTP.js');
 
-const ssh = '/usr/bin/ssh';
+const windows = process.platform === 'win32';
+const system = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+const ssh = windows ? path.join(system, 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
 // OpenSSH splits option values on spaces unless each path is double-quoted.
 const sshQuote = value => '"' + value.replace(/["\\]/g, '\\$&') + '"';
 
@@ -28,7 +30,7 @@ function knownHostEntries(line) {
   return line.split(' ')[0].split(',').map(entry => entry.toLowerCase());
 }
 // ssh-keygen understands hashed entries (HashKnownHosts yes) and [host]:port forms, so it is the matcher.
-const sshKeygen = '/usr/bin/ssh-keygen';
+const sshKeygen = windows ? path.join(system, 'OpenSSH', 'ssh-keygen.exe') : '/usr/bin/ssh-keygen';
 const execute = promisify(execFile);
 // ssh-keygen -l -F prints "# Host ... found: line N" comments and one line per matching key. Two layouts occur:
 // "host TYPE SHA256:..." (-F) and "256 SHA256:... host (TYPE)" (-f). Both give the fingerprint and the upper-case type.
@@ -64,7 +66,7 @@ async function knownHostKeyEntries(file, host) {
   if (!info) return [];
   if (!info.isFile()) throw Error('known_hosts is not a regular file.');
   try {
-    const { stdout } = await execute(sshKeygen, ['-l', '-F', host, '-f', file]);
+    const { stdout } = await execute(sshKeygen, ['-l', '-F', host, '-f', file], { windowsHide: true });
     return parseKeygenEntries(stdout);
   } catch (error) {
     if (error.code === 1 && !String(error.stderr ?? '').trim()) return [];
@@ -78,13 +80,13 @@ async function knownHostFingerprints(file, host) {
 // The known_hosts files OpenSSH reads for a connection, from ssh -G output (its effective settings, in order).
 // Each keyword line lists its files separated by spaces. Without such a line the OpenSSH defaults are used.
 const defaultUserKnownHostsFiles = ['~/.ssh/known_hosts', '~/.ssh/known_hosts2'];
-const defaultGlobalKnownHostsFiles = ['/etc/ssh/ssh_known_hosts', '/etc/ssh/ssh_known_hosts2'];
+const defaultGlobalKnownHostsFiles = windows ? [path.join(process.env.ProgramData || 'C:/ProgramData', 'ssh/ssh_known_hosts')] : ['/etc/ssh/ssh_known_hosts', '/etc/ssh/ssh_known_hosts2'];
 // ssh -G joins a keyword's files with bare spaces. Each file it names starts with "/" or "~", so a token with neither
 // continues the file before it, which keeps a path with a space whole.
 function splitKnownHostsValue(text) {
   const files = [];
   for (const token of String(text).trim().split(/\s+/).filter(Boolean)) {
-    if (!files.length || token.startsWith('/') || token.startsWith('~')) files.push(token);
+    if (!files.length || token.startsWith('/') || token.startsWith('~') || (windows && path.isAbsolute(token))) files.push(token);
     else files[files.length - 1] += ' ' + token;
   }
   return files;
@@ -170,9 +172,9 @@ async function aliases(configPath) {
 
 async function effectiveOutput(config) {
   const { stdout } = await execute(ssh, [...configArgs(config), '-G', '--', config.host], {
-    timeout: 10000, maxBuffer: 256 * 1024,
+    timeout: 10000, maxBuffer: 256 * 1024, windowsHide: true,
   });
-  return stdout;
+  return windows ? stdout.replace(/\r\n/g, '\n') : stdout;
 }
 
 function authEndpoint(stdout) {
@@ -272,6 +274,7 @@ function subsystem(socket, onError) {
 }
 
 async function start(config, mode, size, notify, responseRules, strictHostKey = '', useKeychain = false, password = '', onPasswordUsed, agent = false) {
+  if (windows) return require('./windows-ssh.cjs').start(config, mode, size, notify, responseRules, strictHostKey, useKeychain, password, onPasswordUsed, agent);
   // Keep the Unix socket path short and private.
   const directory = await fs.mkdtemp('/tmp/promeftp-');
   const socket = path.join(directory, 'mux');
@@ -411,8 +414,8 @@ async function start(config, mode, size, notify, responseRules, strictHostKey = 
 
 function startLocal(size, notify) {
   const user = os.userInfo();
-  const shell = user.shell || '/bin/zsh';
-  const terminal = pty.spawn(shell, ['-l'], {
+  const shell = windows ? path.join(system, 'WindowsPowerShell/v1.0/powershell.exe') : user.shell || '/bin/zsh';
+  const terminal = pty.spawn(shell, windows ? ['-NoLogo'] : ['-l'], {
     name: 'xterm-256color', cols: size.cols || 80, rows: size.rows || 24,
     cwd: user.homedir,
     env: { ...process.env, SHELL: shell, TERM: 'xterm-256color', COLORTERM: 'truecolor' },

@@ -117,11 +117,23 @@ function runLoginShell(command, { shell = process.env.SHELL || '/bin/zsh', env =
     let output = '';
     let finished = false;
     // detached: the shell leads its own process group, so a helper it started (op, oathtool) can be killed with it.
-    const child = spawn(shell, ['-ilc', command], { env, stdio: ['ignore', 'pipe', 'ignore'], detached: true });
+    const windows = process.platform === 'win32';
+    const system = require('node:path').join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+    const child = windows
+      ? spawn(system + '/WindowsPowerShell/v1.0/powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command],
+        { env, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+      : spawn(shell, ['-ilc', command], { env, stdio: ['ignore', 'pipe', 'ignore'], detached: true });
     // Job control in the login shell puts its jobs in their own groups, so the group alone can miss a helper. The
     // processes under the shell are listed first (while the shell still holds them) and killed too.
     const killGroup = () => {
       if (!child.pid) return;
+      if (windows) {
+        if (child.exitCode === null) {
+          try { execFileSync(system + '/taskkill.exe', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 2000 }); }
+          catch { child.kill(); }
+        }
+        return;
+      }
       const descendants = descendantPids(child.pid);
       try { process.kill(-child.pid, 'SIGKILL'); }
       catch { try { child.kill('SIGKILL'); } catch { /* already gone */ } }

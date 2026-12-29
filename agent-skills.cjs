@@ -80,7 +80,7 @@ async function safeDirectory(base, relative, create) {
       await fs.mkdir(directory, { mode: 0o700 });
       info = await fs.lstat(directory);
     }
-    if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o022)) throw problem('UNSAFE_SKILL_PATH');
+    if (!info.isDirectory() || (process.platform !== 'win32' && (info.uid !== process.getuid() || (info.mode & 0o022)))) throw problem('UNSAFE_SKILL_PATH');
   }
   return directory;
 }
@@ -93,7 +93,7 @@ async function manageSkill({ target, action, base, project = false, appVersion, 
   const file = directory && path.join(directory, 'SKILL.md');
   if (!file) return { removed: true };
   const stat = await fs.lstat(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
-  if (stat && (!stat.isFile() || stat.uid !== process.getuid() || stat.size > 65536)) throw problem('UNMANAGED_SKILL');
+  if (stat && (!stat.isFile() || (process.platform !== 'win32' && stat.uid !== process.getuid()) || stat.size > 65536)) throw problem('UNMANAGED_SKILL');
   if (stat && (!receipt || sha(await fs.readFile(file)) !== receipt.sha256)) throw problem('UNMANAGED_SKILL');
   if (action === 'remove') {
     if (stat) await fs.unlink(file);

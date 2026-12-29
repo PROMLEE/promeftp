@@ -4,6 +4,8 @@ const supportedLocale = locale => {
 };
 
 const messages = Object.fromEntries(`
+Saved credentials are encrypted for your Windows account.|저장된 인증 정보는 Windows 계정으로 암호화됩니다.|保存した認証情報は Windows アカウントで暗号化されます。|保存的凭据使用 Windows 帐户加密。
+OTP commands run in Windows PowerShell without a profile. Print the code on the last line.|OTP 명령은 프로필 없이 Windows PowerShell에서 실행됩니다. 마지막 줄에 코드를 출력하세요.|OTP コマンドはプロファイルなしの Windows PowerShell で実行されます。最終行にコードを出力してください。|OTP 命令在不加载配置文件的 Windows PowerShell 中运行。请在最后一行输出验证码。
 Preferences|설정|設定|设置
 Preferences…|설정…|設定…|设置…
 Preferences (⌘,)|설정 (⌘,)|設定 (⌘,)|设置 (⌘,)
@@ -1077,7 +1079,12 @@ node_modules&#10;*.log&#10;.DS_Store|node_modules&#10;*.log&#10;.DS_Store|node_m
   return [key, { ko, ja, 'zh-Hans': zh }];
 }));
 function translate(locale, key) {
-  return Object.hasOwn(messages, key) ? messages[key][locale] || key : key;
+  const windows = typeof window !== 'undefined' ? window.promeftp?.windows === true : typeof process !== 'undefined' && process.platform === 'win32';
+  if (windows && key.startsWith('Saved passwords and answers are stored unencrypted')) key = 'Saved credentials are encrypted for your Windows account.';
+  if (windows && key.includes('in your login shell')) key = 'OTP commands run in Windows PowerShell without a profile. Print the code on the last line.';
+  const translated = Object.hasOwn(messages, key) ? messages[key][locale] || key : key;
+  return windows && Object.hasOwn(messages, key) ? translated.replaceAll('macOS', 'Windows').replaceAll('Mac', 'PC')
+    .replaceAll('Finder', 'Explorer').replaceAll('⌘', 'Ctrl+') : translated;
 }
 
 let locale = 'en';

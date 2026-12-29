@@ -228,9 +228,9 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
     const p = normalized(input);
     if (!eligible(p)) throw problem('PROFILE_NOT_ELIGIBLE');
     // The known_hosts files come from the same ssh -G output as the endpoint, so the agent reads what its own ssh reads.
-    const base = { ...p, configPath: legacy ? '/dev/null' : p.configPath || '' };
+    const base = { ...p, configPath: legacy ? (process.platform === 'win32' ? 'NUL' : '/dev/null') : p.configPath || '' };
     const output = await ssh.effectiveOutput(base);
-    const config = { ...base, ...ssh.knownHostFilesFrom(output) };
+    const config = { ...base, ...(process.platform === 'win32' && { windowsResolved: output }), ...ssh.knownHostFilesFrom(output) };
     return { config, endpoint: ssh.authEndpoint(output), route: digest(output) };
   }
 
@@ -481,6 +481,7 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
       if (info?.isDirectory() && now - info.mtimeMs > 86400000) await fs.rm(target, { recursive: true, force: true });
     }
     if ((await fs.readdir(base)).length >= stagedFiles) throw problem('FILE_LIMIT');
+    if (process.platform === 'win32' && !require('./windows-path.cjs').validLeaf(path.posix.basename(remote))) throw problem('INVALID_PATH');
     const folder = await fs.mkdtemp(path.join(base, 'file-'));
     const localPath = path.join(folder, path.posix.basename(remote));
     let bytes = 0;
