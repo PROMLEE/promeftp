@@ -1,0 +1,88 @@
+// Use a fresh profile per run. Only synthetic settings belong in the CI exchange folder.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const { _electron } = require('playwright');
+const [stage, directory, binary] = process.argv.slice(2);
+assert.ok(['seed', 'windows', 'verify'].includes(stage));
+const folder = path.resolve(directory);
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promeftp-cloud-'));
+const password = 'ci-only-synthetic-data';
+async function smoke() {
+  fs.mkdirSync(folder, { recursive: true });
+  const app = await _electron.launch({ executablePath: binary || require('electron'),
+    args: ['--user-data-dir=' + profile, ...(binary ? [] : [path.resolve(__dirname, '..')])] });
+  try {
+    console.log('Launched', stage);
+    assert.equal(fs.realpathSync(await app.evaluate(({app}) => app.getPath('userData'))), fs.realpathSync(profile));
+    const page = await app.firstWindow({ timeout: 10000 });
+    console.log('First window',page.url());
+    await page.waitForSelector('#tabs', {state:'attached'});
+    const next = app.waitForEvent('window', { timeout: 10000 });
+    await page.evaluate(() => window.promeftp['open-preferences']('general'));
+    const prefs = await next;
+    prefs.setDefaultTimeout(7000);
+    console.log('Preferences ready');
+    await prefs.waitForFunction(() => !!document.documentElement.lang);
+    await prefs.locator('#settings-tab-sync').click();
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, folder);
+    const call = (action, args) => prefs.evaluate(([method, input]) => window.promeftp['cloud-sync'](method, input), [action, args]);
+    if (stage === 'seed') {
+      await page.evaluate(async home => {
+        const api = window.promeftp;
+        const input = {host:'sample.invalid', label:'Design', username:'ci', group:'Servers', pam:true};
+        await api['save-profile'](input);
+        await api['save-workspace']('Team', [{ mode:'sftp', input, local:home + '/Documents', remote:'/srv' }], {});
+        await api['save-snippet']('Fixture', 'pwd');
+      }, os.homedir());
+      await prefs.evaluate(async () => {
+        const api = window.promeftp;
+        await api['save-global-auth-rule']('Sample PIN:', 'fixture-only');
+        await api['save-otp-command']({ name:'Shared OTP', command:'printf 654321', otherCommand:'Write-Output 654321', prompt:'Sample OTP:', useForAll:true });
+      });
+    }
+    await prefs.locator('#cloud-password').fill(password);
+    await prefs.locator('#cloud-remember').setChecked(stage === 'windows');
+    for (const group of ['auth','otp']) await prefs.locator('.cloud-grid [value=' + group + ']').check();
+    await prefs.locator(stage === 'seed' ? '#cloud-create' : '#cloud-link').click();
+    await prefs.waitForFunction(() => !document.querySelector('#cloud-active').hidden || document.querySelector('#cloud-error').textContent);
+    assert.equal((await call('status')).error, '');
+    if (stage !== 'seed') {
+      await prefs.locator('#cloud-approve').click({timeout:5000});
+      await prefs.waitForFunction(() => document.querySelector('#cloud-review').hidden || document.querySelector('#cloud-error').textContent);
+    }
+    const info = await call('status');
+    assert.equal(info.error, '');
+    assert.ok(info.last);
+    const result = await page.evaluate(async () => {
+      const api = window.promeftp;
+      return { profiles: await api.profiles(), workspaces: await api.workspaces(), snippets: await api.snippets({mode:'all'}) };
+    });
+    assert.equal(result.workspaces[0].tabs[0].local, path.join(os.homedir(), 'Documents'));
+    assert.equal(result.workspaces[0].tabs[0].remote, '/srv');
+    assert.equal(result.profiles[0].pam, true);
+    assert.equal(result.snippets[0].name, 'Fixture');
+    const otp = await prefs.evaluate(async () => {
+      const api = window.promeftp;
+      const { entries, globalOtpId } = await api['otp-list']();
+      const entry = entries.find(e => e.id === globalOtpId);
+      const rules = await api['global-auth-rules']();
+      return { command: entry.command, prompt: rules[0].prompt, code: (await api['test-otp-command'](entry.command)).code };
+    });
+    assert.equal(otp.command, stage === 'windows' ? 'Write-Output 654321' : 'printf 654321');
+    assert.equal(otp.code, '654321');
+    assert.equal(otp.prompt, 'Sample PIN:');
+    if (stage === 'windows') {
+      const start = info.last;
+      await page.evaluate(() => window.promeftp['save-profile']({ host:'windows.invalid', label:'Windows', group:'Servers' }));
+      await prefs.waitForFunction(async time => (await window.promeftp['cloud-sync']('status')).last > time, start, {timeout:10000});
+    }
+    if (stage === 'verify') assert.ok(result.profiles.some(p => p.host === 'windows.invalid'));
+    for (const file of fs.readdirSync(folder)) assert.doesNotMatch(fs.readFileSync(path.join(folder,file),'utf8'), /sample\.invalid|fixture-only|Shared OTP/);
+    console.log('Cloud sync', stage, 'passed: real GUI, bookmark, workspace, home path, snippet, PAM and global OTP');
+  } finally { await app.close(); }
+}
+smoke().catch(error => { console.error(error); process.exitCode = 1; });

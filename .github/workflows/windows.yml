@@ -6,7 +6,28 @@ on:
 permissions:
   contents: read
 jobs:
+  mac-seed:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: |
+          npm ci --ignore-scripts
+          npm install --prefix .build --ignore-scripts playwright@1.66.1
+          node node_modules/electron/install.js
+          node --test test/cloud-sync.test.cjs
+          NODE_PATH="$PWD/.build/node_modules" node scripts/smoke-sync.cjs seed exchange
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-mac
+          path: exchange/
+          retention-days: 1
   windows:
+    needs: mac-seed
     runs-on: windows-2025
     timeout-minutes: 18
     steps:
@@ -25,17 +46,48 @@ jobs:
           'C:\Program Files (x86)\NSIS' >> $env:GITHUB_PATH
           Get-Command ssh, go
       - name: Test SSH, OTP prompts, SFTP and exec
-        run: node --test test/windows-ssh.test.cjs
+        run: node --test test/windows-ssh.test.cjs test/cloud-sync.test.cjs
       - name: Package desktop and CLI
         run: npm run build:windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: sync-mac
+          path: exchange
       - name: Install and exercise Windows app
         run: |
           $installer = Get-Item dist/windows-*/*-setup.exe
           $p = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode) { throw "Install failed" }
           node scripts/smoke-windows.cjs
+          if ($LASTEXITCODE) { throw "Windows smoke test failed" }
+          $env:NODE_PATH = "$PWD/.build/node_modules"
+          node scripts/smoke-sync.cjs windows exchange "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-windows
+          path: exchange/
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         with:
           name: PromeFTP-windows-x64
           path: dist/windows-*/*-x64*
           retention-days: 7
+  mac-verify:
+    needs: windows
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: |
+          npm ci --ignore-scripts
+          npm install --prefix .build --ignore-scripts playwright@1.66.1
+          node node_modules/electron/install.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: sync-windows
+          path: exchange
+      - run: NODE_PATH="$PWD/.build/node_modules" node scripts/smoke-sync.cjs verify exchange

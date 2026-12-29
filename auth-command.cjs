@@ -321,7 +321,7 @@ function agentOtpAdapter({ entries = () => [], globalId = () => '', stateFor, ma
   return {
     answer({ profile, prompt, promptId, record, connection, isCurrent, onAnswered }) {
       const entry = selectOtpEntry({ entries: entries(), globalId: globalId(), value: profile?.otp ?? '' });
-      if (!entry || !otpMatches(entry, prompt, matches)) return Promise.resolve(false);
+      if (!entry?.command || !otpMatches(entry, prompt, matches)) return Promise.resolve(false);
       return answerQuestion({ state: stateFor(entry.id), record, question: normalizedAuthQuestion(prompt), promptId,
         entryId: entry.id, connection, command: entry.command, isCurrent, onAnswered, run, now, sleep })
         .then(result => result.ok === true);

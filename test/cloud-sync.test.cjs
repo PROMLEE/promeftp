@@ -1,0 +1,112 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const { createSync } = require('../cloud-sync.cjs');
+const { groups } = require('../portable-settings.cjs');
+const { authScope, replyKey } = require('../saved-auth.cjs');
+const password = 'synthetic-fixture-only';
+async function setup(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pftp-test-'));
+  const folder = path.join(root, 'cloud');
+  await fs.mkdir(folder);
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  function device(name, windows = false) {
+    const home = windows ? 'C:/Users/Windows' : '/Users/Mac';
+    let state = { profiles: [], agent: { clients: [{ name: 'ci', digest: name }] } };
+    const effective = async p => 'user tester\nhostname ' + p.host + '\nport 22\nidentityfile ' + home;
+    const sync = createSync({
+      get: () => state, local: path.join(root, name), deviceName: name, pickFolder: async () => folder,
+      pickKey: () => path.join(root, 'fixture'), saveKey: () => path.join(root, 'restored'),
+      env: { home, windows, effective, readAnswer: async item => item.answer, validateProfile() {}, validateWorkspace() {} },
+      safeStorage: { encryptString: s => Buffer.from(s), decryptString: b => b.toString() },
+      async commit(original, fn) { assert.equal(original, state); const next = structuredClone(state); await fn(next); state = next; },
+      afterApply() {},
+    });
+    const cmd = sync.command;
+    return { get state() { return state; }, cmd, effective, connect: (create, options = {}) => cmd('connect', { create, password, selected: Object.keys(groups), ...options }) };
+  }
+  return { a: device('mac'), b: device('win', true), device, folder, root };
+}
+test('encrypted Mac to Windows settings rebind auth, paths and OTP without copying local agent tokens', async t => {
+  const { a, b, folder } = await setup(t);
+  const p = { id: 'bookmark', host: 'example.test', username: 'tester', keyPath: '/Users/Mac/.ssh/id_key' };
+  const endpoint = await a.effective(p), scope = authScope(p, endpoint);
+  Object.assign(a.state, {
+    profiles: [p], sshPasswords: { [scope]: { answer: 'secret-data' } },
+    authReplies: { [replyKey(p, endpoint, 'PIN:')]: { scope, prompt: 'PIN:', answer: 'pam-answer' } },
+    workspaces: [{ id: 'w', name: 'workspace', tabs: [{ input: p, local: '/Users/Mac/docs', remote: '/home' }] }],
+    otpCommands: [{ id: 'otp', name: 'Work', command: 'mac-code', otherCommand: 'win-code', prompt: 'Code:' }],
+    globalOtpId: 'otp', trustedHostKeys: { one: 'local' },
+  });
+  a.state.agent.clients[0].folderGrants = [{ folder: 'Servers', grant: { sftp: true, root: '/' } }];
+  await a.connect(true);
+  for (const file of await fs.readdir(folder)) assert.doesNotMatch(await fs.readFile(path.join(folder,file),'utf8'), /secret-data|pam-answer|mac-code|example.test/);
+  const pending = await b.connect(false);
+  assert.ok(pending.review.length);
+  assert.equal(b.state.profiles.length, 0);
+  assert.doesNotMatch(JSON.stringify(pending), /secret-data|pam-answer/);
+  await b.cmd('approve', { token: pending.token });
+  const target = b.state.profiles[0], ep = await b.effective(target);
+  assert.equal(target.keyPath, path.win32.join('C:/Users/Windows','.ssh/id_key'));
+  assert.equal(b.state.sshPasswords[authScope(target, ep)].answer, 'secret-data');
+  assert.equal(b.state.authReplies[replyKey(target, ep, 'PIN:')].answer, 'pam-answer');
+  assert.equal(b.state.workspaces[0].tabs[0].local, path.win32.join('C:/Users/Windows','docs'));
+  assert.equal(b.state.otpCommands[0].command, 'win-code');
+  assert.equal(b.state.globalOtpId, 'otp');
+  assert.equal(b.state.agent.clients[0].digest, 'win');
+  assert.equal(b.state.agent.clients[0].folderGrants[0].folder, 'Servers');
+  assert.equal(b.state.trustedHostKeys, undefined);
+  assert.ok(!(await b.cmd('sync')).token);
+  assert.ok(!(await a.cmd('sync')).token);
+});
+test('independent changes merge, concurrent edits require review, deletions and restore propagate', async t => {
+  const {a,b} = await setup(t);
+  a.state.profiles = [{ id: 'x', host: 'example.test' }];
+  await a.connect(true); await b.connect(false);
+  a.state.profiles.push({ id: 'y', host: 'two' });
+  b.state.profiles.push({ id: 'z', host: 'three' });
+  await a.cmd('sync'); await b.cmd('sync'); await a.cmd('sync');
+  assert.equal(a.state.profiles.length, 3);
+  a.state.profiles[0].label = 'Mac';
+  b.state.profiles[0].label = 'Windows';
+  await a.cmd('sync');
+  const result = await b.cmd('sync');
+  assert.equal(result.conflicts.length, 1);
+  await b.cmd('approve', { token: result.token, choices: { [result.conflicts[0].token]: 0 } });
+  await a.cmd('sync');
+  assert.equal(a.state.profiles[0].label, 'Windows');
+  a.state.profiles.shift(); await a.cmd('sync');
+  const deleted = await b.cmd('sync');
+  assert.equal(b.state.profiles.length, 2);
+  await b.cmd('restore', { file: deleted.backups[0] });
+  await a.cmd('sync');
+  assert.equal(a.state.profiles.length, 3);
+});
+test('wrong password, damaged snapshots and stale review cannot overwrite state', async t => {
+  const {a,b,folder} = await setup(t);
+  a.state.globalAuthRules = [{ id: 'one', prompt: 'PIN:', answer: 'abc' }];
+  await a.connect(true);
+  await assert.rejects(b.connect(false, { password: 'wrong-password' }), /Incorrect/);
+  const first = await b.connect(false);
+  a.state.globalAuthRules[0].answer = 'def';
+  await a.cmd('sync');
+  await assert.rejects(b.cmd('approve', { token: first.token }), /changed/);
+  await fs.writeFile(path.join(folder, a.state.cloudSync.id + '.pftp'), 'broken');
+  await assert.rejects(b.cmd('sync'), /damaged/);
+  assert.equal(b.state.globalAuthRules, undefined);
+});
+test('selected keys require explicit file selection at both ends and never overwrite a file', async t => {
+  const {a,b,root} = await setup(t);
+  const sample = '-----BEGIN OPENSSH PRIVATE KEY-----\nfixture';
+  await fs.writeFile(path.join(root, 'fixture'), sample);
+  await a.connect(true); await a.cmd('add-key');
+  const status = await b.connect(false);
+  const id = status.keys[0].id;
+  await b.cmd('save-key', { id });
+  assert.equal(await fs.readFile(path.join(root, 'restored'),'utf8'), sample);
+  await assert.rejects(b.cmd('save-key', { id }), /EEXIST/);
+  await a.cmd('remove-key', { id });
+  assert.equal((await b.cmd('sync')).keys.length, 0);
+});

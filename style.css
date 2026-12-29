@@ -1265,3 +1265,19 @@ select, :is(#preferences-window, .pref-sheet) select {
   background: var(--paper); color: var(--ink); font-size: var(--fs-2xs); font-weight: 650;
 }
 .snippet-run-stop:hover { background: var(--hover); }
+
+#preferences-window .settings-nav [role=tab] { padding-inline: 9px; }
+.cloud-heading, .cloud-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cloud-heading { justify-content: space-between; }
+#cloud-indicator { color: var(--muted); font-size: var(--fs-sm); }
+#cloud-path, #cloud-devices, #cloud-selected, #cloud-key-list { overflow-wrap: anywhere; font-size: var(--fs-base); }
+.cloud-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+#settings-sync .settings-note { margin: 5px 0 10px; }
+#settings-sync details { padding: 8px 0; border-top: 1px solid var(--pref-border); }
+#settings-sync summary { cursor: pointer; font-size: var(--fs-base); }
+#settings-sync details[open] summary { margin-bottom: 8px; }
+#cloud-changes pre, #cloud-changes label { white-space: pre-wrap; overflow-wrap: anywhere; display: flex; gap: 6px; font-size: var(--fs-sm); }
+#cloud-changes fieldset { min-width: 0; border: 1px solid var(--pref-border); margin-bottom: 8px; }
+#cloud-changes input { flex: 0 0 auto; }
+#cloud-review { margin: 10px 0; background: var(--pref-segment); padding: 1px 12px 10px; border-radius: 6px; }
+#cloud-error { overflow-wrap: anywhere; }

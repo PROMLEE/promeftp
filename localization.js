@@ -4,6 +4,51 @@ const supportedLocale = locale => {
 };
 
 const messages = Object.fromEntries(`
+Sync|동기화|同期|同步
+Cloud sync|클라우드 동기화|クラウド同期|云同步
+Sync password|동기화 암호|同期パスワード|同步密码
+Choose a dedicated folder in OneDrive or Google Drive. Keep the folder available offline on each device.|OneDrive나 Google Drive에 전용 폴더를 만드세요. 각 기기에서 폴더를 오프라인으로도 사용할 수 있게 설정하세요.|OneDrive または Google Drive の専用フォルダーを各端末でオフラインでも使用できるようにしてください。|在 OneDrive 或 Google Drive 中选择专用文件夹，并在每台设备上保留离线副本。
+At least 12 characters|12자 이상|12文字以上|至少 12 个字符
+Remember on this device|이 기기에서 자동 잠금 해제|この端末に保存|在此设备上记住
+What to sync|동기화할 항목|同期する項目|同步内容
+Bookmarks and folders|북마크 및 폴더|ブックマークとフォルダー|书签和文件夹
+Favorites and compare presets|즐겨찾기 및 비교 프리셋|お気に入りと比較プリセット|收藏和比较预设
+Appearance and shortcuts|화면 설정 및 단축키|外観とショートカット|外观和快捷键
+Snippets and triggers|스니펫 및 트리거|スニペットとトリガー|片段和触发器
+SSH passwords and PAM|SSH 비밀번호 및 PAM|SSH パスワードと PAM|SSH 密码和 PAM
+OTP commands|OTP 명령|OTP コマンド|OTP 命令
+Agent folder rules|에이전트 폴더 권한 규칙|エージェントのフォルダールール|代理文件夹规则
+Selected SSH private keys|직접 선택한 SSH 개인키|選択した SSH 秘密鍵|选定的 SSH 私钥
+Encrypted before upload. Keep your sync password safe. Agent tokens and trusted server keys stay on this device.|파일은 업로드 전에 암호화됩니다. 동기화 암호는 별도로 보관하세요. 에이전트 토큰과 서버 신뢰 기록은 기기에만 남습니다.|アップロード前に暗号化します。同期パスワードは安全に保管してください。トークンと信頼した鍵は端末に残ります。|上传前加密。请保管好同步密码。代理令牌和受信任的服务器密钥仅保存在本机。
+Create in empty folder…|빈 폴더에 새로 만들기…|空のフォルダーに作成…|在空文件夹中创建…
+Connect existing folder…|기존 폴더 연결…|既存のフォルダーに接続…|连接现有文件夹…
+Unlock|잠금 해제|ロック解除|解锁
+Sync now|지금 동기화|今すぐ同期|立即同步
+Review incoming changes|가져올 변경 사항 검토|変更を確認|检查传入更改
+Check commands and permissions before applying. Choose a version for each conflict.|명령과 권한을 확인하세요. 충돌이 있으면 각 항목에서 유지할 버전을 선택하세요.|コマンドと権限を確認し、競合ごとにバージョンを選択してください。|请核对命令和权限，并为每个冲突选择版本。
+Apply reviewed changes|검토한 변경 사항 적용|変更を適用|应用已检查的更改
+Devices|연결된 기기|端末|设备
+Synced categories|동기화 중인 항목|同期項目|同步类别
+Add private key…|개인키 추가…|秘密鍵を追加…|添加私钥…
+Local backups|이 기기의 백업|ローカルバックアップ|本地备份
+Optional sync command|다른 OS의 OTP 명령 (선택)|同期コマンド（任意）|同步命令（可选）
+Set a command for this device.|이 기기에서 사용할 명령을 입력하세요.|この端末のコマンドを入力してください。|请为此设备设置命令。
+Syncing…|동기화 중…|同期中…|正在同步…
+Locked|잠김|ロック中|已锁定
+Check sync|동기화 오류|同期エラー|同步错误
+Review required|검토 필요|要確認|需要检查
+Automatic sync on|자동 동기화 켜짐|自動同期オン|自动同步已开启
+Not connected|연결 안 됨|未接続|未连接
+Last folder check|마지막 폴더 확인|前回の確認|上次检查文件夹
+This device|이 기기|この端末|此设备
+Other device|다른 기기|他の端末|其他设备
+Choose a version|유지할 버전 선택|バージョンを選択|选择版本
+Choose a version for every conflict.|충돌한 항목마다 버전을 선택하세요.|各競合のバージョンを選択してください。|请为每个冲突选择版本。
+Use a sync password of 12–512 characters.|동기화 암호를 12~512자로 입력하세요.|同期パスワードを12～512文字で入力してください。|同步密码应为 12 至 512 个字符。
+Incorrect sync password or damaged encrypted data.|동기화 암호가 틀리거나 파일이 손상되었습니다.|パスワードが違うかデータが破損しています。|密码错误或文件损坏。
+Remove this key from sync? Local key files will remain.|이 키를 동기화에서 제거할까요? 로컬 파일은 유지됩니다.|この鍵の同期を停止しますか？ローカルファイルは残ります。|从同步中移除此密钥吗？本地文件将保留。
+Disconnect this device? Local settings and encrypted cloud files will remain.|연결을 끊을까요? 로컬 설정과 클라우드의 암호화 파일은 유지됩니다.|接続を解除しますか？設定と暗号化ファイルは残ります。|断开此设备？本地设置和加密文件将保留。
+Restore selected settings and sync them to other devices?|선택한 백업을 복원하고 다른 기기에도 동기화할까요?|設定を復元して他の端末にも同期しますか？|还原设置并同步至其他设备吗？
 Saved credentials are encrypted for your Windows account.|저장된 인증 정보는 Windows 계정으로 암호화됩니다.|保存した認証情報は Windows アカウントで暗号化されます。|保存的凭据使用 Windows 帐户加密。
 OTP commands run in Windows PowerShell without a profile. Print the code on the last line.|OTP 명령은 프로필 없이 Windows PowerShell에서 실행됩니다. 마지막 줄에 코드를 출력하세요.|OTP コマンドはプロファイルなしの Windows PowerShell で実行されます。最終行にコードを出力してください。|OTP 命令在不加载配置文件的 Windows PowerShell 中运行。请在最后一行输出验证码。
 Preferences|설정|設定|设置

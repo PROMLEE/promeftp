@@ -9,6 +9,7 @@
 <script defer src="ui-controls.js"></script>
 <script defer src="preferences.js"></script>
 <script defer src="agent-preferences.js"></script>
+<script defer src="cloud-preferences.js"></script>
 </head>
 <body class="preferences-body">
 <main id="preferences-window">
@@ -18,6 +19,7 @@
     <button type="button" id="settings-tab-authentication" role="tab" data-settings-page="authentication" aria-controls="settings-authentication" aria-selected="false" tabindex="-1">Authentication</button>
     <button type="button" id="settings-tab-shortcuts" role="tab" data-settings-page="shortcuts" aria-controls="settings-shortcuts" aria-selected="false" tabindex="-1">Shortcuts</button>
     <button type="button" id="settings-tab-agent" role="tab" data-settings-page="agent" aria-controls="settings-agent" aria-selected="false" tabindex="-1">Agents</button>
+    <button type="button" id="settings-tab-sync" role="tab" data-settings-page="sync" aria-controls="settings-sync" aria-selected="false" tabindex="-1">Sync</button>
     <button type="button" id="settings-tab-about" role="tab" data-settings-page="about" aria-controls="settings-about" aria-selected="false" tabindex="-1">About</button>
   </nav>
   <div id="settings-content">
@@ -227,6 +229,52 @@
         <div id="agent-history"></div>
       </section>
     </section>
+    <section id="settings-sync" role="tabpanel" aria-labelledby="settings-tab-sync" data-settings-panel="sync" hidden>
+      <div class="cloud-heading"><h3>Cloud sync</h3><span id="cloud-indicator"></span></div>
+      <p id="cloud-note" class="settings-note">Choose a dedicated folder in OneDrive or Google Drive. Keep the folder available offline on each device.</p>
+      <div id="cloud-setup">
+        <label class="settings-row">Sync password<input type="password" id="cloud-password" autocomplete="off" maxlength="512" placeholder="At least 12 characters"></label>
+        <div id="cloud-options">
+          <label class="settings-check"><input type="checkbox" id="cloud-remember" checked>Remember on this device</label>
+          <h3>What to sync</h3>
+          <div class="cloud-grid">
+            <label class="settings-check"><input type="checkbox" value="bookmarks" checked>Bookmarks and folders</label>
+            <label class="settings-check"><input type="checkbox" value="workspace" checked>Workspaces</label>
+            <label class="settings-check"><input type="checkbox" value="files" checked>Favorites and compare presets</label>
+            <label class="settings-check"><input type="checkbox" value="preferences" checked>Appearance and shortcuts</label>
+            <label class="settings-check"><input type="checkbox" value="commands" checked>Snippets and triggers</label>
+            <label class="settings-check"><input type="checkbox" value="auth">SSH passwords and PAM</label>
+            <label class="settings-check"><input type="checkbox" value="otp">OTP commands</label>
+            <label class="settings-check"><input type="checkbox" value="agents">Agent folder rules</label>
+            <label class="settings-check"><input type="checkbox" value="keys">Selected SSH private keys</label>
+          </div>
+          <p class="settings-note">Encrypted before upload. Keep your sync password safe. Agent tokens and trusted server keys stay on this device.</p>
+          <div class="cloud-actions"><button id="cloud-create" type="button">Create in empty folder…</button><button id="cloud-link" type="button" class="primary">Connect existing folder…</button></div>
+        </div>
+        <button type="button" id="cloud-unlock" hidden>Unlock</button>
+      </div>
+      <p class="error" role="alert" id="cloud-error"></p>
+      <div id="cloud-active" hidden>
+        <div id="cloud-path"></div>
+        <p id="cloud-last" class="settings-note" aria-live="polite"></p>
+        <div class="cloud-actions"><button id="cloud-now" class="primary" type="button">Sync now</button><button id="cloud-disconnect" type="button">Disconnect</button></div>
+        <div id="cloud-review" hidden>
+          <h3>Review incoming changes</h3>
+          <p class="settings-note">Check commands and permissions before applying. Choose a version for each conflict.</p>
+          <div id="cloud-changes"></div>
+          <button type="button" class="primary" id="cloud-approve">Apply reviewed changes</button>
+        </div>
+        <h3>Devices</h3>
+        <div id="cloud-devices"></div>
+        <details><summary>Synced categories</summary><div id="cloud-selected"></div></details>
+        <details id="cloud-keys"><summary>Selected SSH private keys</summary>
+          <div id="cloud-key-list"></div><button type="button" id="cloud-key-add">Add private key…</button>
+        </details>
+        <details><summary>Local backups</summary>
+          <div class="cloud-actions"><select id="cloud-backups" aria-label="Local backups"></select><button type="button" id="cloud-restore">Restore</button></div>
+        </details>
+      </div>
+    </section>
     <section id="settings-about" role="tabpanel" aria-labelledby="settings-tab-about" data-settings-panel="about" hidden>
       <div class="about-identity">
         <img src="application-icon.png" width="72" height="72" alt="">
@@ -278,6 +326,7 @@
     <form id="otp-editor-form" class="auth-editor-form">
       <label>Name<input name="name" maxlength="40" required autocomplete="off" spellcheck="false"></label>
       <label>Command<input name="command" maxlength="500" required placeholder="e.g. otp code pam" autocomplete="off" spellcheck="false"></label>
+      <label><span><span id="otp-other-os"></span> · <span>Optional sync command</span></span><input name="otherCommand" maxlength="500" autocomplete="off" spellcheck="false"></label>
       <label>Question matching<select name="match"><option value="exact">Exact match</option><option value="regex">Regular expression</option></select></label>
       <label>Question<input name="prompt" maxlength="1000" required autocomplete="off" spellcheck="false"></label>
       <div id="otp-regex-slot" class="regex-slot"></div>

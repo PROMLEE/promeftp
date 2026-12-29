@@ -2828,6 +2828,9 @@ function start(input, mode, options = {}) {
 // Another window saved bookmarks, workspaces or connection history: reload the lists this window shows.
 function applySharedStateChange(keys) {
   if (!Array.isArray(keys)) return;
+  if (keys.includes('snippets')) refreshSnippets().catch(showError);
+  if (keys.includes('terminalTriggers')) refreshTriggerRules().catch(showError);
+  if (keys.includes('otpCommands') || keys.includes('globalOtpId')) refreshOtpState().catch(showError);
   if (['profiles', 'bookmarkFolders', 'bookmarkOrder'].some(key => keys.includes(key))) refresh().catch(showError);
   if (keys.includes('connectionHistory') && !historyPanel.hidden) refreshHistory();
   if (keys.includes('workspaces') || keys.includes('workspaceFolders')) {

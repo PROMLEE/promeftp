@@ -150,6 +150,7 @@ let agentStartupError;
 const sessions = new Map();
 // Local folder comparison stats at most this many entries at a time.
 const localStatConcurrency = 32;
+let cloudSync;
 const statePath = () => path.join(app.getPath('userData'), windows ? 'profiles.dat' : 'profiles.json');
 
 function syncUpdateBusy() {
@@ -158,7 +159,7 @@ function syncUpdateBusy() {
 
 // Lists every main window shows. When one of them changes, the other windows reload it.
 const sharedStateKeys = ['profiles', 'bookmarkFolders', 'bookmarkOrder', 'workspaces', 'workspaceFolders', 'connectionHistory'];
-async function updateState(change) {
+async function updateState(change, fromCloud = false) {
   const origin = requestContext.getStore()?.window;
   pendingWrites++;
   syncUpdateBusy();
@@ -171,6 +172,7 @@ async function updateState(change) {
     await fs.rename(temp, statePath());
     const previous = state;
     state = next;
+    if (!fromCloud) cloudSync?.schedule();
     agent?.reconcile();
     const changed = sharedStateKeys.filter(key => JSON.stringify(previous?.[key]) !== JSON.stringify(next[key]));
     if (changed.length) {
@@ -195,6 +197,7 @@ function editableConfigPath(file) {
 }
 
 const preferencesMethods = new Set([
+  'cloud-sync',
   'appearance', 'application-info', 'preferences-data', 'save-preferences', 'open-config-from-preferences', 'close-preferences',
   'keyboard-shortcuts', 'update-status', 'open-link', 'open-sponsors', 'open-project-license', 'open-license-notices', 'check-for-updates', 'set-automatic-updates',
   'saved-auth-replies', 'reveal-auth-answer', 'move-auth-reply-to-global', 'saved-auto-setting',
@@ -207,7 +210,7 @@ const preferencesMethods = new Set([
 ]);
 function handle(name, fn) {
   ipcMain.handle(name, async (event, ...args) => {
-    const trusted = (!name.startsWith('agent-') && mainWindows.owns(event.sender)) ||
+    const trusted = (name !== 'cloud-sync' && !name.startsWith('agent-') && mainWindows.owns(event.sender)) ||
       (event.sender === preferencesWindow?.webContents && preferencesMethods.has(name));
     if (!trusted || event.senderFrame !== event.sender.mainFrame) throw Error('Untrusted request.');
     return requestContext.run({ window: BrowserWindow.fromWebContents(event.sender) }, () => fn(...args));
@@ -950,6 +953,52 @@ function openPreferences(page, legacyTerminal) {
 }
 handle('open-preferences', openPreferences);
 handle('close-preferences', () => preferencesWindow?.close());
+handle('cloud-sync', (action, input) => cloudSync.command(action, input));
+function initializeCloudSync() {
+  async function choose(properties) {
+    const choice = await dialog.showOpenDialog(preferencesWindow, { properties });
+    if (!choice.canceled) return choice.filePaths[0];
+  }
+  cloudSync = require('./cloud-sync.cjs').createSync({
+    get: () => state, safeStorage, local: app.getPath('userData'), deviceName: os.hostname(),
+    pickFolder: () => choose(['openDirectory', 'createDirectory']),
+    pickKey: () => choose(['openFile', 'showHiddenFiles']),
+    saveKey: async () => (await dialog.showSaveDialog(preferencesWindow, { defaultPath: 'id_promeftp' })).filePath,
+    env: { windows, home: app.getPath('home'), effective: openssh.effective, readAnswer,
+      validateProfile: profile, validateWorkspace: item => workspaceLayout(item.tabs, item) },
+    async commit(original, change) {
+      const events = [];
+      await updateState(async next => {
+        if (state !== original) throw Error('Settings changed during sync. Retry.');
+        await change(next);
+        if (agent) for (const p of next.profiles) {
+          if (p.group && !state.profiles.some(old => old.id === p.id)) {
+            const result = await agent.grantNewBookmark(next.agent, p);
+            events.push(...result.events);
+          }
+        }
+      }, true);
+      for (const event of events) agent.audit(event);
+    },
+    afterApply(changes) {
+      const fields = new Set([...changes.keys()].map(k => JSON.parse(k)[0]));
+      if (fields.has('otpCommands')) otpStates.clear();
+      if (fields.has('terminalTriggers')) triggerCache.clear();
+      if (fields.has('sftpPathFavorites')) {
+        emitFavorites('local');
+        for (const s of sessions.values()) if (s.mode === 'sftp') emitFavorites(favoriteScope(s.input));
+      }
+      if (['language','appearance','terminalPreferences','shortcuts'].some(f => fields.has(f))) {
+        nativeTheme.themeSource = state.appearance || 'system';
+        buildApplicationMenu();
+        broadcast('preferences-changed', { terminal: terminalSettings(state.terminalPreferences), locale: activeLocale(),
+          version: app.getVersion(), build: process.defaultApp ? 'development' : app.getVersion() });
+      }
+      broadcast('session', { id: '*', event: 'state-changed', value: [...fields] });
+    },
+  });
+  return cloudSync.start();
+}
 handle('update-status', () => ({ lastCheck: updater?.lastUpdateCheck() ?? null }));
 handle('preferences-data', () => ({
   locale: activeLocale(), language: state.language || 'system',
@@ -1158,7 +1207,7 @@ function otpFailure(result) {
 }
 const otpSnapshot = () => ({
   entries: (state.otpCommands || []).filter(entry => typeof entry === 'object' && entry)
-    .map(({ id, name, command, prompt, match }) => ({ id, name, command, prompt, match })),
+    .map(({ id, name, command, otherCommand, prompt, match }) => ({ id, name, command, otherCommand, prompt, match })),
   globalOtpId: state.globalOtpId || '',
 });
 handle('otp-list', () => otpSnapshot());
@@ -1168,6 +1217,7 @@ handle('save-otp-command', async input => {
   await updateState(next => {
     const entries = next.otpCommands ??= [];
     const entry = localizedFailure(() => authCommand.validEntry(input, { entries, id: requested }));
+    if (typeof input.otherCommand === 'string') entry.otherCommand = input.otherCommand.trim() ? authCommand.validCommand(input.otherCommand) : '';
     const existing = entries.find(item => item.id === requested);
     if (existing) Object.assign(existing, entry);
     else entries.push({ id: requested, ...entry });
@@ -1473,7 +1523,7 @@ async function showHostKeyPrompt(id, record, config, value) {
 // time, leaves the question to the user, with the reason in the tab.
 async function answerWithOtp(id, record, value, config) {
   const entry = authCommand.selectOtpEntry({ entries: state.otpCommands || [], globalId: state.globalOtpId, value: config.otp });
-  if (!entry || !authCommand.otpMatches(entry, value.prompt, matchesGlobalPattern)) return false;
+  if (!entry?.command || !authCommand.otpMatches(entry, value.prompt, matchesGlobalPattern)) return false;
   const result = await authCommand.answerQuestion({
     state: otpStateFor(entry.id), record, question: normalizedAuthQuestion(value.prompt), promptId: value.id, entryId: entry.id,
     connection: record.connection ?? { answer: () => false }, command: entry.command,
@@ -3143,6 +3193,7 @@ app.whenReady().then(async () => {
   }
   buildApplicationMenu();
   await initializeAgent().catch(error => { agentStartupError = error.agentCode || 'Could not start agent integration.'; });
+  await initializeCloudSync();
   await createMainWindow();
   windowsReady = true;
   const refreshSkills = () => {
@@ -3190,6 +3241,7 @@ app.on('before-quit', event => {
   Promise.resolve(transferQueue?.stop()).finally(() => app.quit());
 });
 app.on('will-quit', () => {
+  cloudSync?.stop();
   if (dragStagingDir) require('node:fs').rmSync(dragStagingDir, { recursive: true, force: true });
 });
 app.on('window-all-closed', () => {

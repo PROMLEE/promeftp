@@ -123,7 +123,7 @@ function otpRow(entry) {
   name.textContent = entry.name;
   const command = document.createElement('small');
   command.className = 'otp-command';
-  command.textContent = entry.command;
+  command.textContent = entry.command || t('Set a command for this device.');
   const question = document.createElement('small');
   question.textContent = t(entry.match === 'regex' ? 'Regular expression' : 'Exact match') + ': ' + entry.prompt;
   text.append(name, command, question);
@@ -147,7 +147,7 @@ async function deleteOtp(entry) {
   await refreshOtpCommands();
   // Bookmarks that used the entry fall back to the all-host command until the entry is restored.
   showAuthUndo(t('Deleted'), async () => {
-    await api['save-otp-command']({ id: entry.id, name: entry.name, command: entry.command, prompt: entry.prompt, match: entry.match, useForAll: wasGlobal });
+    await api['save-otp-command']({ id: entry.id, name: entry.name, command: entry.command, otherCommand: entry.otherCommand, prompt: entry.prompt, match: entry.match, useForAll: wasGlobal });
     await refreshOtpCommands();
   });
 }
@@ -254,6 +254,8 @@ function openOtpEditor(entry) {
   byId('otp-editor-title').textContent = t(entry ? 'Edit OTP Command' : 'Add OTP Command');
   form.elements.namedItem('name').value = entry?.name || '';
   form.elements.namedItem('command').value = entry?.command || '';
+  form.elements.namedItem('otherCommand').value = entry?.otherCommand || '';
+  byId('otp-other-os').textContent = isWindows ? 'macOS' : 'Windows';
   form.elements.namedItem('match').value = entry?.match === 'regex' ? 'regex' : 'exact';
   form.elements.namedItem('prompt').value = entry?.prompt || '';
   form.elements.namedItem('useForAll').checked = Boolean(entry && entry.id === otpSnapshot.globalOtpId);
@@ -290,6 +292,7 @@ byId('otp-editor-form').addEventListener('submit', async event => {
       id: form.dataset.id || undefined,
       name: form.elements.namedItem('name').value,
       command: form.elements.namedItem('command').value,
+      ...((form.dataset.id || form.elements.namedItem('otherCommand').value) && { otherCommand: form.elements.namedItem('otherCommand').value }),
       prompt: form.elements.namedItem('prompt').value,
       match: form.elements.namedItem('match').value,
       useForAll: form.elements.namedItem('useForAll').checked,
@@ -457,6 +460,7 @@ function showSettingsPage(page) {
   if (page === 'general') refreshConflictPolicy().catch(showError);
   if (page === 'about') refreshUpdateStatus().catch(showError);
   if (page === 'shortcuts') renderShortcutPreferences().catch(showError);
+  if (page === 'sync') byId('settings-sync').dispatchEvent(new Event('sync-visible'));
   if (page === 'agent') byId('settings-agent').dispatchEvent(new Event('agent-visible'));
 }
 for (const [index, button] of settingsPages.entries()) {
