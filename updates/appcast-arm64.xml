@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.3.1</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.3.1</link>
-      <pubDate>Tue, 29 Dec 2026 04:53:54 +0000</pubDate>
-      <sparkle:version>1.3.1</sparkle:version>
-      <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
+      <title>PromeFTP 1.3.2</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.3.2</link>
+      <pubDate>Tue, 29 Dec 2026 05:32:14 +0000</pubDate>
+      <sparkle:version>1.3.2</sparkle:version>
+      <sparkle:shortVersionString>1.3.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Convert saved OTP commands and open SSH settings faster&lt;/h2&gt;
-&lt;p&gt;PromeFTP 1.3.1 keeps your existing bookmark links and global selection when you switch an OTP command to built-in TOTP.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Convert an existing OTP entry&lt;/strong&gt;&lt;br&gt;In Settings → Authentication, edit the entry and choose Built-in TOTP. Supported oathtool commands with a literal Base32 key can be converted without retyping it. For other commands, enter the original TOTP key and a current code.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Open SSH settings immediately&lt;/strong&gt;&lt;br&gt;The alias browser opens while config files load. Slow reads time out and you can close the window or retry.&lt;/li&gt;&lt;/ul&gt;
-&lt;p class="notice"&gt;Update both devices before converting a synced entry. Select Built-in TOTP keys on both devices. Close active sessions before updating.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.3.1"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Bring an existing Mac OTP entry to Windows&lt;/h2&gt;
+&lt;p&gt;PromeFTP 1.3.2 can convert an otp code entry that uses a Mac Keychain generic password into built-in TOTP.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Import one Keychain item&lt;/strong&gt;&lt;br&gt;Edit the command on the original Mac, select Built-in TOTP, confirm the service and account and provide a current code. The original Keychain item is preserved.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Keep your existing settings&lt;/strong&gt;&lt;br&gt;The entry keeps its bookmark links, global choice and question rule. Enable Built-in TOTP keys on both devices to share it through encrypted sync.&lt;/li&gt;&lt;/ul&gt;
+&lt;p class="notice"&gt;Update both devices first. Import requires a matching Base32 key or TOTP URI. Close active sessions before updating.&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.3.2"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.3.1/PromeFTP-1.3.1-macos-arm64.zip" length="141750630" type="application/octet-stream" sparkle:edSignature="FkzvxwiVLOKq0/5ze7+rBFcUnnxswocyFV4JmUHKHpIa2EE0kcwvopCBrQJR0WtpqxqxT/PLatS9iqWH3CNqAg=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.3.2/PromeFTP-1.3.2-macos-arm64.zip" length="141756024" type="application/octet-stream" sparkle:edSignature="zhUrGkyQMmjGx4JbHjEEr5s0tQLkWRbkqAbMxGBCLGuU8eYM6dHVYYQ6doBREEa3XOaxJPtOrNARNyR3blJkAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 30RKrdk7nrq1Bwh0K6Bs5j8qkC3zrBNYqsIjah72Afqo4sJRjvQOeJD7zXTwbUzDmVuUX6tVgh9j+UGotgnTDA==
-length: 2740
+edSignature: KxxkCEHy23gIDvjyPZ/BC64CUKIc7f04Brr/OPuJZXPaezOffeJ4AdQK6SxZX410YamJWqR4dZ3siM4062iZAg==
+length: 2655
 -->
