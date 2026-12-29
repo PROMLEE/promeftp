@@ -2,7 +2,11 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
-const { execFileSync } = require('node:child_process');
+const { promisify } = require('node:util');
+const execFile = promisify(require('node:child_process').execFile);
+const { Server, utils } = require('ssh2');
+const { once } = require('node:events');
+const { createHash } = require('node:crypto');
 const { _electron } = require('../.build/node_modules/playwright');
 const root = path.join(process.env.LOCALAPPDATA, 'Programs/PromeFTP');
 const profile = path.join(process.env.APPDATA, 'PromeFTP');
@@ -10,6 +14,26 @@ assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.ok(!fs.existsSync(path.join(profile, 'profiles.dat')));
 async function main() {
   const app = await _electron.launch({ executablePath: path.join(root, 'PromeFTP.exe'), timeout: 30000 });
+  const key = utils.generateKeyPairSync('ed25519').private;
+  const fingerprint = 'SHA256:' + createHash('sha256').update(utils.parseKey(key).getPublicSSH()).digest('base64').replace(/=+$/, '');
+  let authenticated = false;
+  const server = new Server({ hostKeys: [key] }, client => {
+    client.on('error', () => {});
+    client.on('authentication', ctx => {
+      if (ctx.method !== 'keyboard-interactive') return ctx.reject(['keyboard-interactive']);
+      ctx.prompt([{ prompt: 'Verification code:', echo: false }], answers => {
+        if (answers[0] !== '123456') return ctx.reject();
+        authenticated = true;
+        ctx.accept();
+      });
+    });
+    client.on('session', accept => accept().on('sftp', yes => {
+      const channel = yes();
+      channel.on('REALPATH', id => channel.name(id, [{ filename: '/', longname: '/', attrs: {} }]));
+    }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
   try {
     const page = await app.firstWindow();
     await page.waitForSelector('#tabs', { state: 'attached' });
@@ -36,18 +60,39 @@ async function main() {
     });
     await prefs.evaluate(async () => {
       const api = window.promeftp;
+      await api['save-otp-command']({ name: 'CI', command: "Write-Output '123456'", prompt: 'Verification code:', useForAll: true });
       await api['agent-enable'](true);
       const client = await api['agent-register']('ci');
       await api['agent-save-token'](client.id, client.token);
       await api['agent-folder-grant'](client.id, 'ci-folder', { sftp: true, root: '/' });
     });
-    await page.evaluate(async () => {
-      await window.promeftp['save-profile']({ label: 'allowed', host: '127.0.0.1', group: 'ci-folder' });
+    await page.evaluate(async port => {
+      await window.promeftp['save-profile']({ label: 'allowed', host: '127.0.0.1', port, username: 'tester', pam: true, group: 'ci-folder' });
       await window.promeftp['save-profile']({ label: 'other', host: 'localhost' });
-    });
-    const response = JSON.parse(execFileSync(path.join(root, 'bin/promeftp.exe'), ['profiles', 'list', '--json'], { timeout: 20000 }));
-    assert.deepEqual(response.data.map(p => p.name), ['allowed']);
+    }, server.address().port);
+    async function cli(...args) {
+      const result = await execFile(path.join(root, 'bin/promeftp.exe'), [...args, '--json'], { timeout: 30000 });
+      return JSON.parse(result.stdout).data;
+    }
+    const profiles = await cli('profiles', 'list');
+    assert.deepEqual(profiles.map(p => p.name), ['allowed']);
     console.log('Named pipe, protected CLI token and folder grant passed');
-  } finally { await app.close(); }
+    await app.evaluate(({ dialog }, fingerprint) => {
+      const original = dialog.showMessageBox;
+      dialog.showMessageBox = async (_, options) => {
+        dialog.showMessageBox = original;
+        return { response: options.detail?.includes(fingerprint) ? 1 : 0 };
+      };
+    }, fingerprint);
+    const { session } = await cli('session', 'open', '--profile', profiles[0].id, '--mode', 'sftp');
+    const status = await cli('session', 'wait', '--session', session);
+    if (status.status !== 'ready') throw Error(JSON.stringify(status));
+    assert.ok(authenticated);
+    await cli('session', 'close', '--session', session);
+    const close = page.locator('.close-ended-agent-tabs-button');
+    await close.click({ timeout: 5000 });
+    await close.waitFor({ state: 'hidden', timeout: 5000 });
+    console.log('Agent SFTP, global PowerShell OTP and close disconnected tabs passed');
+  } finally { server.close(); await app.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
