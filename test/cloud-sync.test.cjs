@@ -19,7 +19,7 @@ async function setup(t) {
     const sync = createSync({
       get: () => state, local: path.join(root, name), deviceName: name, pickFolder: async () => folder,
       pickKey: () => path.join(root, 'fixture'), saveKey: () => path.join(root, 'restored'),
-      env: { home, windows, effective, readAnswer: async item => item.answer, validateProfile() {}, validateWorkspace() {} },
+      env: { home, windows, effective, nativeOtp: { read: e => e.sealed.slice(4), protect: seed => name + ":" + seed }, readAnswer: async item => item.answer, validateProfile() {}, validateWorkspace() {} },
       safeStorage: { encryptString: s => Buffer.from(s), decryptString: b => b.toString() },
       async commit(original, fn) { assert.equal(original, state); const next = structuredClone(state); await fn(next); state = next; },
       afterApply() {},
@@ -149,4 +149,28 @@ test('flush publishes an edit made immediately before quitting', async t => {
   await a.flush();
   await b.connect(false);
   assert.equal(b.state.profiles[0].host, 'just-before-quit.invalid');
+});
+
+test('command conversion preserves global and bookmark IDs on a synced Windows device', async t => {
+  const { a, b } = await setup(t);
+  const entry = { id:'otp', name:'Work', prompt:'Code:', match:'exact' };
+  const seed = 'JBSWY3DPEHPK3PXP';
+  Object.assign(a.state, { profiles:[{id:'one',host:'example.test',otp:entry.id}], globalOtpId:entry.id,
+    otpCommands:[{...entry,command:'oathtool --totp -b '+seed}] });
+  await a.connect(true);
+  const approve = async pending => {
+    assert.ok(pending.token);
+    assert.ok(!JSON.stringify(pending).includes(seed));
+    await b.cmd('approve', { token:pending.token });
+  };
+  await approve(await b.connect(false));
+  a.state.otpCommands = [{ ...entry, kind:'totp', sealed:'mac:'+seed }];
+  await a.cmd('sync');
+  await approve(await b.cmd('sync'));
+  assert.equal(b.state.otpCommands.length,1);
+  assert.equal(b.state.otpCommands[0].sealed,'win:'+seed);
+  assert.ok(!b.state.otpCommands[0].otherCommand);
+  assert.equal(b.state.globalOtpId,entry.id);
+  assert.equal(b.state.profiles[0].otp,entry.id);
+  assert.ok(!(await b.cmd('sync')).token);
 });

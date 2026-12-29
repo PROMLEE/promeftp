@@ -1,6 +1,6 @@
 {
   "name": "promeftp",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "PromeFTP SSH and SFTP for macOS and Windows",
   "license": "MIT",
   "author": "Promlee",

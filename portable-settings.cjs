@@ -171,7 +171,11 @@ async function apply(state, changes, env) {
     if (!env.selected.includes(groupOf(field))) throw Error('Unexpected sync field.');
     if (field === 'nativeOtp' || field === 'otpCommands') {
       const existing = state.otpCommands?.find(e => e.id === id);
-      if (existing && (existing.kind === 'totp') !== (field === 'nativeOtp')) throw Error('Conflicting OTP type.');
+      if (existing && (existing.kind === 'totp') !== (field === 'nativeOtp')) {
+        // A conversion publishes a command tombstone and a native record with the same ID.
+        if (value === null) continue;
+        if (field !== 'nativeOtp' || changes.get(recordKey('otpCommands', id)) !== null) throw Error('Conflicting OTP type.');
+      }
       if (field === 'nativeOtp') {
         const list = state.otpCommands ??= [];
         if (value === null) {
@@ -181,7 +185,7 @@ async function apply(state, changes, env) {
         if (!id || value.id !== id) throw Error('Invalid sync record.');
         const data = require('./auth-command.cjs').validEntry(value, { entries: list, id, builtin: true });
         const item = { ...data, id, kind: 'totp', sealed: env.nativeOtp.protect(value.seed) };
-        if (existing) Object.assign(existing, item);
+        if (existing) list[list.indexOf(existing)] = item;
         else list.push(item);
         continue;
       }

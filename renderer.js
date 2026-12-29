@@ -1070,8 +1070,9 @@ const configFiles = byId('config-files');
 const configField = editor.elements.namedItem('configPath');
 const configMessage = byId('config-message');
 keyboardChoices(configDialog, configSearch, byId('aliases'));
-async function renderConfigFiles() {
+async function renderConfigFiles(ticket = configRequest) {
   const registered = await api['config-files']();
+  if (ticket !== configRequest) return;
   const activeFile = configField.value;
   const files = new Set(registered);
   if (activeFile) files.add(activeFile);
@@ -1080,17 +1081,33 @@ async function renderConfigFiles() {
   configFiles.title = activeFile || '~/.ssh/config';
   byId('remove-config-file').disabled = !registered.includes(activeFile);
 }
+let configRequest = 0;
 async function refreshConfigDialog() {
-  configMessage.textContent = '';
+  const ticket = ++configRequest;
+  ++aliasRequest;
+  configAliases = [];
+  renderAliases();
+  configMessage.textContent = t('Loading SSH config…');
+  let timer;
   try {
-    await renderConfigFiles();
-    await refreshAliases();
+    await Promise.race([
+      (async () => {
+        await renderConfigFiles(ticket);
+        if (ticket === configRequest) await refreshAliases();
+      })(),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(Error(t('SSH config timed out. Check Include paths and retry.'))), 10000); }),
+    ]);
+    if (ticket === configRequest) configMessage.textContent = '';
   } catch (error) {
+    if (ticket !== configRequest) return;
+    ++configRequest;
+    ++aliasRequest;
     configAliases = [];
     renderAliases();
     configMessage.textContent = error.message;
-  }
+  } finally { clearTimeout(timer); }
 }
+configDialog.addEventListener('close', () => { ++configRequest; ++aliasRequest; });
 function useConfig(file) {
   configField.value = file;
   refreshAliasEndpoint();
@@ -1098,9 +1115,9 @@ function useConfig(file) {
 }
 byId('rail-config').addEventListener('click', async () => {
   configSearch.value = '';
-  await refreshConfigDialog();
   if (!configDialog.open) configDialog.showModal();
   configSearch.focus();
+  await refreshConfigDialog();
 });
 byId('close-config').addEventListener('click', () => configDialog.close());
 configSearch.addEventListener('input', renderAliases);

@@ -123,7 +123,7 @@ function otpRow(entry) {
   name.textContent = entry.name;
   const command = document.createElement('small');
   command.className = 'otp-command';
-  command.textContent = entry.kind === 'totp' ? t('Built-in TOTP') : entry.command || t('Set a command for this device.');
+  command.textContent = entry.kind === 'totp' ? t('Built-in TOTP') : entry.convertible ? 'oathtool ••••' : entry.command || t('Set a command for this device.');
   const question = document.createElement('small');
   question.textContent = t(entry.match === 'regex' ? 'Regular expression' : 'Exact match') + ': ' + entry.prompt;
   text.append(name, command, question);
@@ -255,8 +255,15 @@ function updateOtpSource() {
   for (const field of ['command', 'otherCommand']) form.elements.namedItem(field).closest('label').hidden = builtin;
   form.elements.namedItem('command').required = !builtin;
   byId('otp-seed').closest('label').hidden = !builtin;
-  byId('otp-seed').required = builtin && !form.dataset.id;
-  byId('otp-preserve').hidden = !builtin || !form.dataset.id;
+  const converting = builtin && form.dataset.original === 'shell' && !!form.dataset.id;
+  const auto = converting && form.dataset.convertible === 'true';
+  byId('otp-seed').required = builtin && (!form.dataset.id || (converting && !auto));
+  byId('otp-preserve').hidden = !builtin || !form.dataset.id || converting;
+  byId('otp-convert').hidden = !converting;
+  byId('otp-convert').textContent = auto ? t('Leave the key empty to convert the saved oathtool command. Saving removes both shell commands.') : t('Enter the original TOTP key or URI and a current code.');
+  byId('otp-current').closest('label').hidden = !converting || auto;
+  byId('otp-current').required = converting && !auto;
+  byId('otp-current').value = '';
   byId('otp-test-code').textContent = '';
   if (!builtin) byId('otp-seed').value = '';
 }
@@ -275,7 +282,9 @@ function openOtpEditor(entry) {
   form.elements.namedItem('useForAll').checked = Boolean(entry && entry.id === otpSnapshot.globalOtpId);
   form.dataset.id = entry?.id || '';
   byId('otp-source').value = entry?.kind === 'totp' ? 'totp' : 'shell';
-  byId('otp-source').disabled = Boolean(entry);
+  form.dataset.original = byId('otp-source').value;
+  form.dataset.convertible = String(entry?.convertible === true);
+  byId('otp-source').disabled = entry?.kind === 'totp';
   byId('otp-seed').value = '';
   updateOtpSource();
   mountOtpRegexHelper();
@@ -287,7 +296,7 @@ function openOtpEditor(entry) {
 }
 byId('add-otp').addEventListener('click', () => openOtpEditor(null));
 byId('otp-editor-cancel').addEventListener('click', () => byId('otp-editor-dialog').close());
-byId('otp-editor-dialog').addEventListener('close', () => { byId('otp-seed').value = ''; byId('otp-test-code').textContent = ''; });
+byId('otp-editor-dialog').addEventListener('close', () => { byId('otp-current').value = ''; byId('otp-seed').value = ''; byId('otp-test-code').textContent = ''; });
 byId('otp-editor-form').elements.namedItem('match').addEventListener('change', () => otpRegex?.update());
 byId('otp-editor-form').elements.namedItem('prompt').addEventListener('input', () => otpRegex?.update());
 byId('otp-test').addEventListener('click', async () => {
@@ -296,7 +305,7 @@ byId('otp-test').addEventListener('click', async () => {
   byId('otp-editor-message').textContent = '';
   try {
     const { code } = await api['test-otp-command'](byId('otp-source').value === 'totp'
-      ? { kind: 'totp', id: form.dataset.id, seed: byId('otp-seed').value } : form.elements.namedItem('command').value);
+      ? { kind: 'totp', id: form.dataset.id, seed: byId('otp-seed').value, currentCode: byId('otp-current').value, convert: Boolean(form.dataset.id && form.dataset.original === 'shell') } : form.elements.namedItem('command').value);
     byId('otp-test-code').textContent = t('Code') + ': ' + code.slice(0, Math.ceil(code.length / 2)) + ' ' + code.slice(Math.ceil(code.length / 2));
   } catch (error) { byId('otp-editor-message').textContent = error.message; }
 });
@@ -310,7 +319,7 @@ byId('otp-editor-form').addEventListener('submit', async event => {
     await api['save-otp-command']({
       id: form.dataset.id || undefined,
       name: form.elements.namedItem('name').value,
-      ...(byId('otp-source').value === 'totp' && { kind: 'totp', seed: byId('otp-seed').value }),
+      ...(byId('otp-source').value === 'totp' && { kind: 'totp', seed: byId('otp-seed').value, currentCode: byId('otp-current').value, convert: Boolean(form.dataset.id && form.dataset.original === 'shell') }),
       command: form.elements.namedItem('command').value,
       ...((form.dataset.id || form.elements.namedItem('otherCommand').value) && { otherCommand: form.elements.namedItem('otherCommand').value }),
       prompt: form.elements.namedItem('prompt').value,

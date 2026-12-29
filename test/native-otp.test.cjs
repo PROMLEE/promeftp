@@ -43,3 +43,14 @@ test('TOTP opt-in, local rewrapping, global agent answer without shell', async (
   assert.equal(ok,true);
   assert.equal(answer,'287082');
 });
+
+test('convert literal Mac oathtool from either OS without running a shell, reject mismatches', () => {
+  const { conversion, literalTotp } = require('../native-otp.cjs');
+  const command = "/opt/homebrew/bin/oathtool --totp -b '" + seed + "'";
+  assert.equal(conversion({ command }, {}, 59000), parse(seed));
+  assert.equal(conversion({ otherCommand:command }, {}, 59000), parse(seed));
+  assert.equal(conversion({ command:'helper' }, { seed, currentCode:'287082' }, 59000), parse(seed));
+  assert.throws(() => conversion({ command:'helper' }, {seed, currentCode:'999999'},59000));
+  assert.throws(() => conversion({ command }, {seed:'JBSWY3DPEHPK3PXP'}));
+  for (const bad of [command+'; echo test', command+' | cat', 'oathtool --totp -b $(helper)', 'oathtool -b '+seed]) assert.equal(literalTotp(bad), undefined);
+});

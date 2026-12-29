@@ -145,8 +145,12 @@ async function aliases(configPath) {
     if (depth > 16 || seen.size >= 200 || seen.has(file)) return;
     seen.add(file);
     let content;
-    try { content = await fs.readFile(file, 'utf8'); }
-    catch (error) { if (error.code === 'ENOENT') return; throw error; }
+    try {
+      const info = await fs.stat(file);
+      if (!info.isFile()) return;
+      if (info.size > 2_000_000) throw Error('SSH config file is too large to edit in PromeFTP.');
+      content = await fs.readFile(file, 'utf8');
+    } catch (error) { if (error.code === 'ENOENT') return; throw error; }
     for (const line of content.split(/\r?\n/)) {
       const directive = /^\s*(Host|Include)\s*(?:=\s*|\s+)(.*)$/i.exec(line);
       if (!directive) continue;
@@ -158,7 +162,11 @@ async function aliases(configPath) {
         } else {
           const absolute = value.startsWith('~/') ? path.join(os.homedir(), value.slice(2))
             : path.resolve(sshDirectory, value);
-          for await (const match of fs.glob(absolute)) {
+          if (!/[*?\[{}]/.test(absolute)) {
+            await read(absolute, depth + 1);
+            continue;
+          }
+          for await (const match of fs.glob(windows ? absolute.replaceAll('\\', '/') : absolute)) {
             if (seen.size >= 200) break;
             await read(match, depth + 1);
           }

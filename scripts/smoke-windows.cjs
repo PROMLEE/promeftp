@@ -54,6 +54,17 @@ async function main() {
     await page.evaluate(() => window.promeftp['open-preferences']('agent'));
     const prefs = await next;
     await prefs.waitForSelector('#agent-enabled', { state: 'attached' });
+    await prefs.locator('#settings-tab-general').click();
+    await prefs.locator('#preferences-config').click();
+    await page.locator('#config-dialog').waitFor({ state:'visible', timeout:5000 });
+    await page.locator('#edit-config-file').click({timeout:5000});
+    await page.locator('#cancel-ssh-config').click({timeout:5000});
+    await page.locator('#close-config').click({timeout:5000});
+    await page.locator('#rail-config').click({timeout:5000});
+    await page.locator('#close-config').click({timeout:5000});
+    await page.evaluate(() => window.promeftp['open-preferences']('agent'));
+    await prefs.locator('#agent-enabled').waitFor({ state:'visible', timeout:5000 });
+    console.log('OpenSSH settings, editor, close and reopen passed');
     await app.evaluate(({ dialog }) => {
       const original = dialog.showMessageBox;
       dialog.showMessageBox = async () => { dialog.showMessageBox = original; return { response: 1 }; };

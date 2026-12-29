@@ -4,6 +4,14 @@ const supportedLocale = locale => {
 };
 
 const messages = Object.fromEntries(`
+Loading SSH config…|SSH 설정을 읽는 중…|SSH 設定を読み込み中…|正在读取 SSH 配置…
+SSH config timed out. Check Include paths and retry.|SSH 설정 읽기 시간이 초과됐습니다. Include 경로를 확인하고 다시 시도하세요.|SSH 設定の読み込みがタイムアウトしました。Include パスを確認してください。|读取 SSH 配置超时。请检查 Include 路径并重试。
+Current code from the original authenticator|기존 인증기의 현재 코드|元の認証アプリの現在のコード|原验证器的当前验证码
+Leave the key empty to convert the saved oathtool command. Saving removes both shell commands.|키를 비우면 저장된 oathtool 명령을 변환합니다. 저장하면 양쪽 OS의 명령이 삭제됩니다.|鍵を空欄にすると保存済みの oathtool 設定を変換します。保存すると両方のコマンドが削除されます。|留空密钥可转换已保存的 oathtool 命令。保存后将删除两个系统的命令。
+Enter the original TOTP key or URI and a current code.|기존 TOTP 비밀키 또는 주소와 현재 인증 코드를 입력하세요.|元の TOTP 鍵または URI と現在のコードを入力してください。|请输入原 TOTP 密钥或 URI 和当前验证码。
+The original OTP does not match. Check the key and time.|기존 OTP와 일치하지 않습니다. 키와 시간을 확인하세요.|元の OTP と一致しません。鍵と時刻を確認してください。|原 OTP 不匹配。请检查密钥和时间。
+No OTP command for this device. Edit the entry or switch to built-in TOTP.|이 기기의 OTP 명령이 없습니다. 항목을 편집하거나 내장 TOTP로 전환하세요.|この端末の OTP コマンドがありません。編集するか内蔵 TOTP に切り替えてください。|此设备没有 OTP 命令。请编辑或切换到内置 TOTP。
+Cannot open the local TOTP key.|이 기기에서 TOTP 비밀키를 열 수 없습니다.|この端末の TOTP 鍵を開けません。|无法打开本机 TOTP 密钥。
 OTP source|OTP 방식|OTP の種類|OTP 类型
 Built-in TOTP|내장 TOTP|内蔵 TOTP|内置 TOTP
 Built-in TOTP keys|내장 TOTP 비밀키|内蔵 TOTP 秘密鍵|内置 TOTP 密钥

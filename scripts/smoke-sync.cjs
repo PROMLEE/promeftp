@@ -76,9 +76,14 @@ async function smoke() {
     assert.equal(otp.code, '654321');
     assert.equal(otp.prompt, 'Sample PIN:');
     if (stage === 'windows' || stage === 'probe') {
-      await prefs.evaluate(() => window.promeftp['save-otp-command']({
-        name:'Synthetic TOTP', kind:'totp', seed:'JBSWY3DPEHPK3PXP', prompt:'Test TOTP:'
-      }));
+      await prefs.evaluate(async () => {
+        const api = window.promeftp;
+        const entry = { name:'Synthetic TOTP', command:'oathtool --totp -b JBSWY3DPEHPK3PXP', prompt:'Test TOTP:' };
+        const id = await api['save-otp-command'](entry);
+        await api['save-otp-command']({ ...entry, id, kind:'totp', convert:true });
+        const saved = (await api['otp-list']()).entries.find(e => e.id === id);
+        if (saved?.kind !== 'totp' || saved.command || saved.otherCommand) throw Error('Conversion failed');
+      });
       await page.evaluate(() => window.promeftp['save-profile']({ host:'windows.invalid', label:'Windows', group:'Servers' }));
       // Poll the encrypted file itself. A successful status check need not have published this edit.
       const meta = JSON.parse(fs.readFileSync(path.join(folder, 'vault.json')));

@@ -954,6 +954,7 @@ function openPreferences(page, legacyTerminal) {
 handle('open-preferences', openPreferences);
 handle('close-preferences', () => preferencesWindow?.close());
 handle('cloud-sync', (action, input) => cloudSync.command(action, input));
+const { literalTotp, conversion } = require('./native-otp.cjs');
 const nativeOtp = require('./native-otp.cjs').createNativeOtp(safeStorage);
 const otpRunner = entry => entry.kind === 'totp' ? Object.assign(() => nativeOtp.code(entry), { builtinTotp: true }) : authCommand.runLoginShell;
 
@@ -1024,9 +1025,10 @@ handle('save-preferences', async ({ appearance, language, terminal } = {}) => {
   return settings;
 });
 handle('open-config-from-preferences', () => {
-  preferencesWindow?.hide();
   const target = primaryWindow();
   if (!target) return;
+  if (target.isMinimized()) target.restore();
+  preferencesWindow?.hide();
   target.show();
   target.focus();
   target.webContents.send('command', 'open-config');
@@ -1206,12 +1208,15 @@ function localizedFailure(run) {
   try { return run(); }
   catch (error) { throw Error(localizedErrorMessage(error.message)); }
 }
-function otpFailure(result) {
+function otpFailure(result, entry) {
+  if (result.reason === 'failed' && entry?.kind === 'totp') return Error(localized('Cannot open the local TOTP key.'));
+  if (result.reason === 'failed' && entry && !entry.command) return Error(localized('No OTP command for this device. Edit the entry or switch to built-in TOTP.'));
   return Error(localized(result.reason === 'unchanged' ? 'The authenticator code did not change in time.' : 'Authenticator command failed.'));
 }
 const otpSnapshot = () => ({
   entries: (state.otpCommands || []).filter(entry => typeof entry === 'object' && entry)
-    .map(({ id, name, kind, command, otherCommand, prompt, match }) => ({ id, name, kind, command, otherCommand, prompt, match })),
+    .map(({ id, name, kind, command, otherCommand, prompt, match }) => ({ id, name, kind, command, otherCommand, prompt, match,
+      convertible: Boolean(literalTotp(command) || literalTotp(otherCommand)) })),
   globalOtpId: state.globalOtpId || '',
 });
 handle('otp-list', () => otpSnapshot());
@@ -1222,13 +1227,18 @@ handle('save-otp-command', async input => {
     const entries = next.otpCommands ??= [];
     const existing = entries.find(item => item.id === requested);
     const builtin = input?.kind === 'totp';
-    if (existing && (existing.kind === 'totp') !== builtin) throw Error('Cannot change OTP type.');
+    if (input.convert && (!existing || existing.kind === 'totp')) throw Error(localized('OTP command no longer exists.'));
+    if (existing?.kind === 'totp' && !builtin) throw Error('Cannot change OTP type.');
     const entry = localizedFailure(() => authCommand.validEntry(input, { entries, id: requested, builtin }));
     if (builtin) {
       entry.kind = 'totp';
-      entry.sealed = !input.seed && existing ? existing.sealed : localizedFailure(() => nativeOtp.protect(input.seed));
+      entry.sealed = localizedFailure(() => {
+        if (existing && existing.kind !== 'totp') return nativeOtp.protect(conversion(existing, input));
+        return !input.seed && existing ? existing.sealed : nativeOtp.protect(input.seed);
+      });
     } else if (typeof input.otherCommand === 'string') entry.otherCommand = input.otherCommand.trim() ? authCommand.validCommand(input.otherCommand) : '';
-    if (existing) Object.assign(existing, entry);
+    if (existing && !builtin) Object.assign(existing, entry);
+    else if (existing) entries[entries.indexOf(existing)] = { id: requested, ...entry };
     else entries.push({ id: requested, ...entry });
     if (input?.useForAll === true) next.globalOtpId = requested;
     else if (next.globalOtpId === requested) next.globalOtpId = '';
@@ -1248,11 +1258,17 @@ handle('set-global-otp', id => updateState(next => {
 }));
 handle('test-otp-command', async command => {
   if (command?.kind === 'totp') {
+    const original = state.otpCommands?.find(item => item.id === command.id);
+    if (original && original.kind !== 'totp') {
+      const uri = localizedFailure(() => conversion(original, command));
+      return { code: nativeOtp.code({ sealed: nativeOtp.protect(uri) }) };
+    }
     const entry = command.seed ? { sealed: localizedFailure(() => nativeOtp.protect(command.seed)) }
       : state.otpCommands?.find(item => item.id === command.id && item.kind === 'totp');
     if (!entry) throw Error(localized('Invalid TOTP key or URI.'));
     return { code: nativeOtp.code(entry) };
   }
+  if (!command) throw otpFailure({ reason: 'failed' }, {});
   const result = await authCommand.fetchCode({ run: authCommand.runLoginShell, command: localizedFailure(() => authCommand.validCommand(command)) });
   if (!result.ok) throw otpFailure(result);
   return { code: result.code };
@@ -1267,6 +1283,7 @@ handle('use-otp-for-prompt', async (id, promptId, choice) => {
     : localizedFailure(() => authCommand.validEntry(choice?.create, { entries: state.otpCommands || [] }));
   const entry = created ? { id: randomUUID(), ...created } : (state.otpCommands || []).find(item => item.id === choice?.entryId);
   if (!entry) throw Error(localized('OTP command no longer exists.'));
+  if (!entry.command && entry.kind !== 'totp') throw otpFailure({ reason: 'failed' }, entry);
   const result = await authCommand.answerOtp(otpStateFor(entry.id), {
     run: otpRunner(entry), command: entry.command,
     cancelled: () => sessions.get(id) !== record || !record.prompts.has(promptId),
@@ -1285,7 +1302,7 @@ handle('use-otp-for-prompt', async (id, promptId, choice) => {
       return true;
     },
   });
-  if (result.reason === 'failed' || result.reason === 'unchanged') throw otpFailure(result);
+  if (result.reason === 'failed' || result.reason === 'unchanged') throw otpFailure(result, entry);
   if (!result.ok) throw Error(localized('This question is no longer waiting for an answer.'));
 });
 
@@ -1539,7 +1556,11 @@ async function showHostKeyPrompt(id, record, config, value) {
 // time, leaves the question to the user, with the reason in the tab.
 async function answerWithOtp(id, record, value, config) {
   const entry = authCommand.selectOtpEntry({ entries: state.otpCommands || [], globalId: state.globalOtpId, value: config.otp });
-  if ((!entry?.command && entry?.kind !== 'totp') || !authCommand.otpMatches(entry, value.prompt, matchesGlobalPattern)) return false;
+  if (!entry || !authCommand.otpMatches(entry, value.prompt, matchesGlobalPattern)) return false;
+  if (!entry.command && entry.kind !== 'totp') {
+    tell(id, 'auth-storage-error', otpFailure({ reason: 'failed' }, entry).message);
+    return false;
+  }
   const result = await authCommand.answerQuestion({
     state: otpStateFor(entry.id), record, question: normalizedAuthQuestion(value.prompt), promptId: value.id, entryId: entry.id,
     connection: record.connection ?? { answer: () => false }, run: otpRunner(entry), command: entry.command,
@@ -1550,7 +1571,7 @@ async function answerWithOtp(id, record, value, config) {
   });
   if (['repeated', 'cancelled', 'not-answered'].includes(result.reason)) return false;
   if (!result.ok) {
-    tell(id, 'auth-storage-error', otpFailure(result).message);
+    tell(id, 'auth-storage-error', otpFailure(result, entry).message);
     return false;
   }
   return true;
