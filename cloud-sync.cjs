@@ -79,6 +79,7 @@ function describe(key, v) {
   if (field === 'globalAuthRules') return 'PAM · ' + v.prompt;
   if (field === 'privateKey') return 'SSH key · ' + v.name;
   if (field === 'folderRule') return v.name + ' → ' + v.folder + ' · ' + JSON.stringify(v.grant);
+  if (field === 'nativeOtp') return 'TOTP · ' + v.name + ' · ' + v.prompt;
   if (field === 'otpCommands') return 'OTP · ' + v.name + ' · ' + v.prompt + '\n' + JSON.stringify(v.scripts);
   if (field === 'profiles') return v.label + ' · ' + [v.username, v.hostname || v.host, v.port, v.group, v.configPath, v.keyPath].filter(Boolean).join(' · ');
   return field + ' · ' + (v.name || v.displayName || id || '') + ' ' + JSON.stringify(v).slice(0, 1200);
@@ -202,7 +203,7 @@ function createSync({ get, commit, safeStorage, local, env, afterApply, pickFold
       changes.set(k, row.value);
       const [field] = JSON.parse(k);
       const value = row.value;
-      if (value !== null && (['otpCommands','folderRule','terminalTriggers','globalAuthRules','credential','globalOtpId','useStoredAuthOnConnect','useSavedRepliesAutomatically'].includes(field)
+      if (value !== null && (['nativeOtp','otpCommands','folderRule','terminalTriggers','globalAuthRules','credential','globalOtpId','useStoredAuthOnConnect','useSavedRepliesAutomatically'].includes(field)
         || (field === 'profiles' && (value.configPath || value.keyPath || value.usesAlias || original.agent?.clients?.some(client => client.folderGrants?.some(rule => rule.folder === value.group)))))) {
         review.push(describe(k, value));
       }

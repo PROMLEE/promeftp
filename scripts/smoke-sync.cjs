@@ -46,7 +46,7 @@ async function smoke() {
     }
     await prefs.locator('#cloud-password').fill(password);
     await prefs.locator('#cloud-remember').setChecked(stage === 'windows');
-    for (const group of ['auth','otp']) await prefs.locator('.cloud-grid [value=' + group + ']').check();
+    for (const group of ['auth','otp','totp']) await prefs.locator('.cloud-grid [value=' + group + ']').check();
     await prefs.locator(stage === 'seed' ? '#cloud-create' : '#cloud-link').click();
     await prefs.waitForFunction(() => !document.querySelector('#cloud-active').hidden || document.querySelector('#cloud-error').textContent);
     assert.equal((await call('status')).error, '');
@@ -76,6 +76,9 @@ async function smoke() {
     assert.equal(otp.code, '654321');
     assert.equal(otp.prompt, 'Sample PIN:');
     if (stage === 'windows' || stage === 'probe') {
+      await prefs.evaluate(() => window.promeftp['save-otp-command']({
+        name:'Synthetic TOTP', kind:'totp', seed:'JBSWY3DPEHPK3PXP', prompt:'Test TOTP:'
+      }));
       await page.evaluate(() => window.promeftp['save-profile']({ host:'windows.invalid', label:'Windows', group:'Servers' }));
       // Poll the encrypted file itself. A successful status check need not have published this edit.
       const meta = JSON.parse(fs.readFileSync(path.join(folder, 'vault.json')));
@@ -88,8 +91,17 @@ async function smoke() {
       assert.ok(readBack(), 'Auto-sync did not publish the new bookmark: ' + (await call('status')).error);
       console.log('Confirmed encrypted bookmark on disk');
     }
+    if (stage !== 'seed') {
+      const valid = await prefs.evaluate(async () => {
+        const api = window.promeftp;
+        const entry = (await api['otp-list']()).entries.find(e => e.kind === 'totp');
+        return entry && !entry.seed && !entry.sealed && /^\d{6}$/.test((await api['test-otp-command']({ kind:'totp', id:entry.id })).code);
+      });
+      assert.equal(valid, true);
+      console.log('Built-in TOTP verified');
+    }
     if (stage === 'verify') assert.ok(result.profiles.some(p => p.host === 'windows.invalid'));
-    for (const file of fs.readdirSync(folder)) assert.doesNotMatch(fs.readFileSync(path.join(folder,file),'utf8'), /sample\.invalid|fixture-only|Shared OTP/);
+    for (const file of fs.readdirSync(folder)) assert.doesNotMatch(fs.readFileSync(path.join(folder,file),'utf8'), /sample\.invalid|fixture-only|Shared OTP|JBSWY3DPEHPK3PXP/);
     console.log('Cloud sync', stage, 'passed: real GUI, bookmark, workspace, home path, snippet, PAM and global OTP');
   } finally { await app.close(); }
 }

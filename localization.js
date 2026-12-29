@@ -4,6 +4,13 @@ const supportedLocale = locale => {
 };
 
 const messages = Object.fromEntries(`
+OTP source|OTP 방식|OTP の種類|OTP 类型
+Built-in TOTP|내장 TOTP|内蔵 TOTP|内置 TOTP
+Built-in TOTP keys|내장 TOTP 비밀키|内蔵 TOTP 秘密鍵|内置 TOTP 密钥
+Base32 key or otpauth://totp URI|Base32 비밀키 또는 otpauth://totp 주소|Base32 秘密鍵または otpauth://totp URI|Base32 密钥或 otpauth://totp 地址
+Leave blank to keep the current key.|비우면 기존 키를 유지합니다.|空欄の場合は現在の鍵を保持します。|留空保留当前密钥。
+Delete this TOTP key? This cannot be undone.|이 TOTP 비밀키를 삭제할까요? 되돌릴 수 없습니다.|この TOTP 秘密鍵を削除しますか？元に戻せません。|删除此 TOTP 密钥？此操作无法撤销。
+Invalid TOTP key or URI.|TOTP 비밀키 또는 주소를 확인하세요.|TOTP 秘密鍵または URI が無効です。|TOTP 密钥或地址无效。
 Sync|동기화|同期|同步
 Cloud sync|클라우드 동기화|クラウド同期|云同步
 Disconnect|연결 해제|接続解除|断开连接
@@ -21,6 +28,7 @@ Favorites and compare presets|즐겨찾기 및 비교 프리셋|お気に入り�
 Appearance and shortcuts|화면 설정 및 단축키|外観とショートカット|外观和快捷键
 Snippets and triggers|스니펫 및 트리거|スニペットとトリガー|片段和触发器
 SSH passwords and PAM|SSH 비밀번호 및 PAM|SSH パスワードと PAM|SSH 密码和 PAM
+OTP commands and global selection|OTP 명령 및 전역 선택|OTP コマンドと全体設定|OTP 命令和全局选择
 OTP commands|OTP 명령|OTP コマンド|OTP 命令
 Agent folder rules|에이전트 폴더 권한 규칙|エージェントのフォルダールール|代理文件夹规则
 Selected SSH private keys|직접 선택한 SSH 개인키|選択した SSH 秘密鍵|选定的 SSH 私钥

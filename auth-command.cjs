@@ -27,9 +27,9 @@ function validName(text) {
 
 // Checks one OTP entry the way All-Host rules are checked: the question is an exact text or an RE2 pattern.
 // `entries` are the other entries; `id` is the entry being saved (so it may keep its own name).
-function validEntry(input, { entries = [], id = '' } = {}) {
+function validEntry(input, { entries = [], id = '', builtin = false } = {}) {
   const name = validName(input?.name);
-  const command = validCommand(input?.command);
+  const command = builtin ? '' : validCommand(input?.command);
   const prompt = typeof input?.prompt === 'string' ? input.prompt.trim() : '';
   const match = input?.match === 'regex' ? 'regex' : 'exact';
   if (!prompt || prompt.length > 1000 || /[\r\n\0]/.test(prompt)) throw Error('Enter a question or pattern.');
@@ -75,7 +75,7 @@ function otpMatches(entry, prompt, matches = matchesGlobalPattern) {
 // `run(command)` resolves to the command's stdout or rejects. `onWait` runs before each new try.
 async function fetchCode({ run, command, lastCode, lastCodeAt, now = Date.now,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), onWait = () => {} }) {
-  const deadline = now() + MAX_WAIT_MS;
+  const deadline = now() + (run.builtinTotp ? 65000 : MAX_WAIT_MS);
   for (;;) {
     let output;
     try { output = await run(command); }
@@ -224,7 +224,7 @@ function answerOtp(state, { run, command, cancelled = () => false, deliver, onQu
 
 async function fetchAndDeliver(state, { run, command, cancelled, deliver, onWait, now, sleep }) {
   const fresh = state.mode === 'rejected';
-  const deadline = now() + MAX_WAIT_MS;
+  const deadline = now() + (run.builtinTotp ? 65000 : MAX_WAIT_MS);
   for (;;) {
     if (cancelled()) return { ok: false, reason: 'cancelled' };
     let output;
@@ -316,14 +316,14 @@ async function answerQuestion({ state, record, question, promptId, entryId, conn
 // per-entry state (`stateFor`) and the same answerQuestion as the app's answerWithOtp, so app tabs and agent sessions
 // share codes, the reuse learning and the 'rejected' ordering. Its answer is a boolean; the code only goes to the
 // connection. `entries()` and `globalId()` are read on each call, so the current settings are used.
-function agentOtpAdapter({ entries = () => [], globalId = () => '', stateFor, matches = matchesGlobalPattern,
+function agentOtpAdapter({ runner, entries = () => [], globalId = () => '', stateFor, matches = matchesGlobalPattern,
   run = runLoginShell, now, sleep }) {
   return {
     answer({ profile, prompt, promptId, record, connection, isCurrent, onAnswered }) {
       const entry = selectOtpEntry({ entries: entries(), globalId: globalId(), value: profile?.otp ?? '' });
-      if (!entry?.command || !otpMatches(entry, prompt, matches)) return Promise.resolve(false);
+      if ((entry?.kind === 'totp' ? !runner : !entry?.command) || !otpMatches(entry, prompt, matches)) return Promise.resolve(false);
       return answerQuestion({ state: stateFor(entry.id), record, question: normalizedAuthQuestion(prompt), promptId,
-        entryId: entry.id, connection, command: entry.command, isCurrent, onAnswered, run, now, sleep })
+        entryId: entry.id, connection, command: entry.command, isCurrent, onAnswered, run: runner ? runner(entry) : run, now, sleep })
         .then(result => result.ok === true);
     },
     restart: (record, question) => restartAfterRefusal(record, question, stateFor),

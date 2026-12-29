@@ -123,7 +123,7 @@ function otpRow(entry) {
   name.textContent = entry.name;
   const command = document.createElement('small');
   command.className = 'otp-command';
-  command.textContent = entry.command || t('Set a command for this device.');
+  command.textContent = entry.kind === 'totp' ? t('Built-in TOTP') : entry.command || t('Set a command for this device.');
   const question = document.createElement('small');
   question.textContent = t(entry.match === 'regex' ? 'Regular expression' : 'Exact match') + ': ' + entry.prompt;
   text.append(name, command, question);
@@ -141,10 +141,12 @@ async function setGlobalOtp(id) {
   } catch (error) { byId('otp-message').textContent = error.message; }
 }
 async function deleteOtp(entry) {
+  if (entry.kind === 'totp' && !confirm(t('Delete this TOTP key? This cannot be undone.'))) return;
   const wasGlobal = entry.id === otpSnapshot.globalOtpId;
   try { await api['remove-otp-command'](entry.id); }
   catch (error) { byId('otp-message').textContent = error.message; return; }
   await refreshOtpCommands();
+  if (entry.kind === 'totp') return;
   // Bookmarks that used the entry fall back to the all-host command until the entry is restored.
   showAuthUndo(t('Deleted'), async () => {
     await api['save-otp-command']({ id: entry.id, name: entry.name, command: entry.command, otherCommand: entry.otherCommand, prompt: entry.prompt, match: entry.match, useForAll: wasGlobal });
@@ -247,6 +249,18 @@ function mountOtpRegexHelper() {
   });
   byId('otp-regex-slot').replaceChildren(otpRegex.element);
 }
+function updateOtpSource() {
+  const form = byId('otp-editor-form');
+  const builtin = byId('otp-source').value === 'totp';
+  for (const field of ['command', 'otherCommand']) form.elements.namedItem(field).closest('label').hidden = builtin;
+  form.elements.namedItem('command').required = !builtin;
+  byId('otp-seed').closest('label').hidden = !builtin;
+  byId('otp-seed').required = builtin && !form.dataset.id;
+  byId('otp-preserve').hidden = !builtin || !form.dataset.id;
+  byId('otp-test-code').textContent = '';
+  if (!builtin) byId('otp-seed').value = '';
+}
+byId('otp-source').addEventListener('change', updateOtpSource);
 function openOtpEditor(entry) {
   closeAuthMenus();
   const dialog = byId('otp-editor-dialog');
@@ -260,6 +274,10 @@ function openOtpEditor(entry) {
   form.elements.namedItem('prompt').value = entry?.prompt || '';
   form.elements.namedItem('useForAll').checked = Boolean(entry && entry.id === otpSnapshot.globalOtpId);
   form.dataset.id = entry?.id || '';
+  byId('otp-source').value = entry?.kind === 'totp' ? 'totp' : 'shell';
+  byId('otp-source').disabled = Boolean(entry);
+  byId('otp-seed').value = '';
+  updateOtpSource();
   mountOtpRegexHelper();
   byId('otp-test-code').textContent = '';
   byId('otp-editor-message').textContent = '';
@@ -269,7 +287,7 @@ function openOtpEditor(entry) {
 }
 byId('add-otp').addEventListener('click', () => openOtpEditor(null));
 byId('otp-editor-cancel').addEventListener('click', () => byId('otp-editor-dialog').close());
-byId('otp-editor-dialog').addEventListener('close', () => { byId('otp-test-code').textContent = ''; });
+byId('otp-editor-dialog').addEventListener('close', () => { byId('otp-seed').value = ''; byId('otp-test-code').textContent = ''; });
 byId('otp-editor-form').elements.namedItem('match').addEventListener('change', () => otpRegex?.update());
 byId('otp-editor-form').elements.namedItem('prompt').addEventListener('input', () => otpRegex?.update());
 byId('otp-test').addEventListener('click', async () => {
@@ -277,7 +295,8 @@ byId('otp-test').addEventListener('click', async () => {
   byId('otp-test-code').textContent = '';
   byId('otp-editor-message').textContent = '';
   try {
-    const { code } = await api['test-otp-command'](form.elements.namedItem('command').value);
+    const { code } = await api['test-otp-command'](byId('otp-source').value === 'totp'
+      ? { kind: 'totp', id: form.dataset.id, seed: byId('otp-seed').value } : form.elements.namedItem('command').value);
     byId('otp-test-code').textContent = t('Code') + ': ' + code.slice(0, Math.ceil(code.length / 2)) + ' ' + code.slice(Math.ceil(code.length / 2));
   } catch (error) { byId('otp-editor-message').textContent = error.message; }
 });
@@ -291,6 +310,7 @@ byId('otp-editor-form').addEventListener('submit', async event => {
     await api['save-otp-command']({
       id: form.dataset.id || undefined,
       name: form.elements.namedItem('name').value,
+      ...(byId('otp-source').value === 'totp' && { kind: 'totp', seed: byId('otp-seed').value }),
       command: form.elements.namedItem('command').value,
       ...((form.dataset.id || form.elements.namedItem('otherCommand').value) && { otherCommand: form.elements.namedItem('otherCommand').value }),
       prompt: form.elements.namedItem('prompt').value,

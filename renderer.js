@@ -3213,7 +3213,7 @@ function updateOtpUseForm() {
 byId('otp-use-choice').addEventListener('change', updateOtpUseForm);
 byId('otp-use-test').addEventListener('click', async () => {
   const chosen = selectedOtpChoice();
-  const command = chosen ? chosen.command : byId('otp-use-command').value;
+  const command = chosen?.kind === 'totp' ? { kind: 'totp', id: chosen.id } : chosen ? chosen.command : byId('otp-use-command').value;
   byId('otp-use-code').textContent = '';
   byId('otp-use-message').textContent = '';
   try {

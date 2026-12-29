@@ -10,6 +10,7 @@ const groups = {
   commands: ['snippets', 'terminalTriggers'],
   auth: ['globalAuthRules', 'credential', 'useStoredAuthOnConnect', 'useSavedRepliesAutomatically'],
   otp: ['otpCommands', 'globalOtpId'],
+  totp: ['nativeOtp'],
   preferences: ['language', 'appearance', 'terminalPreferences', 'shortcuts'],
   agents: ['folderRule'],
   keys: ['privateKey'],
@@ -107,9 +108,18 @@ async function project(state, env) {
   const put = (field, id, value) => entries.set(recordKey(field, id), value);
   for (const group of env.selected) for (const field of groups[group]) {
     if (['credential','folderRule','privateKey'].includes(field)) continue;
+    if (field === 'nativeOtp') {
+      for (const entry of state.otpCommands || []) {
+        if (entry.kind !== 'totp') continue;
+        const { id, name, prompt, match } = entry;
+        put(field, id, { id, name, prompt, match, seed: env.nativeOtp.read(entry) });
+      }
+      continue;
+    }
     const value = state[field];
     if (arrays.has(field)) {
       for (const item of value || []) {
+        if (field === 'otpCommands' && item.kind === 'totp') continue;
         const v = convert(field, item, env, false, scopes);
         if (field === 'globalAuthRules') { v.answer = await env.readAnswer(item); delete v.ciphertext; }
         put(field, item.id, v);
@@ -159,6 +169,24 @@ async function apply(state, changes, env) {
   for (const [key, value] of ordered) {
     const [field, id] = JSON.parse(key);
     if (!env.selected.includes(groupOf(field))) throw Error('Unexpected sync field.');
+    if (field === 'nativeOtp' || field === 'otpCommands') {
+      const existing = state.otpCommands?.find(e => e.id === id);
+      if (existing && (existing.kind === 'totp') !== (field === 'nativeOtp')) throw Error('Conflicting OTP type.');
+      if (field === 'nativeOtp') {
+        const list = state.otpCommands ??= [];
+        if (value === null) {
+          if (existing) list.splice(list.indexOf(existing), 1);
+          continue;
+        }
+        if (!id || value.id !== id) throw Error('Invalid sync record.');
+        const data = require('./auth-command.cjs').validEntry(value, { entries: list, id, builtin: true });
+        const item = { ...data, id, kind: 'totp', sealed: env.nativeOtp.protect(value.seed) };
+        if (existing) Object.assign(existing, item);
+        else list.push(item);
+        continue;
+      }
+      if (value?.kind || value?.sealed) throw Error('Invalid OTP command.');
+    }
     if (arrays.has(field)) {
       const list = state[field] ??= [];
       const index = list.findIndex(item => item.id === id);

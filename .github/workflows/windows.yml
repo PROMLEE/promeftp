@@ -25,7 +25,7 @@ jobs:
           'C:\Program Files (x86)\NSIS' >> $env:GITHUB_PATH
           Get-Command ssh, go
       - name: Test SSH, OTP prompts, SFTP and exec
-        run: node --test test/windows-ssh.test.cjs test/cloud-sync.test.cjs
+        run: node --test test/windows-ssh.test.cjs test/cloud-sync.test.cjs test/native-otp.test.cjs
       - name: Package desktop and CLI
         run: npm run build:windows
       - name: Install and exercise Windows app

@@ -244,7 +244,8 @@
             <label class="settings-check"><input type="checkbox" value="preferences" checked>Appearance and shortcuts</label>
             <label class="settings-check"><input type="checkbox" value="commands" checked>Snippets and triggers</label>
             <label class="settings-check"><input type="checkbox" value="auth">SSH passwords and PAM</label>
-            <label class="settings-check"><input type="checkbox" value="otp">OTP commands</label>
+            <label class="settings-check"><input type="checkbox" value="otp">OTP commands and global selection</label>
+            <label class="settings-check"><input type="checkbox" value="totp">Built-in TOTP keys</label>
             <label class="settings-check"><input type="checkbox" value="agents">Agent folder rules</label>
             <label class="settings-check"><input type="checkbox" value="keys">Selected SSH private keys</label>
           </div>
@@ -325,6 +326,9 @@
     <h3 id="otp-editor-title"></h3>
     <form id="otp-editor-form" class="auth-editor-form">
       <label>Name<input name="name" maxlength="40" required autocomplete="off" spellcheck="false"></label>
+      <label>OTP source<select id="otp-source"><option value="shell">Command</option><option value="totp">Built-in TOTP</option></select></label>
+      <label hidden>Base32 key or otpauth://totp URI<input id="otp-seed" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false"></label>
+      <small id="otp-preserve" hidden>Leave blank to keep the current key.</small>
       <label>Command<input name="command" maxlength="500" required placeholder="e.g. otp code pam" autocomplete="off" spellcheck="false"></label>
       <label><span><span id="otp-other-os"></span> · <span>Optional sync command</span></span><input name="otherCommand" maxlength="500" autocomplete="off" spellcheck="false"></label>
       <label>Question matching<select name="match"><option value="exact">Exact match</option><option value="regex">Regular expression</option></select></label>
