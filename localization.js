@@ -6,6 +6,11 @@ const supportedLocale = locale => {
 const messages = Object.fromEntries(`
 Sync|동기화|同期|同步
 Cloud sync|클라우드 동기화|クラウド同期|云同步
+Disconnect|연결 해제|接続解除|断开连接
+Restore|복원|復元|恢复
+Save as…|다른 이름으로 저장…|名前を付けて保存…|另存为…
+Include bookmarks to sync authentication.|인증을 동기화하려면 북마크도 선택하세요.|認証を同期するにはブックマークを選択してください。|同步身份验证时请选择书签。
+Choose an empty folder for a new vault.|새 동기화 폴더는 비어 있어야 합니다.|新規作成には空のフォルダーを選択してください。|请选择空文件夹。
 Sync password|동기화 암호|同期パスワード|同步密码
 Choose a dedicated folder in OneDrive or Google Drive. Keep the folder available offline on each device.|OneDrive나 Google Drive에 전용 폴더를 만드세요. 각 기기에서 폴더를 오프라인으로도 사용할 수 있게 설정하세요.|OneDrive または Google Drive の専用フォルダーを各端末でオフラインでも使用できるようにしてください。|在 OneDrive 或 Google Drive 中选择专用文件夹，并在每台设备上保留离线副本。
 At least 12 characters|12자 이상|12文字以上|至少 12 个字符
