@@ -20,7 +20,11 @@ Confirm before restarting. Updates wait for sessions, transfers and saves.|설�
 Download the new ZIP and replace the extracted folder.|새 ZIP 파일을 내려받아 압축을 푼 폴더를 교체하세요.|新しい ZIP をダウンロードし、展開したフォルダーを置き換えてください。|请下载新 ZIP 并替换解压后的文件夹。
 PromeFTP is up to date.|최신 버전의 PromeFTP를 사용 중입니다.|PromeFTP は最新です。|PromeFTP 已是最新版本。
 Update ready. Finish sessions, transfers and pending saves first.|업데이트가 준비됐습니다. 세션과 전송, 저장 작업이 끝난 뒤 설치할 수 있습니다.|更新の準備ができました。セッション、転送、保存を先に終了してください。|更新已就绪。请先结束会话、传输和保存。
-Update check or verification failed. Please retry.|업데이트 확인 또는 검증에 실패했습니다. 다시 시도하세요.|更新の確認または検証に失敗しました。再試行してください。|更新检查或验证失败。请重试。
+Cannot reach the update feed. Check network and proxy settings.|업데이트 목록을 받을 수 없습니다. 네트워크와 프록시 설정을 확인하세요.|更新情報を取得できません。ネットワークとプロキシの設定を確認してください。|无法获取更新列表。请检查网络和代理设置。
+The update feed could not be verified.|업데이트 목록의 형식 또는 서명을 확인할 수 없습니다.|更新情報の形式または署名を確認できません。|无法验证更新列表的格式或签名。
+Could not download or save the installer.|설치 파일을 다운로드하거나 저장할 수 없습니다.|インストーラーをダウンロードまたは保存できません。|无法下载或保存安装程序。
+Installer verification failed. Installation cancelled.|설치 파일 검증에 실패해 설치를 취소했습니다.|インストーラーの検証に失敗したため、インストールを中止しました。|安装程序验证失败，已取消安装。
+Could not start the installer.|설치 프로그램을 시작할 수 없습니다.|インストーラーを起動できません。|无法启动安装程序。
 The update is verified. Quit PromeFTP, install and restart?|업데이트 검증을 마쳤습니다. PromeFTP를 종료하고 설치한 뒤 다시 시작할까요?|検証済みです。PromeFTP を終了し、更新後に再起動しますか？|更新已验证。退出 PromeFTP 并安装后重新启动？
 Later|나중에|後で|稍后
 Install and restart|설치 후 재시작|インストールして再起動|安装并重启

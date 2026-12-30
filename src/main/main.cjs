@@ -3302,7 +3302,7 @@ app.whenReady().then(async () => {
       enabled: installed && state.windowsAutoUpdate !== false,
       persist: value => updateState(next => { next.windowsAutoUpdate = value; }),
       quit: () => app.quit(),
-      notify: message => dialog.showMessageBox(parent(), {type:'info', message:localized(message)}),
+      notify: (message, detail = '') => dialog.showMessageBox(parent(), {type:'info', message:localized(message), detail}),
       prompt: async (version, portable) => {
         const result = await dialog.showMessageBox(parent(), {
           type:'info', message: app.name + ' ' + version,

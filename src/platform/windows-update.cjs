@@ -27,7 +27,8 @@ function readRelease(bytes, publicKey, current) {
   return { version, size, sha256, name, url: 'https://github.com/PROMLEE/promeftp/releases/download/v' + version + '/' + name };
 }
 async function* limited(response, limit) {
-  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit) throw Error('response');
+  if (!response.ok) throw Error('HTTP ' + response.status);
+  if (!response.body || Number(response.headers.get('content-length')) > limit) throw Error('response');
   let count = 0;
   for await (const chunk of response.body) {
     if ((count += chunk.length) > limit) throw Error('size');
@@ -73,8 +74,20 @@ function launch(file) {
     child.once('spawn',()=>{ child.unref(); resolve(); });
   });
 }
+// Use Chromium's system proxy and certificate handling without sending browser cookies.
+function requestUpdate(url, options) {
+  return require('electron').net.fetch(url, { ...options, credentials:'omit' });
+}
+function failureCode(error) {
+  if (/^HTTP [1-5]\d\d$/.test(error?.message)) return error.message;
+  const network = /^net::(ERR_[A-Z0-9_]{1,60})\b/.exec(error?.message);
+  if (network) return network[1];
+  if (error?.name === 'TimeoutError') return 'TIMEOUT';
+  if (['EPERM','EACCES','EBUSY','ENOSPC','ENOENT'].includes(error?.code)) return error.code;
+  return '';
+}
 function createUpdater({ current, publicKey, cache, installed, enabled, persist, prompt, notify, quit,
-                         request = (...args)=>fetch(...args), run = launch }) {
+                         request = requestUpdate, run = launch }) {
   let busy = false, last = null, checking = false, pending, timer, stopped = false, controller;
   let phase = '', percent = 0;
   function schedule() {
@@ -90,11 +103,13 @@ function createUpdater({ current, publicKey, cache, installed, enabled, persist,
     controller = new AbortController();
     const signal = controller.signal;
     const timeout = ms => AbortSignal.any([signal,AbortSignal.timeout(ms)]);
+    let failure = 'Cannot reach the update feed. Check network and proxy settings.';
     try {
       phase = 'checking';
       const chunks = [];
       const response = await request(feed,{signal:timeout(20000),redirect:'error',cache:'no-store'});
       for await (const bytes of limited(response,16384)) chunks.push(bytes);
+      failure = 'The update feed could not be verified.';
       const release = readRelease(Buffer.concat(chunks),publicKey,current);
       last = Date.now();
       pending = false;
@@ -107,7 +122,9 @@ function createUpdater({ current, publicKey, cache, installed, enabled, persist,
         return;
       }
       phase = 'downloading'; percent = 0;
+      failure = 'Could not download or save the installer.';
       const file = await download(release,cache,request,timeout(900000),n=>{percent=n;});
+      failure = 'Could not start the installer.';
       phase = 'ready';
       if (signal.aborted) return;
       if (busy) {
@@ -125,11 +142,16 @@ function createUpdater({ current, publicKey, cache, installed, enabled, persist,
         return;
       }
       // NSIS waits for this PID before writing files. Quit uses normal state and sync flushing.
+      phase = 'launching';
       await run(file);
       stopped = true;
       quit();
-    } catch {
-      if (manual && !signal.aborted) await notify('Update check or verification failed. Please retry.');
+    } catch (error) {
+      if (manual && !signal.aborted) {
+        if (phase === 'verifying' || (phase === 'downloading' && ['size','digest','response'].includes(error.message)))
+          failure = 'Installer verification failed. Installation cancelled.';
+        await notify(failure, failureCode(error));
+      }
     } finally {
       phase = ''; controller = undefined; checking = false;
       schedule();

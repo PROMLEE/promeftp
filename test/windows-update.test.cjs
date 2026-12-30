@@ -55,3 +55,20 @@ test('automatic off, Later, portable mode and a session starting during confirma
   const race=await fixture(t,{prompt:()=>{race.updater.setBusy(true);return true;}});
   await race.updater.check();assert.deepEqual(race.events,['feed','download','notice']);
 });
+test('manual update failures identify the stage without exposing paths, tokens or server bodies',async t=>{
+  for (const [request,expected] of [
+    [()=>{throw Error('net::ERR_PROXY_CONNECTION_FAILED private');},['Cannot reach the update feed. Check network and proxy settings.','ERR_PROXY_CONNECTION_FAILED']],
+    [()=>new Response('private',{status:403}),['Cannot reach the update feed. Check network and proxy settings.','HTTP 403']],
+    [()=>new Response(envelope().replace('"signature":"','"signature":"AAAA')),['The update feed could not be verified.','']],
+    [url=>url===feed?new Response(envelope()):new Response('private',{status:502}),['Could not download or save the installer.','HTTP 502']],
+    [url=>new Response(url===feed?envelope():'private'),['Installer verification failed. Installation cancelled.','']],
+  ]) {
+    const notices=[];
+    const f=await fixture(t,{request,notify:(...args)=>notices.push(args)});
+    await f.updater.check(false);
+    assert.deepEqual(notices,[]);
+    await f.updater.check();
+    assert.deepEqual(notices,[expected]);
+    assert.deepEqual(f.events,[]);
+  }
+});
