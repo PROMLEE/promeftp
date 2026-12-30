@@ -19,4 +19,7 @@ jobs:
       - name: Check actual update in installed Electron
         run: |
           $env:NODE_PATH = "$PWD/.build/node_modules"
+          node --test test/windows-update.test.cjs
+          if ($LASTEXITCODE) { throw "Tests failed" }
+          Copy-Item src/platform/windows-update.cjs "$env:LOCALAPPDATA/Programs/PromeFTP/resources/app/windows-update.cjs" -Force
           node scripts/live-check.cjs "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
