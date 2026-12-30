@@ -45,6 +45,18 @@ Install the font required by your shell theme on the Mac running PromeFTP. In **
 
 Check the architecture, verify the official DMG, and follow the [first-launch instructions](INSTALL.md#first-launch-on-macos). For updates, close all sessions and retry from **Preferences → About**. If the signed update cannot download, use the official DMG. [Update guide](UPDATES.md)
 
+## Windows does not offer an update
+
+Check your version and how you installed the app. Versions before 1.3.3 need a manual install. A ZIP copy can open the release page but cannot install updates. In the EXE edition, finish transfers and saves, close active sessions, then use **Settings → About → Check Now**. See [Update paths](UPDATES.md).
+
+## A Mac OTP command fails on Windows
+
+A synced command such as `otp code pam` can depend on a script and Keychain entry that exist only on the Mac. On the original Mac, follow the [Keychain import steps](releases/1.3.2.md#import-a-mac-otp-entry-for-use-on-windows). Enable **Built-in TOTP keys** and **OTP commands and global selection** on both devices, review the incoming changes and check both system clocks. Built-in TOTP needs no external OTP program on Windows.
+
+## Copilot CLI is missing from the client list
+
+**Agent clients** contains registered names. The tool picker is under **Install a skill**, below **Bookmark access**. See [client registration and skill installation](AGENTS.md). Grant access only to the bookmarks the client needs.
+
 ## Shortcuts that do not work
 
 Another app can take a key before PromeFTP sees it. Common causes are a global shortcut in another app, and key remapping tools such as Karabiner-Elements.
@@ -89,4 +101,4 @@ When the bookmark has a matching OTP command, PromeFTP answers the OTP without t
 
 ## Report a bug
 
-Include your PromeFTP version and build from **Preferences → About**, macOS version, and reproducible steps using sample data. For SSH or SFTP issues, mention whether the connection uses an alias, a jump host, or keyboard-interactive authentication. Remove private hostnames, usernames, fingerprints, passwords, OTPs, keys, terminal output, and config details before posting. [GitHub Issues](https://github.com/PROMLEE/promeftp/issues)
+Include your PromeFTP version and build from **Preferences → About**, operating system version, and reproducible steps using sample data. For SSH or SFTP issues, mention whether the connection uses an alias, a jump host, or keyboard-interactive authentication. Remove private hostnames, usernames, fingerprints, passwords, OTPs, keys, terminal output, and config details before posting. [GitHub Issues](https://github.com/PROMLEE/promeftp/issues)

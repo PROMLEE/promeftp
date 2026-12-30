@@ -2,15 +2,25 @@
 
 MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.3은 macOS 13 이상 Apple Silicon Mac과 Windows x64에서 사용할 수 있습니다.
 
-**1.3.3 Windows x64**은 [Windows 설치 가이드](docs/WINDOWS.md)를 참고하세요. Windows 선택적 기능에서 OpenSSH 클라이언트를 설치하고, [공식 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)에서 설치 파일 또는 ZIP을 받으세요. OTP 명령은 Windows PowerShell에서 실행됩니다. 1.3.3 EXE를 한 번 설치하면 이후 업데이트를 자동으로 내려받습니다. 설정 → 정보에서 확인할 수 있습니다. ZIP은 수동 교체 방식입니다. Windows 설치 파일에는 Authenticode 서명이 없습니다.
-
 [Mac·Windows 클라우드 설정 동기화](docs/CLOUD-SYNC.ko.md) · [다운로드](https://github.com/PROMLEE/promeftp/releases/latest) · [설치 가이드](docs/INSTALL.ko.md) · [사용 가이드](docs/USAGE.ko.md) · [English](README.md)
 
 ![로컬과 원격 샘플 파일을 나란히 보여주는 PromeFTP SFTP 화면](docs/assets/sftp.png)
 
 ## 설치와 첫 실행
 
-1. [공식 GitHub 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)의 **Assets**에서 `PromeFTP-1.3.3-macos-arm64.dmg`를 받습니다.
+[공식 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)에서 운영체제에 맞는 파일을 받고, 같은 이름의 SHA-256 파일로 다운로드를 확인하세요.
+
+### Windows 10 22H2 또는 Windows 11 x64
+
+1. Windows 선택적 기능에서 **OpenSSH 클라이언트**를 설치합니다.
+2. [EXE 설치 파일](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe)을 실행하거나 [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip)의 압축을 풉니다. Windows 배포본에는 Authenticode 서명이 없습니다.
+3. 1.3.3 EXE를 한 번 수동으로 설치하면 이후 업데이트를 자동으로 내려받습니다. **설정 → 정보**에서 업데이트를 확인할 수 있습니다. ZIP은 직접 교체하세요.
+
+Windows에서는 ssh2로 서버에 직접 연결합니다. `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, `RemoteCommand`는 지원하지 않습니다. OTP 명령은 PowerShell에서 실행합니다. [Windows 설치 및 빌드 안내](docs/WINDOWS.md)
+
+### macOS 13 이상 Apple Silicon Mac
+
+1. [Mac용 DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg)를 받습니다.
 2. DMG를 열고 **PromeFTP**를 **Applications** 폴더로 드래그합니다.
 3. Finder의 **응용 프로그램**에서 **PromeFTP**를 실행합니다.
 
@@ -27,7 +37,15 @@ MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.3은 macOS 13 
 
 이 단계는 macOS에서 PromeFTP 실행을 허용하는 절차입니다. SFTP에서 데스크탑·문서·다운로드 같은 로컬 보호 폴더를 열 때는 macOS가 해당 폴더 접근을 따로 물을 수 있습니다.
 
+Mac에서 업데이트하려면 연결을 종료한 뒤 **PromeFTP → 업데이트 확인…**을 선택하세요.
+
+## 첫 연결
+
+Mac에서는 **⌘N**, Windows에서는 **Ctrl+N**을 눌러 호스트를 입력하고 **SSH** 또는 **SFTP**를 선택하세요. 기존 별칭은 사이드바의 **OpenSSH Config**에서 찾을 수 있습니다.
+
 ## 주요 기능
+
+아래 단축키에서 Windows는 ⌘ 대신 Ctrl을 사용합니다.
 
 | 기능 | 사용 방법 |
 | --- | --- |
@@ -37,9 +55,22 @@ MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.3은 macOS 13 
 | 워크스페이스 | 포함할 탭을 골라 저장합니다. 저장한 레이아웃을 열어도 기존 연결은 유지됩니다. |
 | 인증 | 호스트 키 지문을 확인하고 연결별 저장 응답이나 전역 PAM 규칙을 관리합니다. |
 | 설정 | ⌘,로 열어 테마, 글꼴, 무제한 스크롤백, 업데이트, 버전을 확인합니다. |
+| 동기화 | 클라우드 드라이브의 암호화된 폴더를 통해 선택한 설정을 공유합니다. 기본값은 꺼짐입니다. |
 | AI 에이전트 | 클라이언트·북마크별 권한을 부여해 SSH 명령, SFTP 조회, PAM·트리거, 활동 이력을 로컬 CLI에서 사용합니다. |
 
 자세한 조작은 [한국어 사용 가이드](docs/USAGE.ko.md)를 참고하세요. [기능 및 제한](docs/FEATURES.md) · [문제 해결](docs/TROUBLESHOOTING.md) · [1.3.3 릴리스 노트](docs/releases/1.3.3.md)
+
+## AI 에이전트 연결
+
+**설정 → 에이전트**에서 Codex, Claude Code, Cursor, Gemini CLI, GitHub Copilot CLI용 [PromeFTP 스킬](skills/promeftp/SKILL.md)을 사용자 계정 또는 프로젝트 단위로 설치할 수 있습니다. 스킬에는 사용 지침만 담겨 있으며 서버 접근 권한은 별도로 부여합니다.
+
+**에이전트 클라이언트** 목록에는 직접 등록한 이름만 표시됩니다. GitHub Copilot CLI를 찾으려면 **로컬 에이전트 접속 허용**을 켠 뒤 **북마크 접근 권한** 아래, **활동 이력** 바로 위의 **스킬 설치**에서 첫 번째 목록을 여세요. ‘감지됨’ 표시가 없어도 선택할 수 있습니다.
+
+1. **클라이언트 이름**에 원하는 이름을 입력하고 **등록하고 토큰 복사**를 누릅니다.
+2. 한 번만 표시되는 토큰을 앱에 저장하거나 `PROMEFTP_AGENT_TOKEN` 환경 변수로 전달합니다.
+3. 클라이언트와 저장한 북마크를 선택해 필요한 SSH 명령이나 SFTP 경로를 허용합니다. CLI를 사용하는 동안 PromeFTP를 계속 실행해 두세요.
+
+[에이전트 권한 및 인증 안내](docs/AGENTS.md) · [개인정보 및 보안](SECURITY.md) · [오류 신고](https://github.com/PROMLEE/promeftp/issues)
 
 ## 로드맵
 

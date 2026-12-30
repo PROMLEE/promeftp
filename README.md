@@ -3,7 +3,6 @@
   <p><strong>SSH terminals and SFTP file transfers in one workspace on Mac and Windows.</strong></p>
   <p><a href="https://github.com/PROMLEE/promeftp/releases/latest">Download for Mac and Windows</a> · <a href="docs/INSTALL.md">Install</a> · <a href="docs/USAGE.md">User guide</a> · <a href="README.ko.md">한국어</a></p>
   <p>macOS 13+ (Apple Silicon) · Windows x64 · MIT-licensed open source · Stable version 1.3.3</p>
-  <p><a href="docs/WINDOWS.md">Windows installation and build instructions</a></p>
 </div>
 
 ![PromeFTP SFTP workspace showing sample local files on the left and a staging server on the right](docs/assets/sftp.png)
@@ -21,14 +20,24 @@
 | Handle interactive login | Verify host fingerprints, respond to keyboard-interactive prompts, and manage saved answers or global PAM rules. |
 | Make the terminal yours | Pick a font, preview it, set scrollback, open snippets with ⌘P, and manage terminal triggers from the SSH toolbar. |
 | Work with AI agents | Grant local CLI access per client and bookmark, run approved SSH commands, browse authorized SFTP paths, and review activity history. |
+| Sync settings | Share selected settings through an encrypted folder in your own cloud drive. Sync is off by default. |
 
 ## Install and connect
 
-1. Download the **DMG** from [Releases](https://github.com/PROMLEE/promeftp/releases/latest), open it, and drag PromeFTP to **Applications**.
-2. Launch the app. If macOS blocks the first launch, verify the download and follow [Open Anyway](docs/INSTALL.md#first-launch-on-macos). The app uses the persistent PromeFTP signing certificate and has no Apple notarization.
-3. Press **⌘N**, enter a host, and choose **SSH** or **SFTP**. If you already have an alias in `~/.ssh/config`, use **OpenSSH Config** in the sidebar.
+Choose a [1.3.3 release asset](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) and verify it against the matching SHA-256 file.
 
-Upgrading from the beta? Use **PromeFTP → Check for Updates…** after closing active connections. The signed update preserves local settings. [Update guide](docs/UPDATES.md)
+| Platform | Install | Update |
+| --- | --- | --- |
+| macOS 13+, Apple Silicon | Open the [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg) and drag PromeFTP to **Applications**. The app is self-signed and has no Apple notarization. See [first launch](docs/INSTALL.md#first-launch-on-macos) if macOS blocks it. | Close active connections and choose **PromeFTP → Check for Updates…**. [Update guide](docs/UPDATES.md) |
+| Windows 10 22H2 or Windows 11, x64 | Enable **OpenSSH Client** in Windows Optional Features. Run the [EXE installer](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe) or extract the [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip). Windows builds have no Authenticode signature. | Install the 1.3.3 EXE manually once for future automatic downloads. Check **Settings → About** for updates. Replace ZIP builds manually. |
+
+Press **⌘N** on Mac or **Ctrl+N** on Windows, enter a host, and choose **SSH** or **SFTP**. To use an existing alias, open **OpenSSH Config** in the sidebar. Windows supports direct connections through ssh2 and rejects `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, and `RemoteCommand`. See the [Windows guide](docs/WINDOWS.md) for setup and build instructions.
+
+## Connect an AI agent
+
+In **Settings → Agents**, you can install the [PromeFTP skill](skills/promeftp/SKILL.md) for Codex, Claude Code, Cursor, Gemini CLI, or GitHub Copilot CLI for your user account or a single project. Installing the skill gives the agent instructions only.
+
+To grant access, enable local agent access, enter a client name of your choice, and register it. Save the token when shown or pass it through `PROMEFTP_AGENT_TOKEN`. Select the client and a saved bookmark, then grant the SSH commands or SFTP paths it needs. Keep PromeFTP running while the CLI connects. See the [agent guide](docs/AGENTS.md) for permissions, authentication, and activity history.
 
 ## Documentation
 
@@ -44,6 +53,8 @@ Upgrading from the beta? Use **PromeFTP → Check for Updates…** after closing
 | [Documentation index](llms.txt) | Find canonical plain-text and Markdown sources for assistants. |
 
 ## Keyboard shortcuts
+
+On Windows, use Ctrl in place of ⌘ and Shift for ⇧.
 
 | Keys | Action |
 | --- | --- |
@@ -62,4 +73,4 @@ See [TODO.md](TODO.md) for planned work.
 
 ## License
 
-PromeFTP is open-source software under the [MIT License](LICENSE). Copyright © 2026 Promlee. The application source code is published in this repository. MIT permits personal and commercial use, modification, and redistribution when its copyright and permission notice are included. Third-party components have separate terms; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+PromeFTP is open-source software under the [MIT License](LICENSE). Copyright © 2026 Promlee. The application source code is published in this repository. MIT permits personal and commercial use, modification, and redistribution when its copyright and permission notice are included. Third-party components have separate terms. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

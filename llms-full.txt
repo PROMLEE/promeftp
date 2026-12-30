@@ -1,14 +1,12 @@
 # PromeFTP 1.3.3 documentation
 
-Windows x64 and macOS support encrypted settings sync and built-in TOTP. See docs/WINDOWS.md for Windows installation and restrictions. The installation steps below cover macOS.
-
 --- README.md ---
 
 <div align="center">
   <h1>PromeFTP</h1>
   <p><strong>SSH terminals and SFTP file transfers in one workspace on Mac and Windows.</strong></p>
   <p><a href="https://github.com/PROMLEE/promeftp/releases/latest">Download for Mac and Windows</a> · <a href="docs/INSTALL.md">Install</a> · <a href="docs/USAGE.md">User guide</a> · <a href="README.ko.md">한국어</a></p>
-  <p>macOS 13+ (Apple Silicon) · Windows x64 · Version 1.3.3</p>
+  <p>macOS 13+ (Apple Silicon) · Windows x64 · MIT-licensed open source · Stable version 1.3.3</p>
 </div>
 
 ![PromeFTP SFTP workspace showing sample local files on the left and a staging server on the right](docs/assets/sftp.png)
@@ -20,19 +18,30 @@ Windows x64 and macOS support encrypted settings sync and built-in TOTP. See doc
 | Task | How PromeFTP handles it |
 | --- | --- |
 | Work across hosts | Keep SSH sessions in tabs, split right or down, and drag live panes into another layout. |
-| Transfer files | Drag from Local to Remote or back. Split the remote area to copy between servers through your Mac. |
+| Transfer files | Drag files between panes, track work in Transfers, and compare folders before queueing selected files. |
 | Reuse OpenSSH settings | Search aliases and see the resolved destination, user, and port. Override individual values for a connection. |
 | Organize repeat work | Keep bookmarks in folders, reopen recent hosts from History, and save selected tabs and pane layouts as a workspace. |
 | Handle interactive login | Verify host fingerprints, respond to keyboard-interactive prompts, and manage saved answers or global PAM rules. |
 | Make the terminal yours | Pick a font, preview it, set scrollback, open snippets with ⌘P, and manage terminal triggers from the SSH toolbar. |
+| Work with AI agents | Grant local CLI access per client and bookmark, run approved SSH commands, browse authorized SFTP paths, and review activity history. |
+| Sync settings | Share selected settings through an encrypted folder in your own cloud drive. Sync is off by default. |
 
 ## Install and connect
 
-1. Download the **DMG** from [Releases](https://github.com/PROMLEE/promeftp/releases/latest), open it, and drag PromeFTP to **Applications**.
-2. Launch the app. If macOS blocks the first launch, verify the download and follow [Open Anyway](docs/INSTALL.md#first-launch-on-macos). The app uses the persistent PromeFTP signing certificate and has no Apple notarization.
-3. Press **⌘N**, enter a host, and choose **SSH** or **SFTP**. If you already have an alias in `~/.ssh/config`, use **OpenSSH Config** in the sidebar.
+Choose a [1.3.3 release asset](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) and verify it against the matching SHA-256 file.
 
-Upgrading from the beta? Use **PromeFTP → Check for Updates…** after closing active connections. The signed update preserves local settings. [Update guide](docs/UPDATES.md)
+| Platform | Install | Update |
+| --- | --- | --- |
+| macOS 13+, Apple Silicon | Open the [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg) and drag PromeFTP to **Applications**. The app is self-signed and has no Apple notarization. See [first launch](docs/INSTALL.md#first-launch-on-macos) if macOS blocks it. | Close active connections and choose **PromeFTP → Check for Updates…**. [Update guide](docs/UPDATES.md) |
+| Windows 10 22H2 or Windows 11, x64 | Enable **OpenSSH Client** in Windows Optional Features. Run the [EXE installer](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe) or extract the [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip). Windows builds have no Authenticode signature. | Install the 1.3.3 EXE manually once for future automatic downloads. Check **Settings → About** for updates. Replace ZIP builds manually. |
+
+Press **⌘N** on Mac or **Ctrl+N** on Windows, enter a host, and choose **SSH** or **SFTP**. To use an existing alias, open **OpenSSH Config** in the sidebar. Windows supports direct connections through ssh2 and rejects `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, and `RemoteCommand`. See the [Windows guide](docs/WINDOWS.md) for setup and build instructions.
+
+## Connect an AI agent
+
+In **Settings → Agents**, you can install the [PromeFTP skill](skills/promeftp/SKILL.md) for Codex, Claude Code, Cursor, Gemini CLI, or GitHub Copilot CLI for your user account or a single project. Installing the skill gives the agent instructions only.
+
+To grant access, enable local agent access, enter a client name of your choice, and register it. Save the token when shown or pass it through `PROMEFTP_AGENT_TOKEN`. Select the client and a saved bookmark, then grant the SSH commands or SFTP paths it needs. Keep PromeFTP running while the CLI connects. See the [agent guide](docs/AGENTS.md) for permissions, authentication, and activity history.
 
 ## Documentation
 
@@ -49,6 +58,8 @@ Upgrading from the beta? Use **PromeFTP → Check for Updates…** after closing
 
 ## Keyboard shortcuts
 
+On Windows, use Ctrl in place of ⌘ and Shift for ⇧.
+
 | Keys | Action |
 | --- | --- |
 | ⌘N / ⌘T | New host / local login shell |
@@ -64,23 +75,31 @@ See **Preferences → Shortcuts** for the complete list. Report ordinary bugs th
 
 See [TODO.md](TODO.md) for planned work.
 
+## License
+
+PromeFTP is open-source software under the [MIT License](LICENSE). Copyright © 2026 Promlee. The application source code is published in this repository. MIT permits personal and commercial use, modification, and redistribution when its copyright and permission notice are included. Third-party components have separate terms. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 --- docs/INSTALL.md ---
 
 # Install and update PromeFTP
 
-PromeFTP 1.3.3 requires macOS 13 or later on an Apple Silicon Mac. [GitHub release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)
+For Windows x64, see the [Windows guide](WINDOWS.md).
+
+PromeFTP 1.3.3 for Mac requires macOS 13 or later on an Apple Silicon Mac. [GitHub release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)
 
 ## Install
 
+Use the DMG for a manual installation. Sparkle uses `PromeFTP-1.3.3-macos-arm64.zip` for in-app updates.
+
 1. Download `PromeFTP-1.3.3-macos-arm64.dmg` from Assets. The matching `.sha256` file is available on the same release.
-2. Open the DMG and drag **PromeFTP** into **Applications**. Eject the disk image.
-3. Launch PromeFTP from Applications.
+2. To verify the download, save both files in the same folder and run this command there. Continue only if the result is `OK`.
 
-To verify the download, put the DMG and its checksum file in the same folder and run the following from that folder.
+   ```sh
+   shasum -a 256 -c PromeFTP-1.3.3-macos-arm64.dmg.sha256
+   ```
 
-```sh
-shasum -a 256 -c PromeFTP-1.3.3-macos-arm64.dmg.sha256
-```
+3. Open the DMG and drag **PromeFTP** into **Applications**. Eject the disk image.
+4. Launch PromeFTP from Applications.
 
 ## First launch on macOS
 
@@ -102,23 +121,78 @@ Version 0.0.9 can upgrade to 1.3.3 through its existing feed. Versions 1.0.0 and
 
 For update behavior and signature details, see [PromeFTP updates](UPDATES.md). If launch or download still fails, see [Troubleshooting](TROUBLESHOOTING.md#macos-blocks-launch-or-the-update-does-not-appear).
 
+--- docs/WINDOWS.md ---
+
+# PromeFTP 1.3.3 · Windows x64
+
+Use Windows 10 (22H2) or Windows 11 x64 with the Windows OpenSSH Client optional feature installed. PromeFTP calls System32/OpenSSH/ssh.exe for configuration and ssh-keygen.exe for known hosts. Install the optional feature from Windows Settings if either command is missing.
+
+## Install
+
+Choose one package from the [1.3.3 release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) and download its matching `.sha256` file.
+
+| Package | File | Updates |
+| --- | --- | --- |
+| Per-user installer | `PromeFTP-1.3.3-windows-x64-setup.exe` | In-app at the default location |
+| Portable ZIP | `PromeFTP-1.3.3-windows-x64.zip` | Manual replacement |
+
+Windows builds have no Authenticode signature. In PowerShell, open the download folder and run the following check. For the portable package, set `$file` to the ZIP filename instead.
+
+```powershell
+$file = 'PromeFTP-1.3.3-windows-x64-setup.exe'
+$expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
+(Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected
+```
+
+Continue only if the result is `True`. Quit any older version before installing.
+
+- Run the installer for your Windows account and open PromeFTP from Start. Keep the default location (`%LOCALAPPDATA%\Programs\PromeFTP`) to enable future in-app updates.
+- For the portable package, extract the entire ZIP and run `PromeFTP.exe` from its folder. Both builds use the same Windows profile.
+
+## Update
+
+The default per-user installation checks for updates 15 seconds after launch and every six hours. In **Settings → About**, turn off **Download updates automatically** or use **Check Now**. The updater verifies the Ed25519 signature of the Windows manifest and checks the installer size and SHA-256 digest. It rejects older releases.
+
+Choose **Install and restart** when ready. Finish SSH, SFTP, local or agent sessions, transfers and pending saves first. **Later** leaves the downloaded installer in the local cache for the next check. The installer waits for PromeFTP to exit before replacing files and starting the app again. The profile directory remains separate.
+
+For a ZIP or nonstandard location, **Check Now** offers a link to the release page when a newer version exists. Replace the extracted folder manually. The Mac edition continues to use Sparkle.
+
+## Connections and agents
+
+- Use direct SSH or SFTP bookmarks. HostName, User, Port and IdentityFile come from Windows OpenSSH configuration. The SSH transport is ssh2. ProxyJump, ProxyCommand, HostKeyAlias and RemoteCommand are rejected. The Windows backend does not reproduce all OpenSSH policy directives, external agents, hardware keys or keychain integration.
+- Local terminals open Windows PowerShell. Built-in TOTP accepts a Base32 secret or a TOTP provisioning URI in Settings → Authentication. Select **Built-in TOTP keys** on both devices to share keys through encrypted sync. **OTP commands and global selection** also shares the default choice. External OTP commands use Windows PowerShell without loading a profile. Provide the full command path if necessary and print only the current code on the final line. Set the global default under Settings → Authentication.
+- Choose an agent and folder under Settings → Agents. A new bookmark saved to that folder receives the configured grant. Review the grant before enabling saved authentication. Existing bookmarks and moves do not receive new grants.
+- Use the CLI path shown in Settings. The default PowerShell invocation is `& "$env:LOCALAPPDATA\Programs\PromeFTP\bin\promeftp.exe" profiles list --json`. The CLI uses a local named pipe. Saved CLI tokens and profile data are encrypted for the signed-in Windows account. Processes running as that user may access them. Uninstalling leaves profile data under %APPDATA%\PromeFTP.
+- Ctrl replaces Command for app shortcuts. Ctrl+C without a terminal selection sends an interrupt. In file panes, use drive paths such as C:/Users or select a folder using the picker.
+
+## Build
+
+Install Node 24, Go, NSIS and Windows OpenSSH Client. Add makensis to PATH. Run `npm ci --ignore-scripts` and `npm run build:windows`. Output goes to dist/windows-1.3.3. The same script runs on macOS with Go, makensis, unzip and zip. The Windows desktop workflow installs the package in a fresh Windows runner and exercises the GUI bridge and CLI.
+
 --- docs/UPDATES.md ---
 
-# PromeFTP updates
+# Updating PromeFTP
 
-| Starting point | Update path |
+[Download 1.3.3](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) · [Release notes](releases/1.3.3.md) · [Mac installation](INSTALL.md) · [Windows installation](WINDOWS.md)
+
+| Current installation | Next step |
 | --- | --- |
-| 0.0.9 beta | Use **PromeFTP → Check for Updates…**. Its beta feed offers 1.3.3. |
-| 1.0.0 or later (stable) | Use **PromeFTP → Check for Updates…** or **Preferences → About**. Stable feed offers 1.3.3. |
-| Fresh or manual install | Download the Apple Silicon DMG, verify its checksum, and replace PromeFTP in Applications after quitting. |
+| Mac, Apple Silicon | Finish active work and choose **PromeFTP → Check for Updates…**. If the update fails, quit and replace the app in Applications using the verified DMG. |
+| Windows x64, before 1.3.3 | Quit and run the 1.3.3 setup EXE manually once to enable in-app updates. |
+| Windows x64, installed with the 1.3.3 EXE | Choose **Settings → About → Check Now** or leave automatic downloads enabled. |
+| Windows x64, extracted ZIP | A manual check can open the release page. Download and extract the new ZIP manually or switch to the installer. |
 
-## Manual and automatic updates
+## Windows
 
-Close active SSH, SFTP, and local shell sessions before checking manually. Enable **Install updates automatically** in Preferences if you want Sparkle to check and download on your behalf. It is off by default on a fresh install. Installation is deferred when sessions or pending writes would be interrupted. A ready update can install when the app quits.
+The installed app checks shortly after launch and every six hours when automatic downloads are enabled. Change this setting under **Settings → About**. PromeFTP verifies the signed Windows manifest and checks the downloaded installer's SHA-256 digest. The EXE has no Authenticode signature.
 
-## How the release is verified
+Finish transfers, close active sessions and let pending saves complete. PromeFTP delays the prompt while busy. Choose **Install and restart** to let the installer update the app after it exits, or **Later** to keep working.
 
-Sparkle validates the signed appcast and the ZIP archive with the PromeFTP update key. The bundle uses a separate, persistent macOS signing certificate. The public SHA-256 files let you verify manual downloads. Signing and Apple notarization are separate, so macOS can still require explicit first-launch approval. [Install guide](INSTALL.md) · [1.3.3 release notes](releases/1.3.3.md)
+## macOS
+
+Both stable and beta feeds offer 1.3.3. **Install updates automatically** is off by default on a fresh Mac install. Enable it to let Sparkle check and download updates. A ready update can install on quit once sessions and pending writes have finished.
+
+Sparkle validates the signed appcast and ZIP archive. The app uses a separate project signing certificate and has no Apple notarization. For a manual download, verify the DMG against its matching SHA-256 file before following the [first-launch instructions](INSTALL.md#first-launch-on-macos).
 
 --- docs/USAGE.md ---
 
@@ -126,101 +200,308 @@ Sparkle validates the signed appcast and the ZIP archive with the PromeFTP updat
 
 [Install](INSTALL.md) · [Features and limits](FEATURES.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
+This guide covers 1.3.3 on Apple Silicon Macs and Windows x64. For shortcuts shown with ⌘, use Ctrl on Windows. Check **Preferences → Shortcuts** for your bindings.
+
 ## Start with one host
 
 1. Press **⌘N** and set a hostname, username, and port if your server uses a nondefault port.
 2. Choose **SSH** to open a terminal. Choose **SFTP** to open a local and a remote browser.
 3. Use the bookmark button if you will return to this host. An authenticated connection also appears in **History**.
 
-For a command such as `ssh -p 2222 user@host`, enter `2222` in the connection's **Port** field (or use the local terminal with the full command). Enter an account password in the connection form before choosing **SSH** or **SFTP**. Select **Remember password** to save it after authentication succeeds. The entered value stays in the form, and the status reports whether it was saved. If SSH asks for the password again, the original entry is kept in the form but won't be saved. To save a corrected password, enter it in the connection form and connect again. The password is stored as plain text in the local profile file, protected only by macOS user file permissions. It is kept separately from bookmarks and workspaces. Leave the field empty to use a saved password, or use **Forget saved** to remove it. PAM or keyboard-interactive questions appear in PromeFTP's authentication prompt.
+For a command such as `ssh -p 2222 user@host`, enter `2222` in the connection's **Port** field (or use the local terminal with the full command). Enter an account password in the connection form before choosing **SSH** or **SFTP**. Select **Remember password** to save it after authentication succeeds. The entered value stays in the form, and the status reports whether it was saved. If SSH asks for the password again, the original entry is kept in the form but won't be saved. To save a corrected password, enter it in the connection form and connect again. macOS stores passwords in plain text in `profiles.json` with user-only file permissions. Windows encrypts `profiles.dat` using Electron safeStorage. It is kept separately from bookmarks and workspaces. Leave the field empty to use a saved password, or use **Forget saved** to remove it. PAM or keyboard-interactive questions appear in PromeFTP's authentication prompt.
 The same account password can answer up to three identical OpenSSH password prompts during one connection. A different PAM question still needs its own response.
 
-If an SSH or SFTP connection drops, choose **Reconnect** in that pane's status line. PromeFTP reuses the pane and connection settings; authentication may be requested again. A local shell that exits is not a remote session and cannot be reconnected.
+If an SSH or SFTP connection drops, choose **Reconnect** in that pane's status line. PromeFTP reuses the pane and connection settings; authentication may be requested again. A pane that hangs in any state (connecting, waiting for a reply, or unresponsive) can be restarted at any time with **Force Reconnect** from its right-click menu or ⌘⇧R; only that pane restarts, and it asks first if a connected shell or running transfer would end. A local shell that exits is not a remote session and cannot be reconnected.
 
 ## Connect and organize hosts
 
 Choose a bookmark or use **+** to create a connection. Set a display name, hostname or IP, and optional user, port, or identity file. Choose **SSH** or **SFTP**. **Save Changes** updates the selected bookmark; **Save as New Bookmark** always creates a separate bookmark. Use the sidebar’s **Bookmarks** tab to create folders, drag bookmarks into folders, or open, duplicate, copy the name of, and delete them from the context menu. Drag a folder by its name to change the folder order, and drag a bookmark above or below another one to place it there, in the same folder or another. The order is saved, stays after restarting, and appears in every window. **History** records successful connections and keeps the latest entry per alias within each config file.
 
-Open **OpenSSH Config** from the sidebar or Preferences. Search aliases, move with the arrow keys, and press Return. Register another config file, then use **Edit directives** to add, change, or remove global settings, `Host` sections, and their directives in the app. `Match` sections and comments are preserved. Selecting an alias fills **Name** with the alias and **Hostname / IP**, **User**, **Port**, and **Key** with resolved values in editable fields while retaining the alias for OpenSSH rules. Edit any value directly if needed. Choose **Use address** to move the resolved address into the connection field. Clear a value to use the OpenSSH setting again. PromeFTP follows OpenSSH’s settings for keys, known hosts, jump hosts, and proxy commands. The app disables port forwarding.
+Open **OpenSSH Config** from the sidebar or Preferences. Search aliases, move with the arrow keys, and press Return. Register another config file, then use **Edit directives** to add, change, or remove global settings, `Host` sections, and their directives in the app. `Match` sections and comments are preserved. Selecting an alias fills **Name** with the alias and **Hostname / IP**, **User**, **Port**, and **Key** with resolved values in editable fields while retaining the alias for OpenSSH rules. Edit any value directly if needed. Choose **Use address** to move the resolved address into the connection field. Clear a value to use the OpenSSH setting again. On macOS, PromeFTP follows OpenSSH’s settings for keys, known hosts, jump hosts, and proxy commands. Windows requires the OpenSSH Client to resolve configuration and uses ssh2 for direct connections. Use a bookmark without `ProxyJump`, `ProxyCommand`, `HostKeyAlias` or `RemoteCommand` on Windows. Port forwarding is disabled.
 
 If a server reports `no matching key exchange method found`, PromeFTP offers **Configure SSH**. The editor opens a matching `Host` section. **Add KEX compatibility** adds the offered SHA-1 algorithm only to that host; save the config and reconnect. The algorithm is appended to OpenSSH’s defaults where possible, so stronger algorithms remain preferred. Legacy SHA-1 algorithms are weaker and should be enabled only for servers that require them.
 
-Only a configured identity file that exists on this Mac is copied into the **Key** field. If OpenSSH reports a missing default key such as `~/.ssh/id_rsa`, the field stays empty and OpenSSH can continue with its configured identities or agent. Correct the path in SSH config if that file is meant to be used.
+Only a configured identity file that exists on this computer is copied into the **Key** field. If OpenSSH reports a missing default key such as `~/.ssh/id_rsa`, the field stays empty and OpenSSH can continue with its configured identities or agent. Correct the path in SSH config if that file is meant to be used.
 
 When a gateway login contains multiple `@` characters, **Split address** separates the destination at the last `@` and preserves the rest as the username. Use the format your gateway administrator provides.
 
 ## SSH and terminal settings
 
-Use **⌘T** for a local login shell. Remote SSH uses the account’s shell and server-side configuration. A Zsh account loads its own Oh My Zsh configuration when installed and configured. Install a compatible font on your Mac to render its prompt glyphs.
+Use **⌘T** for a local login shell on macOS or Windows PowerShell on Windows. Remote SSH uses the account’s shell and server-side configuration. A Zsh account loads its own Oh My Zsh configuration when installed and configured. Install a compatible font on your computer to render its prompt glyphs.
 
-Open **Preferences → Terminal** to choose System Monospace, select an installed macOS font family, or enter a custom family, preview it, set size, adjust terminal opacity, and configure Option as Meta. Lower opacity reveals the desktop wallpaper through the active terminal. Scrollback defaults to 20,000 lines. **Unlimited scrollback** keeps output in memory for the current session without a configured line limit. Long sessions can use substantial memory, and xterm.js imposes its own buffer ceiling. Enabling it cannot restore already discarded output. **Clear Buffer** keeps the current cursor line. Use **⌘F** to search output and **⌘+**, **⌘−**, or **⌘0** to change text size.
+Open **Preferences → Terminal** to choose System Monospace, select an installed font family, or enter a custom family, preview it, set size, adjust terminal opacity, and configure Option as Meta on macOS. Lower opacity reveals the desktop wallpaper through the active terminal. Scrollback defaults to 20,000 lines. **Unlimited scrollback** keeps output in memory for the current session without a configured line limit. Long sessions can use substantial memory, and xterm.js imposes its own buffer ceiling. Enabling it cannot restore already discarded output. **Clear Buffer** keeps the current cursor line. Use **⌘F** to search output, **Copy Screen** in the pane toolbar or terminal menu to copy the rows on screen (what you scrolled to), **Copy All Output** in the terminal menu to copy the whole buffer, and **⌘+**, **⌘−**, or **⌘0** to change text size.
 
-Open **Snippets** from the sidebar to manage saved commands. Use the pencil button to edit a saved snippet and **Save Changes** to replace it. Save a command for all terminals or **This connection**, then search and press Return to paste it. Review the command in the terminal before running it. **⌘P** opens Snippets. Terminal Triggers open from their SSH toolbar button. **Preferences → Shortcuts** lists the available bindings.
+Open **Snippets** from the sidebar to manage saved commands. Use the pencil button to edit a saved snippet and **Save Changes** to replace it. Save a command for all terminals or **This connection**, then search and press Return to paste it. Review the command in the terminal before running it. **⌘P** (or **⌘⇧P**) opens Snippets in the focused terminal, including while a non-Latin input source such as Korean is active. Terminal Triggers open from their toolbar button. **Preferences → Shortcuts** lists the available bindings.
+
+See [Agent setup](AGENTS.md) to give a local AI agent access to selected bookmarks. Agent access is off by default. SFTP listing and downloads are separate grants; SSH commands run with the remote account's permissions.
+
+For a selected client, **Automatic access for new bookmarks** applies when you create a bookmark in the chosen folder. Manage existing grants under **Bookmark access**.
+
+In the one-time token window, choose **Save for installed skills** to let the CLI read a local token automatically. macOS stores it in a plain-text `0600` file. Windows protects it with the Windows user account. The token is never written into skill files. **Forget saved token** removes it, and revoking its client also removes it. Otherwise, choose **Copy Token** and provide it to your agent runtime as `PROMEFTP_AGENT_TOKEN`. PromeFTP cannot show the token after the window closes. The clipboard does not clear on a timer.
 
 ## Terminal triggers
 
 Select text in a local or SSH terminal, then right-click and choose **Create Trigger from Selection…**. PromeFTP turns the selection into an RE2 pattern by escaping punctuation and representing line breaks with `\n`. Edit the pattern if you want to match a variable part of the output. Use **This connection** to apply the rule to terminals opened with the same connection, or **All sessions** to share it across terminals.
 
-Triggers watch new output after authentication, including prompts without a final newline. For each trigger, choose **Notify only**, **Ask me for input**, or **Send saved response**. Ask mode shows a single-line input field in the matching terminal pane. Send mode accepts multiple lines and sends Return after each line when the pattern matches. Use the trigger toggle in the manager popup to pause or resume a rule. Choose **This connection** or **All sessions** as the scope. A match appears in the pane's **Triggers** activity. Open the manager with the trigger button next to Snippets or from the terminal context menu; selected text pre-fills the pattern. Rules are stored locally. Recent matches belong to the open pane.
+Triggers watch new output after authentication, including prompts without a final newline. For each trigger, choose **Notify only**, **Ask me for input**, or **Send saved response**. Ask mode shows a single-line input field in the matching terminal pane. Send mode accepts multiple lines and sends Return after each line when the pattern matches, including on completed lines such as login banners. Test patterns with **Notify only** first. A printed file can also trigger a response. Use the trigger toggle in the manager popup to pause or resume a rule. Choose **This connection** or **All sessions** as the scope. A match appears in the pane's **Triggers** activity. Open the manager with the trigger button next to Snippets or from the terminal context menu; selected text pre-fills the pattern. Rules are stored locally. Recent matches belong to the open pane.
 
 ## SFTP
 
 ![Local and remote SFTP file browsers with sample files](assets/sftp.png)
 
-The left panel opens your local home directory. The remote panel opens the server’s initial directory after authentication. Click a breadcrumb or the blank part of the path bar to navigate. Use the star to save the current folder, the bookmark button to open saved folders, and the clock for recent paths. Local favorites are shared across local panels; remote favorites are saved per connection on this Mac. The tree button opens folder navigation, and **..** moves to the parent folder. The mouse Back and Forward buttons revisit paths in the panel under the pointer; local and remote histories are separate. Hidden files show by default. Add folders from either local or remote toolbar; use **Refresh** or a folder’s context menu to refresh it. Shift selects a range and ⌘ adds or removes individual selections. Click unused space in a file list to clear its selection.
+The left panel opens your local home directory. The remote panel opens the server’s initial directory after authentication. Click a breadcrumb or the blank part of the path bar to navigate. Use the star to save the current folder, the bookmark button to open saved folders, and the clock for recent paths. Local favorites are shared across local panels; remote favorites are saved per connection on this computer. Right-click a favorite to rename it, change its color (gray by default), or edit its path; a favorite folder shows its color as a bar in the file list and the folder tree. The tree button opens folder navigation. When the tree is open, it opens the current folder's branch and scrolls to it; the **Show current folder in tree** button at the top of the tree does the same and also moves keyboard focus there. **..** moves to the parent folder. The mouse Back and Forward buttons revisit paths in the panel under the pointer; local and remote histories are separate. Hidden files show by default. Add folders from either local or remote toolbar; use **Refresh** or a folder’s context menu to refresh it. Shift selects a range and ⌘ adds or removes individual selections. Click unused space in a file list to clear its selection.
 
-Press **⌘F** or the magnifier in a panel to filter the folder on screen by name. Every word must appear in the name, case does not matter, and `*` or `?` match a whole name, as in `*.log`. The count shows how many items match. Esc clears the filter, and Esc again closes it. Opening another folder clears it. The filter only hides rows; it does not search subfolders.
+Press **⌘F** or the magnifier in a panel to filter the folder on screen by name. Every word must appear in the name, case does not matter, and `*` or `?` match a whole name, as in `*.log`. The count shows how many items match. Esc clears the filter, and Esc again closes it. The filter stays when you open another folder, and it applies to that folder's rows. The filter only hides rows; it does not search subfolders.
 
 Each panel shows its most used buttons. The others are in the **More** menu (…). To choose the buttons, right-click a panel's title bar and check or uncheck them, or choose **Customize Toolbar…** from the More menu to also change their order. Local and remote panels each have their own setting, and every panel of that kind follows it. **Restore Defaults** brings back the original set. By default, new folders, splits, hidden files and folder comparison are in the More menu; splits are also in the right-click menu of a local panel's empty space.
 
-Each panel can show size, modification time, and file type beside each item. Use the column chooser or right-click a heading to show or hide optional columns. Select a column heading to sort by it; select the same heading again to reverse the order. Folders stay grouped before files. Right-click a file for actions: local files can be opened, edited in the default text editor, revealed in Finder, copied, renamed, moved to Trash, or inspected. Remote files can be downloaded, edited in the default text editor and uploaded back after you close the editor app, renamed, deleted, or inspected. Right-click a file or folder and choose **Copy Path** to copy its full path.
+Each panel can show size, modification time, and file type beside each item. Use the column chooser or right-click a heading to show or hide optional columns. Select a column heading to sort by it; select the same heading again to reverse the order. Folders stay grouped before files. Right-click a file for actions: local files can be opened, edited in the text editor (Notepad on Windows), revealed in Finder or File Explorer, copied, renamed, moved to Trash, or inspected. Remote files can be downloaded, edited in the text editor (Notepad on Windows) and uploaded back after you close the editor app, renamed, deleted, or inspected. Right-click a file or folder and choose **Copy Path** to copy its full path.
 
-Drag a selection to another panel or use the transfer arrows. Split the remote area to open more remote connections with one shared local browser. Drag between remote panels in the same tab to copy through a temporary directory on your Mac. The source stays in place. File operations reuse the authenticated SFTP connection. A new connection or reconnect can require authentication again.
+Drag a selection to another panel or use the transfer arrows. Split the remote area to open more remote connections with one shared local browser. Drag between remote panels in the same tab to copy through a temporary directory on your computer. The source stays in place. File operations reuse the authenticated SFTP connection. A new connection or reconnect can require authentication again.
 
-When uploading to an existing remote file, choose **Skip** or **Replace**. Replacement happens after the new file has transferred. The server may reject the replacement. Existing folders and download targets are protected from overwrite. The connection status displays transfer progress and errors.
+When uploading to an existing remote file, choose **Skip**, **Replace**, **Keep Both** or **Replace if Newer**. Replacement happens after the new file has transferred. The server may reject the replacement. Replace if Newer skips files when either timestamp is missing or both fall in the same second. The connection status displays transfer progress and errors.
 
 ## Tabs, splits, and workspaces
 
-Use the tab menu to name, color, or group a tab. Right-click a group label to rename it or ungroup its tabs. Use the compact group selector at the right of the tab bar to show all tabs, ungrouped tabs, or only one named group. Return saves an edited name and Escape cancels. Drag tabs to reorder or group them. Drop a terminal on an edge to split it. Use the pane handle to move a live pane, or use **⌘D** and **⌘⇧D** to open a new connection to the right or below. The split picker starts with **New Connection**, followed by searchable saved hosts and aliases.
+Right-click a tab to rename it, group it, or color it. **Tab Color…** opens a swatch dialog with Default, 12 colors, and a custom color swatch. **Workspace Color…** (shown for a tab in a workspace) opens the same dialog and applies the color to every tab in that workspace. Right-click a group label to rename it or ungroup its tabs. Use the compact group selector at the right of the tab bar to show all tabs, ungrouped tabs, or only one named group. Return saves an edited name and Escape cancels. Drag tabs to reorder or group them. Drop a terminal on an edge to split it. Use the pane handle to move a live pane, or use **⌘D** and **⌘⇧D** to open a new connection to the right or below. The split picker starts with **New Connection**, followed by searchable saved hosts and aliases.
 
-Choose **Workspaces** in the sidebar to filter and open saved layouts. Select the **+** button there (or the Workspaces button in the title bar) and select tabs or an entire tab group before saving. A workspace stores tab names, groups, colors, order, pane sizes and directions, connection settings, and SFTP paths. Opening a saved workspace appends its layout while your current connections continue running. Restored connections authenticate again. Terminal output and running processes are outside the saved layout. To replace a saved layout, delete it and save a new one. Right-click a tab and select **Duplicate Tab** to reopen its pane layout and connections.
+Choose **Workspaces** in the sidebar to filter and open saved layouts. Select the **+** button there (or the Workspaces button in the title bar) and select tabs or an entire tab group before saving. A workspace stores tab names, groups, colors, order, pane sizes and directions, connection settings, and SFTP paths. Opening a saved workspace appends its layout while your current connections continue running, and its tabs open as one tab group named after the workspace. Group saved workspaces into folders from the **+** folder button: right-click a folder to rename or remove it (removing it moves its workspaces to the top level), drag a workspace onto a folder, or right-click a workspace and choose **Move to**. Restored connections authenticate again. Terminal output and running processes are outside the saved layout. Right-click a workspace and choose **Update with Open Tabs…** to replace the snapshot, or enable **Auto-Update** to track changes in the linked window. Right-click a tab and select **Duplicate Tab** to reopen its pane layout and connections.
 
 ## Host keys and PAM
 
-**Preferences → Authentication** controls OpenSSH Keychain access and whether saved PAM answers are loaded. PromeFTP stores newly saved SSH passwords and PAM answers as plain text in its local profile file, protected by macOS user file permissions only. Anyone with access to your account or a copy of that file can read them. Older encrypted values are converted when first used; that one-time migration may ask for Keychain access. OpenSSH identities, agents, and external jump-host configurations may independently use Keychain.
+**Preferences → Authentication** controls whether saved PAM answers are loaded. On macOS it also controls OpenSSH Keychain access. On macOS, PromeFTP stores newly saved SSH passwords and PAM answers as plain text in its local profile file, protected by macOS user file permissions only. Anyone with access to your account or a copy of that file can read them. Older encrypted values are converted when first used; that one-time migration may ask for Keychain access. OpenSSH identities, agents, and external jump-host configurations may independently use Keychain.
 
-When OpenSSH requests host verification, compare the displayed fingerprint with one supplied by your administrator before trusting it. **Don’t ask again for this server, even if its key changes** remembers the address and port. PromeFTP then accepts that server's key without asking, even when the key differs from the one you trusted, and the tab shows that a changed key was accepted. Leave it unchecked to verify each new key yourself. A changed key can be a sign of a man-in-the-middle attack. If `~/.ssh/known_hosts` still holds an older key for the server, OpenSSH itself stops the connection before PromeFTP is asked.
+When OpenSSH requests host verification, compare the displayed fingerprint with one supplied by your administrator before trusting it. **Don’t ask again for this server, even if its key changes** remembers the address and port. PromeFTP then accepts that server's key without asking, even when the key differs from the one you trusted, and the tab shows that a changed key was accepted. Leave it unchecked to verify each new key yourself. A changed key can be a sign of a man-in-the-middle attack. On macOS, if `~/.ssh/known_hosts` still holds an older key for the server, OpenSSH itself stops the connection before PromeFTP is asked.
 
 OpenSSH keyboard-interactive authentication can show password, OTP, or other PAM questions. Respond when the input appears. **Save answer** stores a reusable response after successful authentication. Its checkbox remembers your last choice. In **Preferences → Authentication**, manage saved answers, control whether they send automatically, or move an answer to **Global PAM Rules**. Turn off **Send saved answers automatically** if you want to review a filled response before sending.
 
 Global rules use exact questions or RE2 regular expressions. For example, `^Password:$` matches that whole prompt, and `\n` matches a line break inside a question. Rules send a fixed reply once per matching question per connection. Connection-specific rules and saved replies take priority. Use global rules only for answers appropriate across the hosts you connect to. Leave one-time codes unsaved. **Authentication Activity** shows the question, time, and rule source for automatic replies.
 
+## Built-in TOTP and OTP commands
+
+In **Preferences → Authentication → OTP Commands → Add OTP…**, choose **Built-in TOTP**. Enter a Base32 key or `otpauth://totp` URI and a current code from the original authenticator. Set the question pattern and save. PromeFTP protects the key with system storage. For supported Mac Keychain entries, import on the original Mac. Converting a saved command to built-in TOTP removes both platform commands.
+
+For a one-time code question, you can save commands that print the current code, such as `otp code pam` from a local OTP tool. Add them in **Preferences → Authentication → OTP Commands**. Each has a name, the command, and the question it answers, matched exactly or with a regular expression. **Test** runs the command once and shows the code so you can compare it with your phone app. To write the question pattern, paste the question the server shows into **Test question** and choose **Make Pattern from Sample**; the live result shows whether it matches. For a step-by-step setup, see the [OTP setup guide](https://www.promleeblog.com/blog/post/514-oathtool-totp-macos).
+
+Choose a command for a bookmark in its **Options → OTP**: the all-host command (the one marked **All hosts**), a specific command, or **Off**. When a bookmark connects and its question matches, PromeFTP runs the chosen command and answers. If no bookmark choice applies, the all-host command is used. Saved answers are tried first, then OTP commands, then **All-Host Rules**, then the prompt.
+
+When a question appears in the authentication prompt, choose **Use OTP…** to pick a saved command or create one. The question is filled in; **Save and Answer** sets this bookmark to that command and answers the prompt. Agents use the bookmark's OTP command too, with the same choice and the same codes. For an agent, saved answers are tried first, then the OTP command, then All-Host Rules. If the command cannot answer (no matching command, the command fails, or no new code comes in time), the question goes to you as before.
+
+Several tabs of the same host can share one code: PromeFTP answers each tab in turn with the current code. If the server refuses a code that was already used, PromeFTP waits for a new code for each tab in turn (about 30 seconds per tab).
+
+Windows uses Windows PowerShell with `-NoProfile -NonInteractive`. Use **Optional sync command** for the other platform. On macOS, commands run in an interactive login shell (`-ilc`), as in Terminal, so tools on your `PATH` and functions from your shell startup files are found. The command gets no input. The code must be the last non-empty line of its output, 4 to 10 digits; earlier lines, such as shell banners, are ignored. It has 10 seconds. A failed command, a timeout, or other output leaves the question to you. If the same code comes back right after it was used, PromeFTP runs the command again every 2 seconds for up to 35 seconds. On macOS, commands are saved as plain text in your local profile file, so keep secrets out of them. PromeFTP never stores a code: the last code per command lives in memory only. Codes and command output are not written to logs, history or activity; only the reply goes to the server.
+
+## Cloud sync
+
+1. In **Preferences → Sync**, enter a sync password of at least 12 characters. Prepare a dedicated empty OneDrive or Google Drive folder. Keep it available offline on every device. PromeFTP encrypts data before the drive client syncs it.
+2. Choose categories and select the folder with **Create in empty folder…**. The defaults cover bookmarks, workspaces, favorites, comparison presets, appearance, shortcuts, snippets and triggers. SSH passwords and PAM, OTP commands, built-in TOTP keys, agent folder rules and selected private keys require separate choices. Agent tokens and trusted host keys stay local.
+3. After the drive client finishes syncing, use the same password and **Connect existing folder…** on the other device. Choose **Sync now** to run a check. Review incoming commands and permissions, choose a version for each conflict and click **Apply reviewed changes**. To recover a local snapshot, select it under **Local backups** and choose **Restore**.
+
 ## Preferences and About
+
+On macOS, Sparkle supports automatic installation. Installed Windows builds offer **Download updates automatically** and ask before restarting. Updates wait for sessions, transfers and saves. For a Windows ZIP build, quit the app and replace the extracted folder with the new ZIP contents.
 
 Open **PromeFTP → Preferences…** or press **⌘,**. General contains language, appearance, and SSH config. Terminal contains font and buffer options. Authentication manages PAM answers and Shortcuts lists key bindings. Open **About** for the version, build, update controls and last check, and license notices.
 
-Use **Preferences → General → Language** to select English, Korean, Japanese, Simplified Chinese, or the macOS language. Click **Save** to apply the language while your connections stay open. Server output and prompts remain in their original language.
+Use **Preferences → General → Language** to select English, Korean, Japanese, Simplified Chinese, or the system language. Click **Save** to apply the language while your connections stay open. Server output and prompts remain in their original language.
+
+## SFTP transfer queue and folder comparison
+
+Open **Compare folders** from a remote pane to compare the current folders. Choose the direction or another connected remote pane, select files, and queue them. Files only at the destination are preserved. The **Transfers** drawer opens when you queue work and lists only running, paused, failed, and interrupted transfers, with pause, cancel, and retry controls. Finished transfers leave the list and are kept for 30 days in the drawer's **History** tab, which you can search. The drawer closes by itself when everything succeeds; the Transfers toolbar button shows a count, in red when something failed. If transfers were interrupted when the app last quit, a notice appears at startup. Reconnect to the matching endpoint before retrying interrupted work. Remote Keep Both requires the OpenSSH hard-link extension.
 
 --- docs/FEATURES.md ---
 
-# Features and limits
+# Features and limits · 1.3.3
 
 | Area | Supported in current source | Practical limits |
 | --- | --- | --- |
-| Platform | macOS 13 and later on Apple Silicon | Distribution is arm64. Preferences and major interface controls support English, Korean, Japanese, and Simplified Chinese. |
-| SSH and local shell | System OpenSSH, interactive terminal, search, resize, split panes, prompt navigation, and output export | Port forwarding is disabled. Prompt navigation needs OSC 133 markers. iTerm2 profile import and tmux integration mode are outside scope. |
+| Platform | macOS 13 and later on Apple Silicon and Windows x64 | Windows offers an installer and a ZIP. Preferences and major interface controls support English, Korean, Japanese, and Simplified Chinese. |
+| SSH and local shell | macOS OpenSSH and login shell, Windows OpenSSH config resolution with direct ssh2 connections and Windows PowerShell, interactive terminal, search, resize, split panes, prompt navigation, and output export | Windows rejects ProxyJump, ProxyCommand, HostKeyAlias and RemoteCommand. Port forwarding is disabled. Prompt navigation needs OSC 133 markers. iTerm2 profile import and tmux integration mode are outside scope. |
 | OpenSSH config | Concrete aliases from `Host` and `Include`, effective settings, alternate config files, structured editing of global and `Host` directives, and a per-host legacy KEX shortcut | `Match` sections are preserved as read-only text. Add only legacy algorithms a server requires; SHA-1 KEX is weaker than modern defaults. |
-| SFTP | Shared local browser with one or more remote panes in a tab, folder trees, recent paths, local and per-connection path favorites with duplicate, copy/move between bookmarks, and copy-all, drag and drop, and selection with Shift and ⌘ | SFTP must be enabled on the server. Transfer permissions depend on both the local filesystem and the remote account. Path favorites are stored locally on this Mac. |
-| Remote-to-remote | Copy between remote panes in the same tab | The copy stages on your Mac, uses local disk space, and keeps the source. A failure can leave completed items at the destination. |
-| Conflicts | Skip or replace an existing remote file on upload | Existing download targets and same-name folders are protected. Folder copies skip symlinks. Remote folder deletion requires an empty directory. |
+| SFTP | Shared local browser with one or more remote panes in a tab, folder trees, recent paths, local and per-connection path favorites with duplicate, copy/move between bookmarks, and copy-all, drag and drop, and selection with Shift and ⌘ | SFTP must be enabled on the server. Transfer permissions depend on both the local filesystem and the remote account. Path favorites are stored locally on this device unless synced. |
+| Remote-to-remote | Copy between remote panes in the same tab | The copy stages on your computer, uses local disk space, and keeps the source. A failure can leave completed items at the destination. |
+| Conflicts | Skip, Replace, Keep Both or Replace if Newer for file conflicts, transfer queue and folder comparison | Remote Keep Both requires the OpenSSH hard-link extension. Folder copies skip symlinks. Remote folder deletion requires an empty directory. |
 | Layouts | Tab names, unified workspace, tab bar workspace, and tab colors with optional per-tab overrides, legacy pane-color preservation, bordered tab overflow scroll buttons, groups with drag-to-reorder workspace labels and gaps that snap, splits, a session quick switcher for open tabs and split panes, saved workspace snapshots, Update with Open Tabs, and optional linked Auto-Update | Restoring a layout appends tabs and opens fresh connections. It does not resume remote processes or restore terminal output. To change a saved snapshot, right-click it and choose Update with Open Tabs…, or turn on Auto-Update so the linked open workspace saves its tab and folder changes automatically. Retry failed applies to transfer batches only. |
-| Snippets | Saved commands for all terminals or one connection, with Paste or Run and Copy to… on every row, edit and More menus for duplicate, command copy, copy/move between bookmarks with other-bookmark defaults and status confirmations, scoped viewing from SFTP tabs, and an optional Send line by line mode that runs each non-empty line at a 150 ms interval without bracketed paste, shows the target and line count, and offers an in-pane Stop button | Snippets are stored locally on this Mac. Closing the target tab, reconnecting, or pressing Stop cancels a line-by-line run. |
-| Authentication | Interactive prompts, saved replies, exact or RE2 global rules, and authentication activity | New connections can prompt again. RE2 rules match a prompt and send a fixed single-line answer. Jump-host prompts are answered manually. |
+| Snippets | Saved commands for all terminals or one connection, with Paste or Run and Copy to… on every row, edit and More menus for duplicate, command copy, copy/move between bookmarks with other-bookmark defaults and status confirmations, scoped viewing from SFTP tabs, and an optional Send line by line mode that runs each non-empty line at a 150 ms interval without bracketed paste, shows the target and line count, and offers an in-pane Stop button | Snippets are stored locally on this device unless synced. Closing the target tab, reconnecting, or pressing Stop cancels a line-by-line run. |
+| Authentication | Interactive prompts, saved replies, exact or RE2 global rules, built-in TOTP or saved OTP commands (per bookmark or for all hosts, for app tabs and agents), and authentication activity | New connections can prompt again. RE2 rules match a prompt and send a fixed single-line answer. Jump-host prompts are answered manually. |
 | Terminal triggers | Selection-to-RE2, connection or global scope, ask for input, multiline saved responses, send line by line, run once per session, per-rule enable/disable, and match history per pane | Auto-send transmits each configured line followed by Return and matches completed lines such as login banners and MOTD. Send line by line sends each non-empty line separately at a 150 ms interval and bypasses bracketed paste for PAM compatibility. |
+| AI agent CLI | Per-client and per-bookmark grants, folder rules for newly created bookmarks, OpenSSH aliases/config/Include and macOS ProxyJump/ProxyCommand, fixed SSH tasks, one-time approval for arbitrary commands, read-only SFTP listing/stat, optional downloads, selected PAM/trigger access, activity history, and installable skills for five agents | Disabled by default. PromeFTP must be open. Agents accept host keys you trusted in PromeFTP or in OpenSSH known_hosts. Configured ProxyCommand may start a local process. SSH commands run with remote account permissions. |
 | Scrollback | Finite setting or optional unlimited mode in session memory | Long output uses memory. The terminal library has a buffer ceiling. Session log export uses a separate, bounded capture. |
-| Updates | Signed arm64 archive and feed, manual checks, and opt-in automatic installation | First launch can require approval because the release is not Apple notarized. |
+| Cloud sync | Encrypted settings in a shared offline folder, conflict review and local backups | Passwords and PAM, OTP commands, TOTP keys, agent folder rules and selected private keys are opt-in. Agent tokens and trusted host keys stay local. |
+| Updates | macOS Sparkle with optional automatic installation. Installed Windows builds verify a signed manifest and installer hash and offer automatic downloads. | macOS may require first-launch approval. Windows requires confirmation to restart. Replace ZIP builds manually. |
 
 [User guide](USAGE.md) · [Troubleshooting](TROUBLESHOOTING.md)
+
+--- docs/AGENTS.md ---
+
+# Use PromeFTP from an AI agent
+
+Open **Settings → Agents**, enable local agent access, and register a client.
+In the one-time token window, choose **Save for installed skills** to store it
+in PromeFTP's app data. On macOS this is a plain-text `0600` file. Windows encrypts the token for the signed-in account. The bundled CLI reads
+that token automatically. **Forget saved token** removes it; revoking that
+client also removes it. The token is never written into skill files. Or choose
+**Copy Token** and provide it through `PROMEFTP_AGENT_TOKEN` in your agent
+runtime. Closing the window clears the displayed value; PromeFTP cannot show it
+again. The clipboard is not cleared on a timer. The app must be running for the
+CLI to connect.
+
+**Agent clients** lists clients you registered. Installing a CLI or a skill does not add a client. For example, enter `GitHub Copilot CLI` in **Client name** and choose **Register & Copy Token**. To install the corresponding skill, see [Skills and activity](#skills-and-activity).
+
+Select the client and a saved bookmark. On macOS, agent connections follow that bookmark's
+OpenSSH configuration, including aliases, configured SSH files, `Include`,
+`ProxyJump`, and `ProxyCommand`. `ProxyCommand` can start a local process when
+the agent opens a connection. Confirm aliases and proxy routes resolve to the
+intended server. On [Windows](WINDOWS.md), use direct connections. ProxyJump, ProxyCommand, HostKeyAlias and RemoteCommand are unsupported.
+
+Host keys are checked against the keys PromeFTP trusts. Trust comes from, in order: a key you trusted in PromeFTP, a key that an agent grant trusted automatically, and a matching key in the known_hosts files your own `ssh` reads (`~/.ssh/known_hosts`, any other `UserKnownHostsFile` in your ssh config, and `/etc/ssh/ssh_known_hosts`). PromeFTP only reads those files and never writes to them. Agent connections check the same files as your own `ssh`, so a key your `ssh` accepts is accepted for the agent, and a key your `ssh` would reject as changed or revoked is rejected. Each agent connection writes new keys only to its own empty known-hosts file, which is removed when the connection closes. A server you marked **Don't ask again** in PromeFTP is accepted for agents too. ProxyJump routes are not verified in this release.
+
+By default a new or changed key is never accepted on the agent's word. PromeFTP shows a confirmation dialog with the new fingerprint and, when there is one, the previous fingerprint and where it came from. The agent connects only if you choose **Trust and Connect**. If you decline, or do not answer within 60 seconds, the session fails with `HOST_KEY_UNCONFIRMED`.
+
+The bookmark's grant has a **Trust host keys automatically** setting that can skip that dialog. **Off (ask me)** is the default. **New keys only** accepts a key PromeFTP has never seen for that host, and asks about any other key. **New and changed keys** also accepts a key that differs from the trusted one. Both automatic settings can let a man-in-the-middle attack pass on the first connection, and saved passwords and answers can then be sent to the attacker. Automatic trust is kept in the agent's own trust list and never changes the keys PromeFTP trusts for your own connections. Each automatic trust is recorded as a `hostkey.autotrusted` event, visible in `promeftp events list` and in **Preferences → Agents**. An agent cannot change this setting.
+
+Each failure response includes `error.next`, a list of steps the agent may take. A step with `action` set to `ask_user` means the user must act in PromeFTP, and the agent should not retry it on its own.
+
+## Grant a bookmark
+
+- Turn on **Allow SFTP browsing** and enter an absolute remote directory for
+  listing and stat operations. Enable downloads separately. Downloads go to the
+  app's private staging folder. **Largest file (MiB)** sets the per-file limit
+  (1–1024, 16 by default) and **Staged files** sets how many files the folder
+  may hold before downloads stop (1–256, 64 by default). Staging folders older
+  than a day are cleared on subsequent downloads. Every download must still
+  finish within the 30-second request limit, so a large file on a slow link
+  can end the session with `TIMEOUT` even under the size limit.
+- Set a task name and a fixed SSH command to expose a reusable operation.
+  Enable **Allow SSH commands with approval** to let the agent request a
+  different command. The app shows the client, server, and exact command before
+  sending it. The approval lasts for that request only, within its timeout.
+  An SSH command can change or delete files with the remote account's rights.
+  Use an account with appropriate server-side restrictions.
+- Select PAM rules and notification triggers individually. **Use saved
+  authentication** authorizes existing host-scoped credentials where the
+  effective endpoint matches. Unexpected prompts appear in the Agents tab.
+  Trigger matches are reported as events. A trigger cannot send a reply or
+  run another command on an agent's session.
+
+## Automatically grant new bookmarks in a folder
+
+In **Preferences → Agents**, choose a client and a bookmark folder under
+**Automatic access for new bookmarks**. Set the SFTP directory, choose
+whether to allow downloads or SSH commands with approval, and save the folder
+rule. Saved authentication is a separate option. OTP follows the bookmark's
+OTP setting, including the global default.
+
+When you create a bookmark in that folder, PromeFTP saves a grant for the
+selected client with the bookmark's SSH endpoint and effective OpenSSH route.
+Each automatic grant appears in **Activity** as `grant.auto`. If PromeFTP
+cannot resolve the route, it saves the bookmark and reports the skipped grant.
+Host key confirmation follows the usual rules.
+
+Moving an existing bookmark into a folder leaves its permissions as they were.
+Renaming a folder keeps its rule, and deleting the folder removes its rule.
+Use **Bookmark access** to change or remove grants already created by a rule.
+
+## Agent tabs
+
+PromeFTP opens a tab for each agent session as soon as the agent asks for it,
+whether the session uses SSH or SFTP and whether it is still authenticating
+(PAM, OTP) or already connected. The first lines show the client, the bookmark,
+the mode, and what the grant allows. Status lines follow: connecting, waiting for
+an answer in **Preferences → Authentication requests**, and connected. SFTP
+list, stat, and download operations are logged with their path and result, and a
+denied path shows its reason code. The tab ends with the reason when the session
+closes. Only SSH sessions open your own shell in the tab.
+
+## CLI
+
+Use the CLI path shown in Settings. For Windows, see the [PowerShell example](WINDOWS.md#connections-and-agents). The standard Mac installation uses
+`/Applications/PromeFTP.app/Contents/MacOS/promeftp`.
+
+```sh
+promeftp profiles list --json
+promeftp session open --profile PROFILE_ID --mode ssh --json
+promeftp session status --session SESSION_ID --json
+promeftp session wait --session SESSION_ID --json
+promeftp ssh run --session SESSION_ID --task service-status --json
+promeftp ssh command --session SESSION_ID --command 'uptime' --json
+promeftp events list --session SESSION_ID --after 0 --json
+promeftp session close --session SESSION_ID --json
+```
+
+When the bookmark has an OTP command that matches the question, PromeFTP answers the
+OTP itself, and the session can reach `ready` without the user. Saved answers are tried
+first, then the OTP command, then All-Host Rules. The code never appears in events, status, or the
+activity history; the history records only `otp-command`.
+
+A session can stay in `connecting` or `waiting_for_user` for a while when no OTP
+command answers and the user must enter an OTP in PromeFTP. Keep it open and keep polling. `session wait`
+returns within 25 seconds, or as soon as the status changes. A question from
+PromeFTP extends the authentication deadline by three minutes, and never past
+ten minutes after the session opened. `expires` in the status is a Unix time in
+milliseconds: keep waiting until the status changes, or until the current time is
+past `expires`. Do not close or reopen the session while it waits, because
+reopening asks the user for a new OTP.
+
+Open a session with `--mode sftp` for `sftp list`, `sftp stat`, and
+`sftp download`. Each takes `--session` and `--path`. The SFTP API does
+not accept file modification requests. `profiles list` returns
+`downloadMaxMiB` for a profile that allows downloads.
+
+The installed skill tells agents to inspect remote files over SSH first, with
+read-only commands such as `ls -l`, `head`, or `grep`, and to download over
+SFTP only when that inspection cannot answer the task. If a profile has no SSH
+permission, the agent asks you before downloading. To let an agent inspect
+files without asking for each command, register a fixed SSH task or allow SSH
+commands with approval for the bookmark. Commands are single executions
+with stdout, stderr, exit code, and truncation status. An arbitrary command
+request waits up to 2 minutes for your approval. The 30-second budget for the
+command starts after you approve it, so time spent on the dialog does not count.
+If no answer comes in 2 minutes, the dialog closes, the request fails with
+`APPROVAL_TIMEOUT`, and the session stays open.
+
+Some servers sit behind an access-control gateway that refuses non-interactive
+commands, with the message "Commands Access Control is enforced". When that happens,
+PromeFTP runs the same command once through the bookmark's shell on the existing
+connection, and keeps using that shell path for the host during the app run. The
+command runs in `/bin/sh` whatever the login shell is, and `cd` carries over between
+commands. Shell variables and exports do not carry over. A command with an unterminated
+quote returns sh's error with exit code 2.
+In that mode stdout and stderr are merged into stdout, and `stderr` is empty.
+Full-screen programs such as `vi` or `top` are not supported.
+
+The response contains `version`, `request`, and either `data` or an error
+code. Local CLI errors can occur before a request ID is assigned.
+Exit codes are 0 for success, 1 for API or transport errors, 2 for invalid
+CLI arguments, 3 for missing credentials, 4 for app offline, and 5 for a
+remote command failure or truncated output.
+
+## Skills and activity
+
+In **Settings → Agents**, enable local agent access and scroll past **Bookmark access** to **Install a skill**, just above **Activity history**. The first menu lists Codex, Claude Code, Cursor, Gemini CLI and GitHub Copilot CLI. Detected tools appear first. You can select a tool even without the **Detected** label. Choose user or project scope and optionally enable automatic
+updates. Outside the app, refresh the agent's skills or start a new session.
+The app loads a signed compatible skill from the official feed when available,
+or uses the bundled copy when offline or when the feed has no compatible entry.
+Installation grants no bookmark access.
+
+Activity history retains request IDs, authorization decisions, session events,
+PAM and trigger rule IDs, and outcomes. Filter and export it from Settings.
+The default retention is 30 days and can be set to 1–90 days. Credentials,
+terminal output, and arbitrary SSH command text are excluded. An interrupted
+operation may be recorded as an unknown result.
+
+## Ship the CLI and skill
+
+Build the app with `build-macos.sh`; the CLI is part of the app bundle.
+The bundle must include the project `LICENSE` and `THIRD-PARTY-NOTICES.md`.
+Publish those two files in the public source repository with the README so
+the app and release page show the same license terms.
+The production signing script also generates `skills/promeftp/SKILL.md` and
+`agent-skills.json`. Copy the versioned skill to the public source and
+documentation commit **before** tagging it. Publish the signed manifest as
+`updates/agent-skills.json` after the release tag is accessible. Keep older
+entries only if they are included in a newly signed manifest. A missing manifest
+does not prevent the app from installing the bundled skill.
 
 --- docs/TROUBLESHOOTING.md ---
 
@@ -257,7 +538,7 @@ When OpenSSH repeats the same password prompt during one connection, PromeFTP re
 
 ## I see a host-key warning
 
-Confirm the current fingerprint with the server administrator. PromeFTP remembers approval by address, port, and fingerprint. A changed fingerprint requires fresh verification. See [Host keys and PAM](USAGE.md#host-keys-and-pam).
+Confirm the current fingerprint with the server administrator. PromeFTP remembers approval by address, port, and fingerprint, and a changed fingerprint requires fresh verification. If you chose **Don’t ask again for this server, even if its key changes**, a changed key is accepted without a dialog and the tab says so. See [Host keys and PAM](USAGE.md#host-keys-and-pam).
 
 ## SFTP connects but a file will not transfer
 
@@ -271,9 +552,63 @@ Install the font required by your shell theme on the Mac running PromeFTP. In **
 
 Check the architecture, verify the official DMG, and follow the [first-launch instructions](INSTALL.md#first-launch-on-macos). For updates, close all sessions and retry from **Preferences → About**. If the signed update cannot download, use the official DMG. [Update guide](UPDATES.md)
 
+## Windows does not offer an update
+
+Check your version and how you installed the app. Versions before 1.3.3 need a manual install. A ZIP copy can open the release page but cannot install updates. In the EXE edition, finish transfers and saves, close active sessions, then use **Settings → About → Check Now**. See [Update paths](UPDATES.md).
+
+## A Mac OTP command fails on Windows
+
+A synced command such as `otp code pam` can depend on a script and Keychain entry that exist only on the Mac. On the original Mac, follow the [Keychain import steps](releases/1.3.2.md#import-a-mac-otp-entry-for-use-on-windows). Enable **Built-in TOTP keys** and **OTP commands and global selection** on both devices, review the incoming changes and check both system clocks. Built-in TOTP needs no external OTP program on Windows.
+
+## Copilot CLI is missing from the client list
+
+**Agent clients** contains registered names. The tool picker is under **Install a skill**, below **Bookmark access**. See [client registration and skill installation](AGENTS.md). Grant access only to the bookmarks the client needs.
+
+## Shortcuts that do not work
+
+Another app can take a key before PromeFTP sees it. Common causes are a global shortcut in another app, and key remapping tools such as Karabiner-Elements.
+
+1. Open **Preferences → Shortcuts** and turn on **Key diagnostics**.
+2. Press the shortcut, then choose **View log**.
+3. If the key is listed, PromeFTP receives it and the conflict is elsewhere. Check the other apps. If the key is missing, another app or a remapping tool took it.
+
+Change the shortcut in **Preferences → Shortcuts** if the key is taken, or turn off the other app's global shortcut.
+
+## Agent connection failures
+
+Run `session status` for the session. Its `error.code` names the cause, such as `HOST_KEY_UNKNOWN`, `HOST_KEY_CHANGED`, `HOST_KEY_UNCONFIRMED`, `DNS_FAILED`, `CONNECTION_REFUSED`, or `AUTH_FAILED`. Open the activity history in **Preferences → Agents** and choose **Show log** for the raw OpenSSH output.
+
+`error.next` lists the steps the agent may take. A step with `ask_user` means you must act in PromeFTP, and the agent should not retry it. The agent no longer stops before PromeFTP decides about a host key. A key that differs from the one you trusted opens a dialog with both fingerprints, and the agent connects only after you choose **Trust and Connect**, unless the bookmark's host key trust is set to **New and changed keys**. In that case the key is trusted automatically and recorded as `hostkey.autotrusted`. `HOST_KEY_CHANGED` appears only when no dialog can be shown. `HOST_KEY_UNCONFIRMED` means the dialog was declined or not answered within 60 seconds. PromeFTP never changes your `~/.ssh/known_hosts`.
+
+To check automatic trust, open **Preferences → Agents** and look for **Host key trusted automatically** in the activity history. Those rows are shown in red and list the host and the previous and new fingerprints.
+
+When an agent reaches an authentication prompt that PromeFTP did not answer, the `auth.prompt` event records a `savedAuth` reason. The reason never includes the question's answer or any password.
+
+| `savedAuth` | Meaning |
+|---|---|
+| `not_granted` | The bookmark's grant does not allow saved authentication, and no granted global rule matches. |
+| `disabled` | Stored authentication or automatic saved replies is turned off in Preferences. |
+| `not_rememberable` | The prompt did not come from the connection itself, so PromeFTP does not answer it. |
+| `no_endpoint` | PromeFTP could not read the bookmark's effective SSH settings. |
+| `no_saved_reply` | No reply is saved for this exact question on this bookmark. Save one in PromeFTP. |
+| `scope_mismatch` | The saved reply belongs to other SSH settings, or the agent's connection reaches a different server than the app. |
+| `global_rule_not_granted` | A global rule matches, but the grant does not include it. |
+| `already_used` | The same question was already answered on this connection. The saved answer may be wrong. |
+| `read_failed` | The saved answer could not be read or checked. |
+
+## Agent commands refused by a server gateway
+
+Some servers use an access-control gateway that refuses commands sent over a non-interactive SSH channel, and prints a message such as `406E Commands Access Control is enforced`. PromeFTP detects that refusal when the output is only the refusal line (a few lines at most), reruns the same command once through `/bin/sh` on the same connection, and keeps using the shell for that host until the app quits. Output that contains other text is returned as it is and never rerun, so a command that already ran is not run twice. The activity log shows `exec.mode` with `shell` once for the host.
+
+In shell mode, stdout and stderr are merged, so `stderr` is empty. Interactive full-screen programs such as `vi` or `top` are not supported. A command that reads from standard input waits for input, as it would in a terminal. If a command never finishes, cancel the session or the command. PromeFTP sends Ctrl-C and then closes the shell.
+
+## An agent session ends while waiting for an OTP
+
+When the bookmark has a matching OTP command, PromeFTP answers the OTP without the user. This section applies when no command answers: there is no matching command, the command failed, or it printed no new code in time. A closed session reports `reason` and a `next` list. `AUTH_TIMEOUT` means the authentication window passed without an answer. The window is two minutes from open, and each question extends it by three minutes, up to ten minutes from open. Answer the prompt in PromeFTP, or ask the agent to open one new session. `USER_CANCELLED` means you cancelled the prompt. `IDLE_TIMEOUT` means the session had no requests for ten minutes, and the next session may ask for an OTP again. `TIMEOUT` means one request ran longer than 30 seconds after its approval, and the session was closed to stop it. `APPROVAL_TIMEOUT` means no one answered the command approval in 2 minutes; the dialog closes and the session stays open, so approve the command again.
+
 ## Report a bug
 
-Include your PromeFTP version and build from **Preferences → About**, macOS version, and reproducible steps using sample data. For SSH or SFTP issues, mention whether the connection uses an alias, a jump host, or keyboard-interactive authentication. Remove private hostnames, usernames, fingerprints, passwords, OTPs, keys, terminal output, and config details before posting. [GitHub Issues](https://github.com/PROMLEE/promeftp/issues)
+Include your PromeFTP version and build from **Preferences → About**, operating system version, and reproducible steps using sample data. For SSH or SFTP issues, mention whether the connection uses an alias, a jump host, or keyboard-interactive authentication. Remove private hostnames, usernames, fingerprints, passwords, OTPs, keys, terminal output, and config details before posting. [GitHub Issues](https://github.com/PROMLEE/promeftp/issues)
 
 --- SECURITY.md ---
 
@@ -281,45 +616,47 @@ Include your PromeFTP version and build from **Preferences → About**, macOS ve
 
 ## Local data
 
-PromeFTP stores bookmarks, connection history, workspace layouts, snippets, preferences, and saved authentication settings on your Mac. SSH private keys and standard known-hosts handling are managed by system OpenSSH. Workspace snapshots contain connection and layout details, including SFTP paths. Terminal output is held in memory during the session and is written to a file when you explicitly export a log.
+PromeFTP stores bookmarks, connection history, workspace layouts, snippets, preferences, and saved authentication settings on your computer. macOS uses system OpenSSH. Windows uses ssh2 for connections and Windows OpenSSH Client for configuration. Workspace snapshots contain connection and layout details, including SFTP paths. Terminal output is held in memory during the session and is written to a file when you explicitly export a log.
 
-Saved SSH passwords, PAM answers, and global rule values are stored as plain text in the local profiles file, protected only by the current user's macOS file permissions. Anyone with access to that user account or a copy of the file can read them. PromeFTP does not use Keychain to protect these saved values. Existing encrypted values from older builds are decrypted when first used and converted locally. Successful authentication is required before an answer saved from an authentication prompt is retained. A global rule may send its value to any matching connection, so reserve global rules for replies intended for those hosts.
+On macOS, saved SSH passwords, PAM answers, and global rule values are stored as plain text in the local profiles file, protected only by local file permissions. Anyone with access to that user account or a copy of the file can read them. PromeFTP does not use Keychain to protect these saved values. Existing encrypted values from older builds are decrypted when first used and converted locally. Successful authentication is required before an answer saved from an authentication prompt is retained. A global rule may send its value to any matching connection, so reserve global rules for replies intended for those hosts.
+
+Windows encrypts the profile and saved CLI token for the signed-in Windows account. Other processes running as that user may still access them. Built-in TOTP keys are encrypted locally on both platforms.
 
 ## Network and files
 
-The app connects to the hosts you choose and requests the signed update feed when you check for updates or opt into automatic updates. There is no cloud account, team vault, or sync service. A copy between remote SFTP panels stages the file contents in a temporary directory on your Mac. The OS may ask to access protected local folders when you browse them.
+The app connects to the hosts you choose and checks for [updates](docs/UPDATES.md) manually or automatically. [Agent skills](docs/AGENTS.md#skills-and-activity) can also use a signed update feed.
+
+Optional encrypted folder sync uses a folder you select. Your drive provider transfers the encrypted files. PromeFTP does not operate a cloud account service. Sync encryption does not protect plain-text values in the local profile. If you include both passwords and built-in TOTP keys, someone with the vault and its passphrase could obtain both factors. Review incoming commands and access rules before applying them.
+
+Treat a saved local agent token as a credential. Review [client grants and folder rules](docs/AGENTS.md) before allowing access to new bookmarks.
+
+A copy between remote SFTP panels stages the file contents in a temporary directory on your computer. The OS may ask to access protected local folders when you browse them.
 
 ## Reporting
 
 For an ordinary bug, use [GitHub Issues](https://github.com/PROMLEE/promeftp/issues) with sample data. For a suspected vulnerability, use [GitHub’s private reporting form](https://github.com/PROMLEE/promeftp/security/advisories/new) if enabled. If private reporting is unavailable, ask for a private contact method without including sensitive details in the issue.
 
+--- docs/releases/1.3.3.md ---
 
-## Local AI agents
+# PromeFTP 1.3.3
 
-PromeFTP 1.1.23 includes a local CLI and API for compatible agents. Enable access in Settings → Agents, register each client, and grant access per saved bookmark. SSH tasks may expose fixed commands; arbitrary commands require approval for the exact command and run with the remote account's permissions. SFTP access is read-only: directory listing and stat are scoped to an approved path, and downloads require a separate grant. Agents can use explicitly selected saved PAM rules and trigger notifications. The local activity log records request IDs, authorization decisions, session events, and outcomes; credentials, terminal output, and arbitrary command text are excluded. Agent access is off by default and PromeFTP must remain running. Agent connections use the bookmark's OpenSSH settings, including aliases, selected config files, Include, ProxyJump, and ProxyCommand. ProxyCommand can start a local process when a connection opens; agents accept host keys you trusted in PromeFTP or in OpenSSH known_hosts, and ask you to confirm a new or changed key in a dialog. Installable skills are available for Codex, Claude Code, Cursor, Gemini CLI, and GitHub Copilot CLI.
+## Windows in-app updates
 
-A failed agent session returns `error.code`, `error.stage`, `error.hint`, and `error.next`. Each `next` item has an `action` (`ask_user`, `retry`, `check_input`, or `refresh_grant`) and a message. `ask_user` means the user must act in PromeFTP. A host key that differs from the trusted one opens a PromeFTP dialog with both fingerprints; the agent connects only after the user chooses Trust and Connect. Agent connections never change `~/.ssh/known_hosts`. When an authentication prompt is not answered from a saved reply, the `auth.prompt` event records a `savedAuth` reason: `not_granted`, `disabled`, `not_rememberable`, `no_endpoint`, `no_saved_reply`, `scope_mismatch`, `global_rule_not_granted`, `already_used`, or `read_failed`. Saved reply values never appear in these reasons. With **Use saved authentication** on, the agent may use every global PAM rule, not only the rules selected for it. The bookmark grant also has host key trust: `off` (default, ask the user), `new` (accept a host key never seen before), or `changed` (also accept a key that differs from the trusted one). Automatic trust is recorded as a `hostkey.autotrusted` event with the previous fingerprint and source. Agents cannot change this setting. Authentication waits are long enough for an OTP: a connecting or waiting session stays open while the agent polls `session status` or calls `session wait`, which returns within 25 seconds. A question from PromeFTP extends the authentication deadline by three minutes, never past ten minutes after open. A closed session reports `reason` and a `next` list. The reasons are AUTH_TIMEOUT, USER_CANCELLED, IDLE_TIMEOUT, CLIENT_CLOSED, TIMEOUT, CONNECT_FAILED, REMOTE_CLOSED, PERMISSION_CHANGED, and SERVICE_DISABLED.
+**Install the 1.3.3 EXE manually once.** The standard Windows installation can then download future updates automatically. The app checks shortly after launch and every six hours. Choose **Settings → About → Check Now** to check on demand or turn off automatic downloads there.
 
---- docs/releases/1.0.8.md ---
+PromeFTP verifies the signed Windows manifest and the installer’s SHA-256 digest before installation. Choose **Install and restart** or **Later**. Active sessions, transfers and pending saves delay the installation prompt. The installer waits for PromeFTP to exit, updates the app and starts it again.
 
-# PromeFTP 1.0.8
+ZIP users can check for releases and open the download page. Mac users keep the existing Sparkle update flow.
 
-This release makes terminal trigger rules easier to manage and separates bookmark updates from creating new bookmarks.
+## Downloads
 
-- **Open Terminal Triggers with ⌘P.** The shortcut opens the trigger list from an SSH session. Snippets remain available from the sidebar and terminal toolbar.
-- **Edit triggers in a dedicated dialog.** Add and edit each rule in a separate popup with a required name, match pattern, action, and scope. Trigger matches remain in the activity list without adding a banner to the terminal toolbar.
-- **Keep bookmark saves explicit.** **Save Changes** updates the selected bookmark. **Save as New Bookmark** creates a separate entry, and the bookmark context menu can duplicate an entry by name.
-- **Improve workspace readability.** Workspace names and tab counts are separated, and a single tab is labeled correctly.
+| Platform | Install | Update |
+| --- | --- | --- |
+| macOS 13 or later, Apple Silicon | [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg) | Close active sessions and choose **PromeFTP → Check for Updates…**. |
+| Windows 10 22H2 or Windows 11, x64 | [Installer](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe) or [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip) | Install 1.3.3 manually. Future in-app updates require the EXE edition. |
 
-Close active sessions before updating. For a fresh installation, download the Apple Silicon DMG. Requires macOS 13 or later.
+Each download has a matching SHA-256 file. Windows builds have no Authenticode signature and require the Windows OpenSSH Client optional feature. Windows uses ssh2 for SSH and SFTP and does not support ProxyJump, ProxyCommand, HostKeyAlias or RemoteCommand. See the [Windows guide](https://github.com/PROMLEE/promeftp/blob/v1.3.3/docs/WINDOWS.md).
 
-## License
+The Mac app uses the existing project signing certificate and is not Apple-notarized. See the [Mac installation guide](https://github.com/PROMLEE/promeftp/blob/v1.3.3/docs/INSTALL.md).
 
-PromeFTP is open-source software under the MIT License. Copyright (c) 2026 Promlee. The application source is published in this repository. MIT permits personal and commercial use, modification, and redistribution subject to its notice requirements. Third-party components have separate terms.
-
-- [Full MIT License](https://raw.githubusercontent.com/PROMLEE/promeftp/main/LICENSE)
-- [Third-party notices](https://raw.githubusercontent.com/PROMLEE/promeftp/main/THIRD-PARTY-NOTICES.md)
-
-## SFTP transfer queue and folder comparison
-
-Open **Compare folders** from a remote pane to compare the current folders. Choose the direction or another connected remote pane, select files, and queue them. Files only at the destination are preserved. The **Transfers** drawer opens when you queue work and lists only running, paused, failed, and interrupted transfers, with pause, cancel, and retry controls. Finished transfers leave the list and are kept for 30 days in the drawer's **History** tab, which you can search. The drawer closes by itself when everything succeeds; the Transfers toolbar button shows a count, in red when something failed. If transfers were interrupted when the app last quit, a notice appears at startup. Reconnect to the matching endpoint before retrying interrupted work. Remote Keep Both requires the OpenSSH hard-link extension.
+[Source code](https://github.com/PROMLEE/promeftp/tree/v1.3.3) · [MIT license](https://github.com/PROMLEE/promeftp/blob/v1.3.3/LICENSE) · [한국어 동기화 안내](https://github.com/PROMLEE/promeftp/blob/v1.3.3/docs/CLOUD-SYNC.ko.md)

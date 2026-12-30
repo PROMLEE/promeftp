@@ -4,10 +4,25 @@ Use Windows 10 (22H2) or Windows 11 x64 with the Windows OpenSSH Client optional
 
 ## Install
 
-1. Download the installer or ZIP and its checksum from the [1.3.3 release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3).
-2. Compare the SHA-256 from PowerShell `Get-FileHash .\PromeFTP-1.3.3-windows-x64-setup.exe` with the included checksum. Windows builds have no Authenticode signature.
-3. Run the installer for your Windows account and open PromeFTP from Start. Alternatively, extract the portable ZIP and run PromeFTP.exe from its folder. Both builds use the same Windows profile.
-4. Quit older versions and install 1.3.3 manually to enable future in-app updates.
+Choose one package from the [1.3.3 release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) and download its matching `.sha256` file.
+
+| Package | File | Updates |
+| --- | --- | --- |
+| Per-user installer | `PromeFTP-1.3.3-windows-x64-setup.exe` | In-app at the default location |
+| Portable ZIP | `PromeFTP-1.3.3-windows-x64.zip` | Manual replacement |
+
+Windows builds have no Authenticode signature. In PowerShell, open the download folder and run the following check. For the portable package, set `$file` to the ZIP filename instead.
+
+```powershell
+$file = 'PromeFTP-1.3.3-windows-x64-setup.exe'
+$expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
+(Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected
+```
+
+Continue only if the result is `True`. Quit any older version before installing.
+
+- Run the installer for your Windows account and open PromeFTP from Start. Keep the default location (`%LOCALAPPDATA%\Programs\PromeFTP`) to enable future in-app updates.
+- For the portable package, extract the entire ZIP and run `PromeFTP.exe` from its folder. Both builds use the same Windows profile.
 
 ## Update
 

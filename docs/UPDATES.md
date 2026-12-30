@@ -1,15 +1,22 @@
-# PromeFTP updates
+# Updating PromeFTP
 
-| Starting point | Update path |
+[Download 1.3.3](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) · [Release notes](releases/1.3.3.md) · [Mac installation](INSTALL.md) · [Windows installation](WINDOWS.md)
+
+| Current installation | Next step |
 | --- | --- |
-| 0.0.9 beta | Use **PromeFTP → Check for Updates…**. Its beta feed offers 1.1.3. |
-| 1.0.0 or later (stable) | Use **PromeFTP → Check for Updates…** or **Preferences → About**. Stable feed offers 1.1.3. |
-| Fresh or manual install | Download the Apple Silicon DMG, verify its checksum, and replace PromeFTP in Applications after quitting. |
+| Mac, Apple Silicon | Finish active work and choose **PromeFTP → Check for Updates…**. If the update fails, quit and replace the app in Applications using the verified DMG. |
+| Windows x64, before 1.3.3 | Quit and run the 1.3.3 setup EXE manually once to enable in-app updates. |
+| Windows x64, installed with the 1.3.3 EXE | Choose **Settings → About → Check Now** or leave automatic downloads enabled. |
+| Windows x64, extracted ZIP | A manual check can open the release page. Download and extract the new ZIP manually or switch to the installer. |
 
-## Manual and automatic updates
+## Windows
 
-Close active SSH, SFTP, and local shell sessions before checking manually. Enable **Install updates automatically** in Preferences if you want Sparkle to check and download on your behalf. It is off by default on a fresh install. Installation is deferred when sessions or pending writes would be interrupted. A ready update can install when the app quits.
+The installed app checks shortly after launch and every six hours when automatic downloads are enabled. Change this setting under **Settings → About**. PromeFTP verifies the signed Windows manifest and checks the downloaded installer's SHA-256 digest. The EXE has no Authenticode signature.
 
-## How the release is verified
+Finish transfers, close active sessions and let pending saves complete. PromeFTP delays the prompt while busy. Choose **Install and restart** to let the installer update the app after it exits, or **Later** to keep working.
 
-Sparkle validates the signed appcast and the ZIP archive with the PromeFTP update key. The bundle uses a separate, persistent macOS signing certificate. The public SHA-256 files let you verify manual downloads. Signing and Apple notarization are separate, so macOS can still require explicit first-launch approval. [Install guide](INSTALL.md) · [1.1.3 release notes](releases/1.1.3.md)
+## macOS
+
+Both stable and beta feeds offer 1.3.3. **Install updates automatically** is off by default on a fresh Mac install. Enable it to let Sparkle check and download updates. A ready update can install on quit once sessions and pending writes have finished.
+
+Sparkle validates the signed appcast and ZIP archive. The app uses a separate project signing certificate and has no Apple notarization. For a manual download, verify the DMG against its matching SHA-256 file before following the [first-launch instructions](INSTALL.md#first-launch-on-macos).

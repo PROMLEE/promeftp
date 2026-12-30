@@ -2,7 +2,7 @@
 
 Open **Settings → Agents**, enable local agent access, and register a client.
 In the one-time token window, choose **Save for installed skills** to store it
-as plain text in a `0600` file under PromeFTP's app data. The bundled CLI reads
+in PromeFTP's app data. On macOS this is a plain-text `0600` file. Windows encrypts the token for the signed-in account. The bundled CLI reads
 that token automatically. **Forget saved token** removes it; revoking that
 client also removes it. The token is never written into skill files. Or choose
 **Copy Token** and provide it through `PROMEFTP_AGENT_TOKEN` in your agent
@@ -10,11 +10,13 @@ runtime. Closing the window clears the displayed value; PromeFTP cannot show it
 again. The clipboard is not cleared on a timer. The app must be running for the
 CLI to connect.
 
-Select the client and a saved bookmark. Agent connections follow that bookmark's
+**Agent clients** lists clients you registered. Installing a CLI or a skill does not add a client. For example, enter `GitHub Copilot CLI` in **Client name** and choose **Register & Copy Token**. To install the corresponding skill, see [Skills and activity](#skills-and-activity).
+
+Select the client and a saved bookmark. On macOS, agent connections follow that bookmark's
 OpenSSH configuration, including aliases, configured SSH files, `Include`,
 `ProxyJump`, and `ProxyCommand`. `ProxyCommand` can start a local process when
 the agent opens a connection. Confirm aliases and proxy routes resolve to the
-intended server.
+intended server. On [Windows](WINDOWS.md), use direct connections. ProxyJump, ProxyCommand, HostKeyAlias and RemoteCommand are unsupported.
 
 Host keys are checked against the keys PromeFTP trusts. Trust comes from, in order: a key you trusted in PromeFTP, a key that an agent grant trusted automatically, and a matching key in the known_hosts files your own `ssh` reads (`~/.ssh/known_hosts`, any other `UserKnownHostsFile` in your ssh config, and `/etc/ssh/ssh_known_hosts`). PromeFTP only reads those files and never writes to them. Agent connections check the same files as your own `ssh`, so a key your `ssh` accepts is accepted for the agent, and a key your `ssh` would reject as changed or revoked is rejected. Each agent connection writes new keys only to its own empty known-hosts file, which is removed when the connection closes. A server you marked **Don't ask again** in PromeFTP is accepted for agents too. ProxyJump routes are not verified in this release.
 
@@ -77,7 +79,7 @@ closes. Only SSH sessions open your own shell in the tab.
 
 ## CLI
 
-Use the CLI path shown in Settings. In the standard installation it is
+Use the CLI path shown in Settings. For Windows, see the [PowerShell example](WINDOWS.md#connections-and-agents). The standard Mac installation uses
 `/Applications/PromeFTP.app/Contents/MacOS/promeftp`.
 
 ```sh
@@ -140,8 +142,7 @@ remote command failure or truncated output.
 
 ## Skills and activity
 
-Install the skill from Settings for Codex, Claude Code, Cursor, Gemini CLI, or
-GitHub Copilot CLI. Choose user or project scope and optionally enable automatic
+In **Settings → Agents**, enable local agent access and scroll past **Bookmark access** to **Install a skill**, just above **Activity history**. The first menu lists Codex, Claude Code, Cursor, Gemini CLI and GitHub Copilot CLI. Detected tools appear first. You can select a tool even without the **Detected** label. Choose user or project scope and optionally enable automatic
 updates. Outside the app, refresh the agent's skills or start a new session.
 The app loads a signed compatible skill from the official feed when available,
 or uses the bundled copy when offline or when the feed has no compatible entry.

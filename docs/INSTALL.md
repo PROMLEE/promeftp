@@ -6,15 +6,17 @@ PromeFTP 1.3.3 for Mac requires macOS 13 or later on an Apple Silicon Mac. [GitH
 
 ## Install
 
+Use the DMG for a manual installation. Sparkle uses `PromeFTP-1.3.3-macos-arm64.zip` for in-app updates.
+
 1. Download `PromeFTP-1.3.3-macos-arm64.dmg` from Assets. The matching `.sha256` file is available on the same release.
-2. Open the DMG and drag **PromeFTP** into **Applications**. Eject the disk image.
-3. Launch PromeFTP from Applications.
+2. To verify the download, save both files in the same folder and run this command there. Continue only if the result is `OK`.
 
-To verify the download, put the DMG and its checksum file in the same folder and run the following from that folder.
+   ```sh
+   shasum -a 256 -c PromeFTP-1.3.3-macos-arm64.dmg.sha256
+   ```
 
-```sh
-shasum -a 256 -c PromeFTP-1.3.3-macos-arm64.dmg.sha256
-```
+3. Open the DMG and drag **PromeFTP** into **Applications**. Eject the disk image.
+4. Launch PromeFTP from Applications.
 
 ## First launch on macOS
 
