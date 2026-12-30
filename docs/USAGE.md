@@ -4,7 +4,7 @@
 
 [Install](INSTALL.md) · [Features and limits](FEATURES.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-This guide covers 1.4.0 on Apple Silicon Macs and Windows x64. For shortcuts shown with ⌘, use Ctrl on Windows. Check **Preferences → Shortcuts** for your bindings.
+This guide covers 1.3.4 on Apple Silicon Macs and Windows x64. For shortcuts shown with ⌘, use Ctrl on Windows. Check **Preferences → Shortcuts** for your bindings.
 
 ## Start with one host
 
@@ -97,7 +97,7 @@ Windows uses Windows PowerShell with `-NoProfile -NonInteractive`. Use **Optiona
 
 ## Back up selected settings
 
-In 1.4.0, **Settings → Backup** works without a cloud account or sync folder.
+In 1.3.4, **Settings → Backup** works without a cloud account or sync folder.
 
 1. Select the categories to save. Bookmarks, workspaces, favorites and comparison presets, appearance and shortcuts, and snippets and triggers are selected by default. Review scripts and snippets for embedded secrets.
 2. Opt in separately to SSH passwords and PAM, OTP commands and global selection, built-in TOTP keys, and agent folder rules. To carry a global built-in OTP to another device, include both OTP categories when saving and restoring.
