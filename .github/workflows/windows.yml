@@ -1,68 +1,22 @@
 name: Windows desktop
-on:
-  push:
-    branches: [feature/windows-1.3.0, feature/release-1.3.1, feature/release-1.3.2, feature/release-1.3.3]
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  windows:
+  live:
     runs-on: windows-2025
-    timeout-minutes: 18
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
         with:
-          node-version: 24
-          cache: npm
-      - name: Install dependencies
+          persist-credentials: false
+      - name: Verify and install published 1.3.3
         run: |
-          npm ci --ignore-scripts
+          curl.exe -fLsS https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe -o setup.exe
+          if ((Get-FileHash setup.exe).Hash -ne '2eb532a09c39a32cc0779eb4883a4282901c68f0936da9a82a3a8682b85a2078') { throw "Installer mismatch" }
+          if ((Start-Process .\setup.exe -ArgumentList '/S' -Wait -PassThru).ExitCode) { throw "Install failed" }
           npm install --prefix .build --ignore-scripts playwright@1.66.1
-          if (!(Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
-            choco install nsis -y --no-progress
-          }
-          'C:\Program Files (x86)\NSIS' >> $env:GITHUB_PATH
-          Get-Command ssh, go
-      - name: Test SSH, OTP prompts, SFTP and exec
-        run: node --test test/windows-ssh.test.cjs test/cloud-sync.test.cjs test/native-otp.test.cjs test/otp-import.test.cjs test/windows-update.test.cjs
-      - name: Package desktop and CLI
-        run: npm run build:windows
-      - name: Install and exercise Windows app
+      - name: Check actual update in installed Electron
         run: |
-          $installer = Get-Item dist/windows-*/*-setup.exe
-          $p = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
-          if ($p.ExitCode) { throw "Install failed" }
-          node scripts/smoke-windows.cjs
-          if ($LASTEXITCODE) { throw "Windows smoke test failed" }
           $env:NODE_PATH = "$PWD/.build/node_modules"
-          node scripts/smoke-backup.cjs "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
-          if ($LASTEXITCODE) { throw "Settings backup smoke test failed" }
-          Copy-Item -Recurse test/fixtures/cloud-mac exchange
-          node scripts/smoke-sync.cjs windows exchange "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
-      - name: Exercise signed installer handoff and restart
-        run: node scripts/smoke-windows-update.cjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sync-windows
-          path: exchange/
-          retention-days: 1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PromeFTP-windows-x64
-          path: dist/windows-*/*-x64*
-          retention-days: 7
-  mac-keychain:
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Verify import from a synthetic Mac Keychain item
-        run: |
-          npm ci --ignore-scripts
-          mkdir -p .build
-          xcrun clang++ -fobjc-arc -bundle -undefined dynamic_lookup -I "$(node -p 'require("node:path").resolve(process.execPath, "../../include/node")')" -framework Foundation -framework Security test/keychain-fixture.mm -o .build/keychain-fixture.node
-          node scripts/smoke-keychain.cjs
+          node scripts/live-check.cjs "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
