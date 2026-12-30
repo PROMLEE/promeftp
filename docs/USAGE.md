@@ -4,7 +4,7 @@
 
 [Install](INSTALL.md) · [Features and limits](FEATURES.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-This guide covers 1.3.3 on Apple Silicon Macs and Windows x64. For shortcuts shown with ⌘, use Ctrl on Windows. Check **Preferences → Shortcuts** for your bindings.
+This guide covers 1.4.0 on Apple Silicon Macs and Windows x64. For shortcuts shown with ⌘, use Ctrl on Windows. Check **Preferences → Shortcuts** for your bindings.
 
 ## Start with one host
 
@@ -94,6 +94,19 @@ When a question appears in the authentication prompt, choose **Use OTP…** to p
 Several tabs of the same host can share one code: PromeFTP answers each tab in turn with the current code. If the server refuses a code that was already used, PromeFTP waits for a new code for each tab in turn (about 30 seconds per tab).
 
 Windows uses Windows PowerShell with `-NoProfile -NonInteractive`. Use **Optional sync command** for the other platform. On macOS, commands run in an interactive login shell (`-ilc`), as in Terminal, so tools on your `PATH` and functions from your shell startup files are found. The command gets no input. The code must be the last non-empty line of its output, 4 to 10 digits; earlier lines, such as shell banners, are ignored. It has 10 seconds. A failed command, a timeout, or other output leaves the question to you. If the same code comes back right after it was used, PromeFTP runs the command again every 2 seconds for up to 35 seconds. On macOS, commands are saved as plain text in your local profile file, so keep secrets out of them. PromeFTP never stores a code: the last code per command lives in memory only. Codes and command output are not written to logs, history or activity; only the reply goes to the server.
+
+## Back up selected settings
+
+In 1.4.0, **Settings → Backup** works without a cloud account or sync folder.
+
+1. Select the categories to save. Bookmarks, workspaces, favorites and comparison presets, appearance and shortcuts, and snippets and triggers are selected by default. Review scripts and snippets for embedded secrets.
+2. Opt in separately to SSH passwords and PAM, OTP commands and global selection, built-in TOTP keys, and agent folder rules. To carry a global built-in OTP to another device, include both OTP categories when saving and restoring.
+3. Enter and confirm a unique password (12–512 characters). Choose **Save backup…** to write a single encrypted `.pftpbackup` file. Keep the password separately. There is no password recovery.
+4. Under **Restore from file**, enter the password and choose **Preview backup…**. Open a trusted file, review the counts, select categories and choose **Restore selected**. The preview expires after five minutes or when settings change.
+
+Matching IDs are replaced. Items absent from the file stay in place. Back up the destination first if you may need to undo a restore. Active sync can propagate restored settings. New bookmarks can receive automatic agent access under folder rules.
+
+SSH private key files, CLI tokens, individual grants, host trust and history are excluded. Check local paths. Saved SSH credentials require matching direct connections. Register agents with the same unique names before restoring their folder rules. If the backup contains both passwords and TOTP keys, anyone with the file and its password could obtain both factors.
 
 ## Cloud sync
 

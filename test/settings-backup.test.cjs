@@ -8,7 +8,7 @@ const { groups } = require('../src/sync/portable-settings.cjs');
 
 const password = 'synthetic-password';
 const selected = Object.keys(groups).filter(group => group !== 'keys');
-async function fixture(t) {
+async function fixture(t, options = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pftp-backup-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const ctx = {
@@ -24,7 +24,7 @@ async function fixture(t) {
     get: () => ctx.state, pickFile: () => ctx.file, saveFile: () => ctx.file,
     env: { home: '/home/test', nativeOtp: { read: e => e.sealed.slice(4), protect: seed => 'new:' + seed }, readAnswer: entry => entry.answer, validateProfile() {
       if (ctx.fail) throw Error('private.test');
-    } },
+    }, ...options },
     async commit(original, change) {
       assert.equal(original, ctx.state);
       const copy = structuredClone(original);
@@ -129,4 +129,37 @@ test('restores native OTP, bookmark order and grants while retaining local ident
   assert.equal(ctx.state.globalOtpId, 'code');
   assert.equal(ctx.state.cloudSync, undefined);
   assert.equal(ctx.state.trustedHostKeys, undefined);
+});
+
+test('a Mac backup restores Windows OTP commands and rebinds PAM only to the same SSH endpoint', async t => {
+  const { authScope, replyKey } = require('../src/auth/saved-auth.cjs');
+  const endpoint = (home, user = 'tester') => 'hostname server.test\nuser ' + user + '\nport 22\nidentityfile ' + home;
+  const source = await fixture(t, { effective: () => endpoint('/home/test') });
+  const bookmark = source.state.profiles[0];
+  const scope = authScope(bookmark, endpoint('/home/test'));
+  source.state.authReplies = {
+    [replyKey(bookmark, endpoint('/home/test'), 'PIN:')]: { scope, prompt: 'PIN:', answer: 'test-answer' },
+  };
+  source.state.otpCommands = [{ id: 'otp', name: 'Office', command: 'mac-code', otherCommand: 'win-code', prompt: 'OTP:' }];
+  source.state.globalOtpId = 'otp';
+  await source.save();
+
+  const home = 'C:/Users/Test';
+  let user = 'other';
+  const destination = await fixture(t, { windows: true, home, effective: () => endpoint(home, user) });
+  destination.state = { profiles: [] };
+  destination.file = source.file;
+  const restore = async () => {
+    const { token } = await destination.preview();
+    return destination.command('restore', { token, selected: ['bookmarks', 'otp', 'auth'] });
+  };
+  await assert.rejects(restore(), /Cannot restore/);
+  assert.deepEqual(destination.state, { profiles: [] });
+  user = 'tester';
+  await restore();
+  const target = destination.state.profiles[0];
+  assert.equal(target.keyPath, path.win32.join(home, 'key'));
+  assert.equal(destination.state.authReplies[replyKey(target, endpoint(home), 'PIN:')].answer, 'test-answer');
+  assert.equal(destination.state.otpCommands[0].command, 'win-code');
+  assert.equal(destination.state.globalOtpId, 'otp');
 });
