@@ -1,6 +1,8 @@
+[English](INSTALL.md) · **한국어** · [日本語](INSTALL.ja.md) · [简体中文](INSTALL.zh-CN.md)  |  [PromeFTP](../README.ko.md)
+
 # PromeFTP 설치 가이드
 
-Mac 버전은 macOS 13 이상 Apple Silicon Mac에서 사용할 수 있습니다. Windows x64는 [Windows 설치 가이드](WINDOWS.md)를 참고하세요.
+Mac 버전은 macOS 13 이상 Apple Silicon Mac에서 사용할 수 있습니다. Windows x64는 [Windows 설치 가이드](WINDOWS.ko.md)를 참고하세요.
 
 ## Windows 설치
 
@@ -47,4 +49,4 @@ SSH, SFTP, 로컬 셸 세션을 종료한 뒤 **PromeFTP → 업데이트 확인
 
 **업데이트 자동 설치**는 처음 설치할 때 꺼져 있습니다. 자동 설치를 켜면 사용 중인 세션이나 저장할 내용이 있을 때 설치를 미룹니다. Sparkle은 수동 및 자동 업데이트 모두에서 업데이트 목록과 `PromeFTP-1.3.3-macos-arm64.zip` 같은 업데이트 파일의 서명을 확인합니다.
 
-직접 업데이트하려면 PromeFTP를 종료하고 위의 DMG 설치 절차에 따라 **응용 프로그램** 폴더의 기존 앱을 교체합니다. 기존 설정은 그대로 유지됩니다. [업데이트 안내](UPDATES.md)
+직접 업데이트하려면 PromeFTP를 종료하고 위의 DMG 설치 절차에 따라 **응용 프로그램** 폴더의 기존 앱을 교체합니다. 기존 설정은 그대로 유지됩니다. [업데이트 안내](UPDATES.ko.md)

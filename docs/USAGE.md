@@ -1,3 +1,5 @@
+**English** · [한국어](USAGE.ko.md) · [日本語](USAGE.ja.md) · [简体中文](USAGE.zh-CN.md)  |  [PromeFTP](../README.md)
+
 # PromeFTP user guide
 
 [Install](INSTALL.md) · [Features and limits](FEATURES.md) · [Troubleshooting](TROUBLESHOOTING.md)
@@ -94,6 +96,8 @@ Several tabs of the same host can share one code: PromeFTP answers each tab in t
 Windows uses Windows PowerShell with `-NoProfile -NonInteractive`. Use **Optional sync command** for the other platform. On macOS, commands run in an interactive login shell (`-ilc`), as in Terminal, so tools on your `PATH` and functions from your shell startup files are found. The command gets no input. The code must be the last non-empty line of its output, 4 to 10 digits; earlier lines, such as shell banners, are ignored. It has 10 seconds. A failed command, a timeout, or other output leaves the question to you. If the same code comes back right after it was used, PromeFTP runs the command again every 2 seconds for up to 35 seconds. On macOS, commands are saved as plain text in your local profile file, so keep secrets out of them. PromeFTP never stores a code: the last code per command lives in memory only. Codes and command output are not written to logs, history or activity; only the reply goes to the server.
 
 ## Cloud sync
+
+See [Cloud sync and OTP migration](CLOUD-SYNC.md) for per-device settings, conflicts and recovery.
 
 1. In **Preferences → Sync**, enter a sync password of at least 12 characters. Prepare a dedicated empty OneDrive or Google Drive folder. Keep it available offline on every device. PromeFTP encrypts data before the drive client syncs it.
 2. Choose categories and select the folder with **Create in empty folder…**. The defaults cover bookmarks, workspaces, favorites, comparison presets, appearance, shortcuts, snippets and triggers. SSH passwords and PAM, OTP commands, built-in TOTP keys, agent folder rules and selected private keys require separate choices. Agent tokens and trusted host keys stay local.

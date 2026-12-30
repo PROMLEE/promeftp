@@ -1,3 +1,5 @@
+**English** · [한국어](INSTALL.ko.md) · [日本語](INSTALL.ja.md) · [简体中文](INSTALL.zh-CN.md)  |  [PromeFTP](../README.md)
+
 # Install and update PromeFTP
 
 For Windows x64, see the [Windows guide](WINDOWS.md).

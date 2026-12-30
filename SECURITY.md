@@ -1,3 +1,5 @@
+**English** · [한국어](SECURITY.ko.md) · [日本語](SECURITY.ja.md) · [简体中文](SECURITY.zh-CN.md)  |  [PromeFTP](README.md)
+
 # Privacy and security
 
 ## Local data

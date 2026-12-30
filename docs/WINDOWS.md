@@ -1,3 +1,5 @@
+**English** · [한국어](WINDOWS.ko.md) · [日本語](WINDOWS.ja.md) · [简体中文](WINDOWS.zh-CN.md)  |  [PromeFTP](../README.md)
+
 # PromeFTP 1.3.3 · Windows x64
 
 Use Windows 10 (22H2) or Windows 11 x64 with the Windows OpenSSH Client optional feature installed. PromeFTP calls System32/OpenSSH/ssh.exe for configuration and ssh-keygen.exe for known hosts. Install the optional feature from Windows Settings if either command is missing.

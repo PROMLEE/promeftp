@@ -1,7 +1,9 @@
+**English** · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 <div align="center">
   <h1>PromeFTP</h1>
   <p><strong>SSH terminals and SFTP file transfers in one workspace on Mac and Windows.</strong></p>
-  <p><a href="https://github.com/PROMLEE/promeftp/releases/latest">Download for Mac and Windows</a> · <a href="docs/INSTALL.md">Install</a> · <a href="docs/USAGE.md">User guide</a> · <a href="README.ko.md">한국어</a></p>
+  <p><a href="https://github.com/PROMLEE/promeftp/releases/latest">Download for Mac and Windows</a> · <a href="docs/INSTALL.md">Install</a> · <a href="docs/USAGE.md">User guide</a></p>
   <p>macOS 13+ (Apple Silicon) · Windows x64 · MIT-licensed open source · Stable version 1.3.3</p>
 </div>
 
@@ -44,6 +46,10 @@ To grant access, enable local agent access, enter a client name of your choice, 
 | Guide | Where to look |
 | --- | --- |
 | [Install](docs/INSTALL.md) | Verify downloads, install the app, approve first launch, and understand macOS prompts. |
+| [Windows setup](docs/WINDOWS.md) | Choose the installer or portable ZIP and check Windows OpenSSH requirements. |
+| [Updates](docs/UPDATES.md) | Check for updates on Mac and Windows. |
+| [Cloud sync](docs/CLOUD-SYNC.md) | Share settings, convert a Mac OTP command and resolve conflicts. |
+| [Agent access](docs/AGENTS.md) | Install skills, register clients and review folder grants. |
 | [Use PromeFTP](docs/USAGE.md) | Connect to a host, transfer files, split terminals, save layouts, and configure PAM and Preferences. |
 | [Features and limits](docs/FEATURES.md) | Check transfer behavior, workspace persistence, terminal support, and what requires a new login. |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Diagnose config, login, upload, font, and update issues. |

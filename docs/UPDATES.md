@@ -1,3 +1,5 @@
+**English** · [한국어](UPDATES.ko.md) · [日本語](UPDATES.ja.md) · [简体中文](UPDATES.zh-CN.md)  |  [PromeFTP](../README.md)
+
 # Updating PromeFTP
 
 [Download 1.3.3](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) · [Release notes](releases/1.3.3.md) · [Mac installation](INSTALL.md) · [Windows installation](WINDOWS.md)

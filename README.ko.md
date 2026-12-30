@@ -1,8 +1,10 @@
+[English](README.md) · **한국어** · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 # PromeFTP
 
 MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.3은 macOS 13 이상 Apple Silicon Mac과 Windows x64에서 사용할 수 있습니다.
 
-[Mac·Windows 클라우드 설정 동기화](docs/CLOUD-SYNC.ko.md) · [다운로드](https://github.com/PROMLEE/promeftp/releases/latest) · [설치 가이드](docs/INSTALL.ko.md) · [사용 가이드](docs/USAGE.ko.md) · [English](README.md)
+[Mac·Windows 클라우드 설정 동기화](docs/CLOUD-SYNC.ko.md) · [다운로드](https://github.com/PROMLEE/promeftp/releases/latest) · [설치 가이드](docs/INSTALL.ko.md) · [사용 가이드](docs/USAGE.ko.md)
 
 ![로컬과 원격 샘플 파일을 나란히 보여주는 PromeFTP SFTP 화면](docs/assets/sftp.png)
 
@@ -16,7 +18,7 @@ MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.3은 macOS 13 
 2. [EXE 설치 파일](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe)을 실행하거나 [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip)의 압축을 풉니다. Windows 배포본에는 Authenticode 서명이 없습니다.
 3. 1.3.3 EXE를 한 번 수동으로 설치하면 이후 업데이트를 자동으로 내려받습니다. **설정 → 정보**에서 업데이트를 확인할 수 있습니다. ZIP은 직접 교체하세요.
 
-Windows에서는 ssh2로 서버에 직접 연결합니다. `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, `RemoteCommand`는 지원하지 않습니다. OTP 명령은 PowerShell에서 실행합니다. [Windows 설치 및 빌드 안내](docs/WINDOWS.md)
+Windows에서는 ssh2로 서버에 직접 연결합니다. `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, `RemoteCommand`는 지원하지 않습니다. OTP 명령은 PowerShell에서 실행합니다. [Windows 설치 및 빌드 안내](docs/WINDOWS.ko.md)
 
 ### macOS 13 이상 Apple Silicon Mac
 
@@ -58,7 +60,7 @@ Mac에서는 **⌘N**, Windows에서는 **Ctrl+N**을 눌러 호스트를 입력
 | 동기화 | 클라우드 드라이브의 암호화된 폴더를 통해 선택한 설정을 공유합니다. 기본값은 꺼짐입니다. |
 | AI 에이전트 | 클라이언트·북마크별 권한을 부여해 SSH 명령, SFTP 조회, PAM·트리거, 활동 이력을 로컬 CLI에서 사용합니다. |
 
-자세한 조작은 [한국어 사용 가이드](docs/USAGE.ko.md)를 참고하세요. [기능 및 제한](docs/FEATURES.md) · [문제 해결](docs/TROUBLESHOOTING.md) · [1.3.3 릴리스 노트](docs/releases/1.3.3.md)
+자세한 조작은 [한국어 사용 가이드](docs/USAGE.ko.md)를 참고하세요. [기능 및 제한](docs/FEATURES.ko.md) · [문제 해결](docs/TROUBLESHOOTING.ko.md) · [1.3.3 릴리스 노트](docs/releases/1.3.3.md)
 
 ## AI 에이전트 연결
 
@@ -70,7 +72,13 @@ Mac에서는 **⌘N**, Windows에서는 **Ctrl+N**을 눌러 호스트를 입력
 2. 한 번만 표시되는 토큰을 앱에 저장하거나 `PROMEFTP_AGENT_TOKEN` 환경 변수로 전달합니다.
 3. 클라이언트와 저장한 북마크를 선택해 필요한 SSH 명령이나 SFTP 경로를 허용합니다. CLI를 사용하는 동안 PromeFTP를 계속 실행해 두세요.
 
-[에이전트 권한 및 인증 안내](docs/AGENTS.md) · [개인정보 및 보안](SECURITY.md) · [오류 신고](https://github.com/PROMLEE/promeftp/issues)
+[에이전트 권한 및 인증 안내](docs/AGENTS.ko.md) · [개인정보 및 보안](SECURITY.ko.md) · [오류 신고](https://github.com/PROMLEE/promeftp/issues)
+
+## 문서 안내
+
+- [설치와 첫 실행](docs/INSTALL.ko.md) · [Windows 가이드](docs/WINDOWS.ko.md) · [업데이트](docs/UPDATES.ko.md)
+- [사용 가이드](docs/USAGE.ko.md) · [기능과 제약 사항](docs/FEATURES.ko.md) · [문제 해결](docs/TROUBLESHOOTING.ko.md)
+- [에이전트 권한과 인증](docs/AGENTS.ko.md) · [클라우드 동기화와 OTP 이전](docs/CLOUD-SYNC.ko.md) · [개인정보와 보안](SECURITY.ko.md)
 
 ## 로드맵
 
