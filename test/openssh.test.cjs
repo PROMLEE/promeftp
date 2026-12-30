@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseHostKeyPrompt, authEndpoint, parseKeygenFingerprints, parseKeygenEntries, knownHostFingerprints, agentRestrictedOptions,
-  knownHostFilesFrom, knownHostKeyEntries } = require('../openssh.cjs');
+  knownHostFilesFrom, knownHostKeyEntries } = require('../src/ssh/openssh.cjs');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const fsp = require('node:fs/promises');
@@ -195,7 +195,7 @@ test('the agent options also turn off the system-wide known_hosts file', () => {
 });
 
 test('knownHostKeyEntries: a missing file has no entries, but a directory is a read failure', async () => {
-  const { knownHostKeyEntries } = require('../openssh.cjs');
+  const { knownHostKeyEntries } = require('../src/ssh/openssh.cjs');
   assert.deepEqual(await knownHostKeyEntries('/var/empty-promeftp-test/known_hosts', 'example.invalid'), []);
   const dir = await require('node:fs/promises').mkdtemp(require('node:path').join(require('node:os').tmpdir(), 'promeftp-kh-'));
   try {
@@ -206,7 +206,7 @@ test('knownHostKeyEntries: a missing file has no entries, but a directory is a r
 });
 
 // shell() starts a PTY on the agent ControlMaster socket, so it is checked from the source text instead of running ssh.
-const sshSource = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'openssh.cjs'), 'utf8');
+const sshSource = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src/ssh/openssh.cjs'), 'utf8');
 const shellBlock = sshSource.slice(sshSource.indexOf('shell(shellSize, onData, onExit)'), sshSource.indexOf('input(data) { if (!stopped) terminal.write(data); }'));
 
 test('shell is exposed only on agent exec connections', () => {
@@ -229,7 +229,7 @@ test('closing the master kills every open user shell', () => {
 
 // Auto-reply rules must not drop plain password auth (review R08).
 test('R08: auto-reply rules keep password in PreferredAuthentications; no rules add no option', () => {
-  const { preferredAuthOptions } = require('../openssh.cjs');
+  const { preferredAuthOptions } = require('../src/ssh/openssh.cjs');
   assert.deepEqual(preferredAuthOptions(true), ['-o', 'PreferredAuthentications=publickey,keyboard-interactive,password']);
   assert.deepEqual(preferredAuthOptions(false), []);
 });

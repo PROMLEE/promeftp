@@ -1,7 +1,7 @@
 // Validation and normalization for saved profiles, folder and workspace names, and snippet scopes. No Electron dependency.
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { normalizeCompareExcludes } = require('./directory-compare.cjs');
+const { normalizeCompareExcludes } = require('../sftp/directory-compare.cjs');
 
 function expandHome(value, home) {
   const trimmed = value.trim();

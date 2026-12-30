@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { runChunks, downloadParallel, uploadParallel } = require('../sftp-parallel.cjs');
+const { runChunks, downloadParallel, uploadParallel } = require('../src/sftp/sftp-parallel.cjs');
 
 function fakeChannel(files, { delay = 1 } = {}) {
   const handles = new Map();

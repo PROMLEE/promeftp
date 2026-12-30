@@ -9,13 +9,14 @@ const root = path.join(__dirname, '..');
 const languages = [['ko', 'ko'], ['ja', 'ja'], ['zh-Hans', 'zh']];
 
 // Rows are "key|ko|ja|zh" between the backticks of the messages template literal.
-const source = fs.readFileSync(path.join(root, 'localization.js'), 'utf8');
+const sourceFiles = fs.readdirSync(path.join(root, 'src'), { recursive: true }).map(name => path.join('src', name));
+const source = fs.readFileSync(path.join(root, 'src/renderer/localization.js'), 'utf8');
 const table = source.slice(source.indexOf('`') + 1, source.indexOf('`', source.indexOf('`') + 1));
 const rows = table.split('\n').map(line => line.trim()).filter(Boolean).map(line => line.split('|'));
 const rowByKey = new Map(rows.map(fields => [fields[0], fields]));
 
 function codeKeys() {
-  const files = fs.readdirSync(root).filter(name => /\.(c?js)$/.test(name) && name !== 'localization.js');
+  const files = sourceFiles.filter(name => /\.(c?js)$/.test(name) && name !== 'src/renderer/localization.js');
   const keys = new Set();
   for (const name of files) {
     const text = fs.readFileSync(path.join(root, name), 'utf8');
@@ -48,7 +49,7 @@ test('every key used in code has ko, ja and zh translations', () => {
 // Messages picked from a table in the code, such as agentCodeMessages, are looked up by t(table[code]) rather than t('…'),
 // so the scan above does not see them. Each value must still have a translation row.
 test('T11: every message in the agent code-message table has ko, ja and zh translations', () => {
-  const agent = fs.readFileSync(path.join(root, 'agent-preferences.js'), 'utf8');
+  const agent = fs.readFileSync(path.join(root, 'src/renderer/agent-preferences.js'), 'utf8');
   const block = agent.slice(agent.indexOf('const agentCodeMessages = {'), agent.indexOf('};', agent.indexOf('const agentCodeMessages = {')));
   const messages = [...block.matchAll(/^\s+[A-Z_]+: '((?:[^'\\\n]|\\.)+)',$/gm)].map(match => match[1]);
   assert.ok(messages.length >= 8, `only ${messages.length} agent messages found`);
@@ -89,7 +90,7 @@ function uiLabels() {
   const found = new Map();
   const add = (text, where) => { if (!found.has(text)) found.set(text, where); };
   const literal = /'((?:[^'\\\n]|\\.)+)'/g;
-  for (const name of fs.readdirSync(root).filter(file => /\.js$/.test(file) && file !== 'localization.js')) {
+  for (const name of sourceFiles.filter(file => /\.js$/.test(file) && file !== 'src/renderer/localization.js')) {
     const text = fs.readFileSync(path.join(root, name), 'utf8');
     for (const match of text.matchAll(/iconButton\(\s*'[a-zA-Z]+',\s*/g)) {
       for (const label of argumentText(text.slice(match.index + match[0].length)).matchAll(literal)) add(label[1].replace(/\\'/g, "'"), name);
@@ -98,7 +99,7 @@ function uiLabels() {
     for (const match of text.matchAll(/setAttribute\('aria-label', '((?:[^'\\\n]|\\.)+)'\)/g)) add(match[1], name);
     for (const match of text.matchAll(/infoTip\('((?:[^'\\\n]|\\.)+)'\)/g)) add(match[1], name);
   }
-  for (const name of fs.readdirSync(root).filter(file => /\.html$/.test(file))) {
+  for (const name of sourceFiles.filter(file => /\.html$/.test(file))) {
     const text = fs.readFileSync(path.join(root, name), 'utf8');
     for (const match of text.matchAll(/\s(?:title|aria-label|placeholder|data-tip)="([^"\n]+)"/g)) add(match[1], name);
   }
@@ -127,7 +128,7 @@ test('every UI label, info tip and placeholder has ko, ja and zh translations', 
 // Dialog text in main.cjs must go through localized() too (review R13). A literal message: or buttons: value in a
 // dialog.showMessageBox call is not translated, so it is reported with its line.
 test('R13: no literal message or buttons text in dialog.showMessageBox calls in main.cjs', () => {
-  const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
   const literal = /^['"`]/;
   const found = [];
   for (const call of main.matchAll(/showMessageBox\(/g)) {
@@ -160,7 +161,7 @@ test('R15: every key appears once in the translation table', () => {
 // R-11: a sentence with a count is one translated template with a placeholder, not an English template literal, so the
 // count and the wording can both change per language. The keys below must have ko, ja and zh rows.
 test('R11: queued-transfer status sentences use translated templates', () => {
-  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const renderer = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   const composed = renderer.match(/`\$\{[^`]*transfer job/g) || [];
   assert.deepEqual(composed, [], 'status sentences with a count are built in an English template literal; use t() with {count}');
   const missing = [];
@@ -177,7 +178,7 @@ test('R11: queued-transfer status sentences use translated templates', () => {
 // R-12: every item of the terminal right-click menu goes through t(), so no label stays English in Korean, Japanese or Chinese.
 // The menu is the chooseMenu([...]) call in the terminal's contextmenu listener. Labels are written as ['Label', handler, ...].
 test('R12: terminal context menu labels go through t()', () => {
-  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const renderer = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   const start = renderer.indexOf("area.addEventListener('contextmenu'");
   const end = renderer.indexOf(']).catch', start);
   assert.ok(start > 0 && end > start, 'terminal context menu not found');
@@ -198,7 +199,7 @@ test('R12: terminal context menu labels go through t()', () => {
 // load-time walker only reaches attributes that exist at load. A literal whose text has a row must go through t().
 test('R14: literal aria-labels that have a translation row use t()', () => {
   const found = [];
-  for (const name of fs.readdirSync(root).filter(file => /\.js$/.test(file) && file !== 'localization.js')) {
+  for (const name of sourceFiles.filter(file => /\.js$/.test(file) && file !== 'src/renderer/localization.js')) {
     const text = fs.readFileSync(path.join(root, name), 'utf8');
     for (const match of text.matchAll(/setAttribute\('aria-label', '((?:[^'\\\n]|\\.)+)'\)/g)) {
       const label = match[1].replace(/\\'/g, "'");
@@ -214,7 +215,7 @@ const htmlSamples = new Set(['PromeFTP', 'OTP', 'SSH', 'GitHub', 'English', 'Aa 
 test('R13: visible text in index.html and preferences.html has translation rows', () => {
   const missing = [];
   let checked = 0;
-  for (const name of ['index.html', 'preferences.html']) {
+  for (const name of ['src/renderer/index.html', 'src/renderer/preferences.html']) {
     const html = fs.readFileSync(path.join(root, name), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
     // Tags are removed with a quote-aware pattern, so a ">" inside an attribute value is not read as text.
     const texts = html.replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, '\n').split('\n');
@@ -229,7 +230,7 @@ test('R13: visible text in index.html and preferences.html has translation rows'
   assert.deepEqual(missing, [], `visible text with no translation row:\n${missing.join('\n')}`);
 });
 test('R13: the trigger editor title set at runtime goes through t()', () => {
-  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const renderer = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   assert.ok(!/'Edit Trigger' : 'Add Trigger'/.test(renderer), "renderer sets the trigger editor title as English literals; use t('Edit Trigger') : t('Add Trigger')");
 });
 
@@ -239,7 +240,7 @@ test('A10: the agent maximum text is one template with %s for the count, in ko, 
   const fields = rowByKey.get(key);
   assert.ok(fields, 'the template has a row');
   for (const index of [1, 2, 3]) assert.equal(fields[index].split('%s').length - 1, 1, `one %s in ${fields[index]}`);
-  const prefs = fs.readFileSync(path.join(root, 'agent-preferences.js'), 'utf8');
+  const prefs = fs.readFileSync(path.join(root, 'src/renderer/agent-preferences.js'), 'utf8');
   assert.ok(prefs.includes(`t('${key}').replace('%s', String(bookmarkCount || 1))`), 'the dialog fills the count into the template');
   assert.equal(prefs.includes("t('bookmark(s).')"), false);
 });

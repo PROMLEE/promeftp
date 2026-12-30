@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { createTransferService, canResend } = require('../transfer-service.cjs');
+const { createTransferService, canResend } = require('../src/sftp/transfer-service.cjs');
 
 async function setup(execute, { seed, withHistory = true } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'promeftp-transfer-'));
@@ -257,11 +257,11 @@ test('only uploads and downloads with a known connection can be sent again', () 
 
 test('the reasons shown when a history row cannot be sent again have translations', async () => {
   const fs = require('node:fs');
-  const renderer = fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8');
+  const renderer = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/renderer.js'), 'utf8');
   const block = renderer.slice(renderer.indexOf('const transferResendMessages = {'), renderer.indexOf('};', renderer.indexOf('const transferResendMessages = {')));
   const keys = [...block.matchAll(/'([^']+)'/g)].map(match => match[1]).filter(key => key.includes(' ') || key.endsWith('.'));
   assert.ok(keys.length >= 5, `only ${keys.length} reason messages found`);
-  const table = fs.readFileSync(path.join(__dirname, '..', 'localization.js'), 'utf8');
+  const table = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/localization.js'), 'utf8');
   const rows = new Set(table.split('\n').map(line => line.split('|')[0].trim()));
   const missing = keys.filter(key => !rows.has(key));
   assert.deepEqual(missing, [], 'reason messages without a translation row');
@@ -284,8 +284,8 @@ test('historyEntry finds each row by its own id, even after other transfers were
 
 test('the history list reloads when a transfer is logged and ignores a slower earlier reload', () => {
   const fs = require('node:fs');
-  const main = fs.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
-  const renderer = fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src/main/main.cjs'), 'utf8');
+  const renderer = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/renderer.js'), 'utf8');
   assert.match(main, /loggedTransferStates\.has\(job\.state\)\) broadcast\('session', \{ id: '\*', event: 'transfer-history-changed' \}\)/);
   assert.match(renderer, /event === 'transfer-history-changed'\) \{ if \(transferView === 'history'\) refreshTransferHistory\(\)/);
   assert.match(renderer, /if \(request !== transferHistoryRequest\) return;/);

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const { previewTrigger } = require('../terminal-triggers.cjs');
+const { previewTrigger } = require('../src/ssh/terminal-triggers.cjs');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch {}
 
@@ -75,7 +75,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof start === 'function' && typeof showTriggers === 'function');
     await run(page);
     assert.deepEqual(errors, []);

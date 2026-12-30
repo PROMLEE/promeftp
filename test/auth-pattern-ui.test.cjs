@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { checkAuthPattern, patternFromSample } = require('../auth-rules.cjs');
+const { checkAuthPattern, patternFromSample } = require('../src/auth/auth-rules.cjs');
 
 const root = path.join(__dirname, '..');
 let chromium;
@@ -49,7 +49,7 @@ async function withPreferences(t, { colorScheme = 'light' } = {}, run) {
     await page.exposeFunction('__checkAuthPattern', args => checkAuthPattern(args));
     await page.exposeFunction('__buildAuthPattern', sample => patternFromSample(sample));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'preferences.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/preferences.html'));
     await page.waitForFunction(() => typeof refreshPamPreferences === 'function');
     await run(page);
     assert.deepEqual(errors, []);

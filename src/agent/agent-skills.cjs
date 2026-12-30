@@ -12,7 +12,7 @@ const agentTargets = {
 };
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 // The app bundle has the skill under agent-skills/; the source tree has only the published copy under skills/.
-const bundledSkillPaths = [path.join(__dirname, 'agent-skills/promeftp/SKILL.md'), path.join(__dirname, 'skills/promeftp/SKILL.md')];
+const bundledSkillPaths = [path.join(__dirname, '../../agent-skills/promeftp/SKILL.md'), path.join(__dirname, '../../skills/promeftp/SKILL.md')];
 async function readFirstSkill(paths) {
   for (const file of paths) {
     try { return await fs.readFile(file); }

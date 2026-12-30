@@ -6,10 +6,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const stateRules = require('../state-rules.cjs');
+const stateRules = require('../src/main/state-rules.cjs');
 
 const root = path.join(__dirname, '..');
-const mainSource = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+const mainSource = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
 const helperStart = mainSource.indexOf('// SNIPPET_COPY_HELPERS_START');
 const helperEnd = mainSource.indexOf('// SNIPPET_COPY_HELPERS_END');
 const helpers = new Function('stateRules', 'randomUUID', mainSource.slice(helperStart, helperEnd)
@@ -215,7 +215,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof start === 'function' && typeof showSnippets === 'function');
     await run(page);
     assert.deepEqual(errors, []);
@@ -591,7 +591,7 @@ test('homeTab keeps its icon-button class and localizes Hosts; empty snippet cop
   assert.deepEqual(result.ko, { tooltip: '호스트', aria: '호스트' });
   assert.deepEqual(result.en, { tooltip: 'Hosts', aria: 'Hosts' });
   assert.deepEqual(result.empty, { hidden: false, text: 'No snippets yet. Click Add to create one.' });
-  const rendererSource = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const rendererSource = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   assert.match(rendererSource, /\[homeTab, 'Hosts'\], \[tabScrollLeft, 'Scroll tabs left'\], \[tabScrollRight, 'Scroll tabs right'\]/);
   assert.match(rendererSource, /homeTab\.classList\.add\('home-tab'\);/);
 }));
@@ -700,18 +700,18 @@ test('a lineByLine run shows an in-pane progress pill with Stop, cancels queued 
 }));
 
 test('the snippet dialog reserves the status slot and gives the list its own responsive height', async () => {
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const styles = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'src/renderer/style.css'), 'utf8');
   assert.match(html, /<div class="snippet-status-slot"><p id="snippet-status" class="snippet-status"/);
   assert.match(styles, /\.snippet-status-slot \{ min-height: 28px;/);
   assert.match(styles, /#snippet-list \{ max-height: min\(56vh, 460px\); overflow: auto; margin: var\(--space-3\) 0; \}/);
   assert.ok(!/#config-dialog #aliases, #snippet-list, #workspace-list/.test(styles), 'the snippet list is isolated from the 240px list cap');
-  const rendererSource = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const rendererSource = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   assert.match(rendererSource, /function snippetRunSummary\(snippet, targetSession\) \{[\s\S]*?splitSendLines\(snippet\.command\)\.length/);
 });
 
 test('snippet runs serialize per session and stop on thrown or rejected input', async () => {
-  const source = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   const writes = [], errors = [];
   const session = { id: 's', ready: true, terminal: { focus() {} } };
   const send = new Function('sessions', 'api', 'status',

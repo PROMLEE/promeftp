@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const rules = require('../state-rules.cjs');
+const rules = require('../src/main/state-rules.cjs');
 
 const root = path.join(__dirname, '..');
 let chromium;
@@ -41,19 +41,19 @@ test('mergeWorkspaceUpdate clears a stale saved workspace color when the capture
 });
 
 test('main.cjs sanitizes pane colors and merges update-workspace and autosave-workspace through mergeWorkspaceUpdate', () => {
-  const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
   assert.match(main, /groupColor: stateRules\.workspacePaneColor\(item\.groupColor\), color: stateRules\.workspacePaneColor\(item\.color\)/);
   assert.ok((main.match(/stateRules\.mergeWorkspaceUpdate\(/g) || []).length >= 2);
 });
 
 test('main.cjs preserves colorOverride on panes and clears pane groupColor with set-workspace-color', () => {
-  const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
   assert.match(main, /if \(item\.colorOverride === true && entry\.color\) entry\.colorOverride = true;/);
   assert.match(main, /if \(color\) saved\.color = color;\s*\n\s*else \{\s*\n\s*delete saved\.color;\s*\n\s*for \(const pane of saved\.panes \|\| \[\]\) delete pane\.groupColor;/);
 });
 
 test('style.css gives unified workspace and tab colors restrained tints and a clear active tab in both themes', () => {
-  const styles = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'src/renderer/style.css'), 'utf8');
   // Sidebar saved workspace rows keep the crisp 3px bar with a soft 4% tint (9% on hover).
   assert.match(styles, /\.workspace-sidebar-row\[data-color\], \.workspace-manager-row\[data-color\] \{\s*\n\s*box-shadow: inset 3px 0 0 var\(--workspace-color\);\s*\n\s*background: color-mix\(in srgb, var\(--workspace-color\) 4%, transparent\);/);
   assert.match(styles, /\.workspace-sidebar-row\[data-color\]:hover:not\(\.order-drop-target\), \.workspace-manager-row\[data-color\]:hover \{ background: color-mix\(in srgb, var\(--workspace-color\) 9%, var\(--hover\)\); \}/);
@@ -130,7 +130,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof restoreWorkspace === 'function' && typeof applyWorkspaceGroupColor === 'function');
     await run(page);
     assert.deepEqual(errors, []);

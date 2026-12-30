@@ -51,7 +51,7 @@ async function withPage(t, run, legacy) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge, legacy);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => document.querySelectorAll('#hosts .bookmark-folder').length === 3);
     await run(page);
     assert.deepEqual(errors, []);

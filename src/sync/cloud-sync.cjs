@@ -80,7 +80,7 @@ function describe(key, v) {
   if (field === 'privateKey') return 'SSH key · ' + v.name;
   if (field === 'folderRule') return v.name + ' → ' + v.folder + ' · ' + JSON.stringify(v.grant);
   if (field === 'nativeOtp') return 'TOTP · ' + v.name + ' · ' + v.prompt;
-  if (field === 'otpCommands') return 'OTP · ' + v.name + ' · ' + v.prompt + '\n' + JSON.stringify(Object.fromEntries(Object.entries(v.scripts).map(([os, cmd]) => [os, require('./native-otp.cjs').literalTotp(cmd) ? '[oathtool]' : cmd])));
+  if (field === 'otpCommands') return 'OTP · ' + v.name + ' · ' + v.prompt + '\n' + JSON.stringify(Object.fromEntries(Object.entries(v.scripts).map(([os, cmd]) => [os, require('../auth/native-otp.cjs').literalTotp(cmd) ? '[oathtool]' : cmd])));
   if (field === 'profiles') return v.label + ' · ' + [v.username, v.hostname || v.host, v.port, v.group, v.configPath, v.keyPath].filter(Boolean).join(' · ');
   return field + ' · ' + (v.name || v.displayName || id || '') + ' ' + JSON.stringify(v).slice(0, 1200);
 }

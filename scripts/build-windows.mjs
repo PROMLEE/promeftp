@@ -39,9 +39,8 @@ fs.unlinkSync(electron);
 fs.rmSync(path.join(root, 'resources/default_app.asar'), { force: true });
 fs.mkdirSync(app);
 const copy = (file, target = file) => fs.cpSync(file, path.join(app, target), { recursive: true });
-for (const file of fs.readdirSync('.')) {
-  if (/\.(?:cjs|js|html|css|svg)$/.test(file)) copy(file);
-}
+copy('src');
+copy('assets');
 for (const file of ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'package.json', 'package-lock.json', 'updates/public-key.txt', 'skills/promeftp/SKILL.md']) copy(file);
 copy('native/application-icon.png', 'application-icon.png');
 run(process.execPath, [process.env.npm_execpath, 'ci', '--omit=dev', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'], app);

@@ -1,7 +1,7 @@
 // The alias search matches an OpenSSH alias by its name, HostName and User. Pure function, no ssh.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { aliasMatchesSearch, aliasSearchFields } = require('../alias-search.js');
+const { aliasMatchesSearch, aliasSearchFields } = require('../src/renderer/alias-search.js');
 
 const web = { hostname: '10.0.1.23', user: 'deploy' };
 

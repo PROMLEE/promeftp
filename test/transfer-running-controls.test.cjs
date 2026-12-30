@@ -45,7 +45,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(recordingBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     // renderer.js declares its state with let, which is unreadable until the script has run to that line.
     await page.waitForFunction(() => { try { return typeof transferCollapseTimer === 'number'; } catch { return false; } });
     await run(page);

@@ -7,24 +7,24 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { promisify } = require('node:util');
 const os = require('node:os');
 const path = require('node:path');
-const { downloadParallel, uploadParallel } = require('./sftp-parallel.cjs');
+const { downloadParallel, uploadParallel } = require('../sftp/sftp-parallel.cjs');
 const windows = process.platform === 'win32';
-const openssh = require('./openssh.cjs');
-const { compileTrigger, scanTriggers, splitSendLines, formatTriggerPayload, previewTrigger, validatePreviewChunks, LINE_SEND_DELAY_MS } = require('./terminal-triggers.cjs');
-const { translate, supportedLocale } = require('./localization.js');
-const { createAgentService, historyOf } = require('./agent-service.cjs');
-const { backupStamp, backupName, backupCommand, classifyBackupFailure, collectCommand, copyAttributes } = require('./remote-backup.cjs');
-const conflicts = require('./transfer-conflicts.cjs');
-const { createTransport } = require('./agent-transport.cjs');
-const { manageSkill, agentTargets, detectAgents } = require('./agent-skills.cjs');
-const pathFavorites = require('./path-favorites.cjs');
-const { createTransferService, canResend } = require('./transfer-service.cjs');
-const directoryCompare = require('./directory-compare.cjs');
-const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern, checkAuthPattern, patternFromSample } = require('./auth-rules.cjs');
+const openssh = require('../ssh/openssh.cjs');
+const { compileTrigger, scanTriggers, splitSendLines, formatTriggerPayload, previewTrigger, validatePreviewChunks, LINE_SEND_DELAY_MS } = require('../ssh/terminal-triggers.cjs');
+const { translate, supportedLocale } = require('../renderer/localization.js');
+const { createAgentService, historyOf } = require('../agent/agent-service.cjs');
+const { backupStamp, backupName, backupCommand, classifyBackupFailure, collectCommand, copyAttributes } = require('../sftp/remote-backup.cjs');
+const conflicts = require('../sftp/transfer-conflicts.cjs');
+const { createTransport } = require('../agent/agent-transport.cjs');
+const { manageSkill, agentTargets, detectAgents } = require('../agent/agent-skills.cjs');
+const pathFavorites = require('../sftp/path-favorites.cjs');
+const { createTransferService, canResend } = require('../sftp/transfer-service.cjs');
+const directoryCompare = require('../sftp/directory-compare.cjs');
+const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern, checkAuthPattern, patternFromSample } = require('../auth/auth-rules.cjs');
 const stateRules = require('./state-rules.cjs');
-const savedAuth = require('./saved-auth.cjs');
-const authCommand = require('./auth-command.cjs');
-const hostKeyTrust = require('./host-key-trust.cjs');
+const savedAuth = require('../auth/saved-auth.cjs');
+const authCommand = require('../auth/auth-command.cjs');
+const hostKeyTrust = require('../auth/host-key-trust.cjs');
 const { createWindowRegistry, ownedBy, cascadeBounds } = require('./window-registry.cjs');
 const { menuTemplate } = require('./context-menu.cjs');
 const { bookmarkFolderName, bookmarkFolderNames, bookmarkOrder, workspaceFolderNames, workspaceName } = stateRules;
@@ -949,13 +949,13 @@ function openPreferences(page, legacyTerminal) {
     shortcutCapture = false;
   });
   panel.once('ready-to-show', () => panel.show());
-  return panel.loadFile('preferences.html');
+  return panel.loadFile('src/renderer/preferences.html');
 }
 handle('open-preferences', openPreferences);
 handle('close-preferences', () => preferencesWindow?.close());
 handle('cloud-sync', (action, input) => cloudSync.command(action, input));
-const { literalTotp, conversion } = require('./native-otp.cjs');
-const nativeOtp = require('./native-otp.cjs').createNativeOtp(safeStorage);
+const { literalTotp, conversion } = require('../auth/native-otp.cjs');
+const nativeOtp = require('../auth/native-otp.cjs').createNativeOtp(safeStorage);
 const otpRunner = entry => entry.kind === 'totp' ? Object.assign(() => nativeOtp.codeAsync(entry), { builtinTotp: true }) : authCommand.runLoginShell;
 
 function initializeCloudSync() {
@@ -963,7 +963,7 @@ function initializeCloudSync() {
     const choice = await dialog.showOpenDialog(preferencesWindow, { properties });
     if (!choice.canceled) return choice.filePaths[0];
   }
-  cloudSync = require('./cloud-sync.cjs').createSync({
+  cloudSync = require('../sync/cloud-sync.cjs').createSync({
     get: () => state, safeStorage, local: app.getPath('userData'), deviceName: os.hostname(),
     pickFolder: () => choose(['openDirectory', 'createDirectory']),
     pickKey: () => choose(['openFile', 'showHiddenFiles']),
@@ -1214,7 +1214,7 @@ function otpFailure(result, entry) {
   if (result.reason === 'failed' && entry && !entry.command) return Error(localized('No OTP command for this device. Edit the entry or switch to built-in TOTP.'));
   return Error(localized(result.reason === 'unchanged' ? 'The authenticator code did not change in time.' : 'Authenticator command failed.'));
 }
-const { otpLabel, importOtp } = require('./otp-import.cjs');
+const { otpLabel, importOtp } = require('../auth/otp-import.cjs');
 const otpSnapshot = () => ({
   entries: (state.otpCommands || []).filter(entry => typeof entry === 'object' && entry)
     .map(({ id, name, kind, command, otherCommand, prompt, match }) => ({ id, name, kind, command, otherCommand, prompt, match,
@@ -1792,7 +1792,7 @@ function sftpCall(channel, method, ...args) {
   });
 }
 function validName(name) {
-  if (windows) return require('./windows-path.cjs').validLeaf(name);
+  if (windows) return require('../platform/windows-path.cjs').validLeaf(name);
   return typeof name === 'string' && name.length > 0 && !/[\/\x00]/.test(name) && !['.', '..'].includes(name);
 }
 function verifySource(attrs, expected, remote, name) {
@@ -3139,7 +3139,7 @@ function installAgentSkill(options, base) {
     service.audit({ ...event, result: 'allowed' });
     try {
       const installed = await manageSkill({ target, action, base: resolved, project: project === true,
-        appVersion: app.getVersion(), publicKey: (await fs.readFile(path.join(__dirname, 'updates/public-key.txt'), 'utf8')).trim(), receipt });
+        appVersion: app.getVersion(), publicKey: (await fs.readFile(path.join(__dirname, '../../updates/public-key.txt'), 'utf8')).trim(), receipt });
       await updateState(next => {
         const skills = (next.agent ??= {}).skills ??= {};
         if (installed.removed) delete skills[key];
@@ -3221,7 +3221,7 @@ async function createMainWindow() {
     releaseWorkspaceAutoUpdates(created);
     remotePaneFocusWindows.delete(created);
   });
-  await created.loadFile('index.html');
+  await created.loadFile('src/renderer/index.html');
   return created;
 }
 
@@ -3267,8 +3267,8 @@ app.whenReady().then(async () => {
     const local = process.env.LOCALAPPDATA;
     const installed = Boolean(local && path.resolve(process.execPath).toLowerCase() === path.join(local, 'Programs', 'PromeFTP', 'PromeFTP.exe').toLowerCase());
     const parent = () => BrowserWindow.getFocusedWindow() || primaryWindow();
-    updater = require('./windows-update.cjs').createUpdater({
-      current: app.getVersion(), publicKey: (await fs.readFile(path.join(__dirname,'updates/public-key.txt'),'utf8')).trim(),
+    updater = require('../platform/windows-update.cjs').createUpdater({
+      current: app.getVersion(), publicKey: (await fs.readFile(path.join(__dirname,'../../updates/public-key.txt'),'utf8')).trim(),
       cache: path.join(local || app.getPath('userData'),'PromeFTP','Updates'), installed,
       enabled: installed && state.windowsAutoUpdate !== false,
       persist: value => updateState(next => { next.windowsAutoUpdate = value; }),

@@ -6,9 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
-const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
-const localization = fs.readFileSync(path.join(root, 'localization.js'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
+const renderer = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
+const localization = fs.readFileSync(path.join(root, 'src/renderer/localization.js'), 'utf8');
 
 const catalogStart = main.indexOf('const shortcutCatalog = [');
 const catalog = main.slice(catalogStart, main.indexOf('];', catalogStart));

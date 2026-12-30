@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { importOtp } = require('../otp-import.cjs');
+const { importOtp } = require('../src/auth/otp-import.cjs');
 const { URI } = require('otpauth');
 assert.ok(process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true');
 const fixture = require('../.build/keychain-fixture.node');

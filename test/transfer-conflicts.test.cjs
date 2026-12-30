@@ -2,7 +2,7 @@
 // order in which an answer is found. Pure functions only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { CHOICES, POLICIES, validChoice, validPolicy, validGroup, resolveChoice, pickChoice, createDecisionStore } = require('../transfer-conflicts.cjs');
+const { CHOICES, POLICIES, validChoice, validPolicy, validGroup, resolveChoice, pickChoice, createDecisionStore } = require('../src/sftp/transfer-conflicts.cjs');
 
 test('T1 replace-if-newer replaces when the incoming file is newer, and skips when it is older', () => {
   assert.equal(resolveChoice('replace-if-newer', { modifiedAt: 2_000_000 }, { modifiedAt: 1_000_000 }), 'replace');
@@ -71,7 +71,7 @@ test('a decision group has the expected form: lowercase hex and dashes, up to 36
 });
 
 // Progress of a request's jobs (review item 1): the count comes from the request, not from the queue.
-const { validCount, validIndex, remainingAfter, createDecisionGroups } = require('../transfer-conflicts.cjs');
+const { validCount, validIndex, remainingAfter, createDecisionGroups } = require('../src/sftp/transfer-conflicts.cjs');
 
 test('the first conflict of a 5-file request knows 4 jobs follow, even when only the first job is queued', () => {
   const groups = createDecisionGroups();

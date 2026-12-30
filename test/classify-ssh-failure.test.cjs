@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { stripVTControlCharacters } = require('node:util');
-const { classifySshFailure, scrubLines } = require('../agent-transport.cjs');
+const { classifySshFailure, scrubLines } = require('../src/agent/agent-transport.cjs');
 
 // Same line handling as agent-transport.cjs onEvent('data').
 function linesOf(name) {

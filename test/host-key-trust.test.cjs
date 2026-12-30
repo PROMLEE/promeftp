@@ -1,7 +1,7 @@
 // The saved host-key decision for the app's own SSH and SFTP connections (showHostKeyPrompt in main.cjs).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { savedHostKeyDecision, rememberHostKey, recordHostKeyChange } = require('../host-key-trust.cjs');
+const { savedHostKeyDecision, rememberHostKey, recordHostKeyChange } = require('../src/auth/host-key-trust.cjs');
 
 const scope = 'host:[127.0.0.1]:2222';
 const oldKey = 'SHA256:DDGe0QxNA3pAbDzSN+I0Fxo7an7+OpMDtgs/NMsj7bk';

@@ -907,5 +907,5 @@ document.addEventListener('keydown', event => {
   api['close-preferences']().catch(showError);
 });
 const aboutIcon = document.querySelector('.about-identity img');
-aboutIcon.addEventListener('error', () => { aboutIcon.src = 'app-icon.svg'; }, { once: true });
+aboutIcon.addEventListener('error', () => { aboutIcon.src = '../../assets/app-icon.svg'; }, { once: true });
 initializePreferences().catch(showError);

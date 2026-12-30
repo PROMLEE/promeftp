@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {
   fileToolbarItems, defaultHiddenToolbarItems, normalizeToolbarLayout, moveToolbarItem, setToolbarItemHidden, fileFilterMatcher,
   clampTreeRatio, fileTreeRatioDefault, breadcrumbSplit,
-} = require('../file-view.js');
+} = require('../src/renderer/file-view.js');
 
 test('with nothing saved, every button is listed in the default order and the defaults are hidden', () => {
   for (const kind of ['remote', 'local']) {

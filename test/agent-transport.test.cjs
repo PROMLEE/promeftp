@@ -6,12 +6,12 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const openssh = require('../openssh.cjs');
-const stateRules = require('../state-rules.cjs');
-const saved = require('../saved-auth.cjs');
-const authCommand = require('../auth-command.cjs');
-const { matchesGlobalPattern } = require('../auth-rules.cjs');
-const { createTransport, nextSteps, classifyHostKey, autoTrustAllowed } = require('../agent-transport.cjs');
+const openssh = require('../src/ssh/openssh.cjs');
+const stateRules = require('../src/main/state-rules.cjs');
+const saved = require('../src/auth/saved-auth.cjs');
+const authCommand = require('../src/auth/auth-command.cjs');
+const { matchesGlobalPattern } = require('../src/auth/auth-rules.cjs');
+const { createTransport, nextSteps, classifyHostKey, autoTrustAllowed } = require('../src/agent/agent-transport.cjs');
 
 const HOME = '/var/empty-home';
 const USER = '/fake/home/.ssh/known_hosts';
@@ -926,7 +926,7 @@ test('agent OTP before All-Host rules: when the OTP command fails, the broad reg
 // Shell path for agent commands. A fake exec channel and a fake interactive shell on the same connection; no ssh runs.
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
-const { GATEWAY_REFUSAL } = require('../agent-transport.cjs');
+const { GATEWAY_REFUSAL } = require('../src/agent/agent-transport.cjs');
 
 function execChild({ out = '', err = '', code = 0 }) {
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill() {} });
@@ -1049,7 +1049,7 @@ test('a refusal that exits 0 with only the refusal text is re-run once in the sh
 
 // The refusal must be the whole output: more than 3 lines, or 500 characters or more, is not a refusal.
 test('a refusal-only output of four lines, or 500 characters or more, is not a gateway refusal', async () => {
-  const { isGatewayRefusal } = require('../agent-transport.cjs');
+  const { isGatewayRefusal } = require('../src/agent/agent-transport.cjs');
   const refusal = '406E Commands Access Control is enforced';
   assert.equal(isGatewayRefusal({ stdout: `${refusal}\n`, stderr: '', exitCode: 1, truncated: false }), true);
   assert.equal(isGatewayRefusal({ stdout: `\n\n  ${refusal}  \n\n`, stderr: '', exitCode: 1, truncated: false }), true);

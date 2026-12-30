@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const main = fs.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+const main = fs.readFileSync(path.join(__dirname, '..', 'src/main/main.cjs'), 'utf8');
 const start = main.indexOf("handle('local-list', async directory => {");
 const end = main.indexOf("\n});", start);
 const handler = main.slice(start, end);

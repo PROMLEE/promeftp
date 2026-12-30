@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
-const preload = fs.readFileSync(path.join(root, 'preload.cjs'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
+const preload = fs.readFileSync(path.join(root, 'src/main/preload.cjs'), 'utf8');
 
 function quotedNames(text) {
   return [...text.matchAll(/'([a-z][a-z0-9-]*)'/g)].map(match => match[1]);

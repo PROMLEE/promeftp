@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { endProcess } = require('../openssh.cjs');
+const { endProcess } = require('../src/ssh/openssh.cjs');
 
 const root = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
@@ -50,20 +50,20 @@ test('a real process that ignores SIGTERM is killed within about one second', as
 });
 
 test('the ssh and sftp children are ended through endProcess on close', () => {
-  const openssh = read('openssh.cjs');
+  const openssh = read('src/ssh/openssh.cjs');
   assert.match(openssh, /if \(terminal\) endProcess\(terminal, \(\) => !terminalExited\);/);
   assert.match(openssh, /if \(subsystemChild\) endProcess\(subsystemChild, \(\) => childRunning\(subsystemChild\)\);/);
 });
 
 test('File > Force Reconnect uses Cmd+Shift+R, which no other shortcut uses', () => {
-  const main = read('main.cjs');
+  const main = read('src/main/main.cjs');
   const entries = [...main.matchAll(/accel: '([^']*)'/g)].map(match => match[1]).filter(Boolean);
   assert.equal(entries.filter(accel => accel === 'CmdOrCtrl+Shift+R').length, 1);
   assert.match(main, /\{ id: 'force-reconnect', label: 'Force Reconnect', accel: 'CmdOrCtrl\+Shift\+R', scope: 'app', menu: 'File' \}/);
 });
 
 test('the renderer offers Force Reconnect on SSH and SFTP panes only, never on agent or local panes', () => {
-  const renderer = read('renderer.js');
+  const renderer = read('src/renderer/renderer.js');
   assert.match(renderer, /\.\.\.\(session\.mode === 'ssh' && !session\.agent \? \[null, \[t\('Force Reconnect'\)/);
   assert.match(renderer, /const leading = isLocal\(side\) \? \[\] : \[\[t\('Force Reconnect'\)/);
   assert.match(renderer, /if \(command === 'force-reconnect'\)/);

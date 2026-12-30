@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
-const localization = fs.readFileSync(path.join(root, 'localization.js'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
+const localization = fs.readFileSync(path.join(root, 'src/renderer/localization.js'), 'utf8');
 const uploadStart = main.indexOf('async function upload(channel, local, remote');
 const uploadEnd = main.indexOf('\nasync function conflictChoice', uploadStart);
 const upload = main.slice(uploadStart, uploadEnd);

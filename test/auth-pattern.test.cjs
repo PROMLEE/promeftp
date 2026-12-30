@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { globalPattern, checkAuthPattern, patternFromSample, normalizedAuthQuestion } = require('../auth-rules.cjs');
+const { globalPattern, checkAuthPattern, patternFromSample, normalizedAuthQuestion } = require('../src/auth/auth-rules.cjs');
 
 const root = path.join(__dirname, '..');
 
@@ -92,7 +92,7 @@ test('checkAuthPattern trims the pattern first, as a saved rule is trimmed', () 
 });
 
 test('the examples in Preferences compile with RE2 and each matches a question it is meant for', () => {
-  const source = fs.readFileSync(path.join(root, 'preferences.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'src/renderer/preferences.js'), 'utf8');
   const literal = source.match(/const REGEX_EXAMPLES = (\[[\s\S]*?\n\]);/);
   assert.ok(literal, 'REGEX_EXAMPLES is in preferences.js');
   const examples = vm.runInNewContext(literal[1]);
@@ -120,8 +120,8 @@ test('normalizedAuthQuestion keeps working for the sample the builder receives',
 // The live helper (checkAuthPattern) must agree with connect-time matching (findGlobalRule, otpMatches) for exact
 // rules, with and without trailing spaces and the "(user@host) " prefix.
 test('the helper and connect-time exact matching agree on samples with and without trailing spaces', () => {
-  const { findGlobalRule } = require('../saved-auth.cjs');
-  const { otpMatches } = require('../auth-command.cjs');
+  const { findGlobalRule } = require('../src/auth/saved-auth.cjs');
+  const { otpMatches } = require('../src/auth/auth-command.cjs');
   const samples = ['Verification code: ', 'Verification code:', '(user@host) Verification code: ', '(user@host) Verification code:',
     'Verification code:  ', 'Enter verification code: ', 'Verification code'];
   for (const stored of ['Verification code:', 'Verification code: ']) {

@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const os = require('node:os');
-const { createSync } = require('../cloud-sync.cjs');
-const { groups } = require('../portable-settings.cjs');
-const { authScope, replyKey } = require('../saved-auth.cjs');
+const { createSync } = require('../src/sync/cloud-sync.cjs');
+const { groups } = require('../src/sync/portable-settings.cjs');
+const { authScope, replyKey } = require('../src/auth/saved-auth.cjs');
 const password = 'synthetic-fixture-only';
 async function setup(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pftp-test-'));

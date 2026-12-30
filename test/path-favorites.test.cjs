@@ -1,7 +1,7 @@
 // Characterization tests for path-favorites.cjs. The module works on a plain state object, so no files are touched.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const pathFavorites = require('../path-favorites.cjs');
+const pathFavorites = require('../src/sftp/path-favorites.cjs');
 
 const scope = 'scope-a';
 const itemsFor = (state, value) => (state.sftpPathFavorites || []).filter(item => item.scope === value);

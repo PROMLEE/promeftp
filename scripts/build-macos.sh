@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
   echo 'Run this build on Apple Silicon macOS.' >&2
   exit 1
@@ -17,19 +17,19 @@ bundle="$staging/PromeFTP.app"
 ditto node_modules/electron/dist/Electron.app "$bundle"
 resource="$bundle/Contents/Resources/app"
 mkdir "$resource"
-cp main.cjs native-otp.cjs otp-import.cjs cloud-sync.cjs portable-settings.cjs cloud-preferences.js windows-path.cjs windows-update.cjs window-registry.cjs context-menu.cjs remote-backup.cjs backup-names.js alias-search.js transfer-conflicts.cjs auth-rules.cjs saved-auth.cjs auth-command.cjs host-key-trust.cjs state-rules.cjs path-favorites.cjs transfer-service.cjs sftp-parallel.cjs directory-compare.cjs agent-service.cjs agent-transport.cjs pty-exec.cjs agent-skills.cjs agent-preferences.js terminal-triggers.cjs openssh.cjs askpass.cjs askpass.sh preload.cjs renderer.js index.html preferences.html preferences.js ui-controls.js terminal-text.js localization.js app-icon.svg style.css package.json package-lock.json "$resource/"
-cp LICENSE THIRD-PARTY-NOTICES.md "$resource/"
-cp file-view.js "$resource/"
+ditto src "$resource/src"
+ditto assets "$resource/assets"
+cp package.json package-lock.json LICENSE THIRD-PARTY-NOTICES.md "$resource/"
 mkdir "$resource/updates"
 cp updates/public-key.txt "$resource/updates/"
 mkdir -p "$resource/agent-skills"
 ditto skills/promeftp "$resource/agent-skills/promeftp"
 xcrun swiftc -target arm64-apple-macosx13.0 -O native/agent-cli.swift -o "$bundle/Contents/MacOS/promeftp"
 (cd "$resource" && npm ci --omit=dev --ignore-scripts)
-chmod +x "$resource/askpass.sh"
+chmod +x "$resource/src/auth/askpass.sh"
 chmod +x "$resource/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper"
 mkdir "$staging/PromeFTP.iconset"
-swift make-icon.swift "$staging/PromeFTP.iconset"
+swift scripts/make-icon.swift "$staging/PromeFTP.iconset"
 cp "$staging/PromeFTP.iconset/icon_128x128.png" "$resource/application-icon.png"
 iconutil -c icns -o "$bundle/Contents/Resources/PromeFTP.icns" "$staging/PromeFTP.iconset"
 plist="$bundle/Contents/Info.plist"

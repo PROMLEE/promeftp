@@ -7,7 +7,7 @@ const { PassThrough } = require('node:stream');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const { validateRules } = require('./askpass.cjs');
+const { validateRules } = require('../auth/askpass.cjs');
 
 function settings(output) {
   const values = new Map();

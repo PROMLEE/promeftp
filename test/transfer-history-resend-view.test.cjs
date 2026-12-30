@@ -38,7 +38,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(historyBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof start === 'function' && typeof showTransferDrawer === 'function');
     await run(page);
     assert.deepEqual(errors, []);

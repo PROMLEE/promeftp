@@ -6,8 +6,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { createTransferService } = require('../transfer-service.cjs');
-const { uploadParallel } = require('../sftp-parallel.cjs');
+const { createTransferService } = require('../src/sftp/transfer-service.cjs');
+const { uploadParallel } = require('../src/sftp/sftp-parallel.cjs');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 

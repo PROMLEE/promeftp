@@ -49,11 +49,11 @@ async function withBrowser(t, pageName, run) {
   } finally { await browser.close(); }
 }
 
-const withIndex = (t, run) => withBrowser(t, 'index.html', async page => {
+const withIndex = (t, run) => withBrowser(t, 'src/renderer/index.html', async page => {
   await page.waitForFunction(() => typeof start === 'function');
   await run(page);
 });
-const withPreferences = (t, run) => withBrowser(t, 'preferences.html', async page => {
+const withPreferences = (t, run) => withBrowser(t, 'src/renderer/preferences.html', async page => {
   await page.waitForFunction(() => typeof refreshPamPreferences === 'function');
   await run(page);
 });

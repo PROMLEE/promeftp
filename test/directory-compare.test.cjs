@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { compare, selectedFilePlan, normalizeCompareExcludes, createExcludeMatcher, MAX_COMPARE_EXCLUDES, MAX_EXCLUDE_LENGTH } = require('../directory-compare.cjs');
+const { compare, selectedFilePlan, normalizeCompareExcludes, createExcludeMatcher, MAX_COMPARE_EXCLUDES, MAX_EXCLUDE_LENGTH } = require('../src/sftp/directory-compare.cjs');
 
 const localAdapter = {
   join: (base, name) => path.join(base, name),
@@ -321,7 +321,7 @@ test('compare counts excluded entries toward the maxEntries cap and does not des
 });
 
 test('main.cjs freezes resolved excludes on the compare plan and rechecks selected empty folders on apply', async () => {
-  const main = await fs.readFile(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+  const main = await fs.readFile(path.join(__dirname, '..', 'src/main/main.cjs'), 'utf8');
   assert.match(main, /comparisonPlans\.set\(id, \{ source, destination, sourceRoot, destinationRoot, entries, excludes, createdAt: Date\.now\(\) \}\);/);
   assert.match(main, /excludeMatcher: directoryCompare\.createExcludeMatcher\(plan\.excludes \|\| \[\]\)/);
   assert.match(main, /for \(const row of selection\.emptyDirectories\) \{\s*\n\s*const current = checkByPath\.get\(row\.relativePath\);\s*\n\s*if \(!current \|\| current\.reason !== row\.reason \|\| current\.operation !== row\.operation \|\| current\.source\?\.type !== 'directory' \|\| !current\.source\?\.emptyDirectory \|\| current\.destination\) throw Error\(`Folder changed since preview: \$\{row\.relativePath\}\. Compare again\.`\);/);

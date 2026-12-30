@@ -96,7 +96,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof restoreWorkspace === 'function' && typeof requestCloseTab === 'function');
     await page.evaluate(helpers);
     await run(page);

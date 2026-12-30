@@ -57,7 +57,7 @@ test('Option-drag sends local and remote file rows to Finder, and a plain drag s
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof start === 'function' && typeof reconnect === 'function');
     const id = await page.evaluate(() => {
       const id = start({ label: 'one', host: 'one' }, 'sftp', {});

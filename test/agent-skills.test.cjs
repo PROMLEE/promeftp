@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { bundledSkillPaths, readFirstSkill } = require('../agent-skills.cjs');
-const { OUTPUT_LIMIT } = require('../agent-transport.cjs');
+const { bundledSkillPaths, readFirstSkill } = require('../src/agent/agent-skills.cjs');
+const { OUTPUT_LIMIT } = require('../src/agent/agent-transport.cjs');
 
 const root = path.join(__dirname, '..');
 
@@ -17,7 +17,7 @@ async function fixture(t) {
 }
 
 test('agent-skills.cjs does not load Electron', async () => {
-  const source = await fs.readFile(path.join(root, 'agent-skills.cjs'), 'utf8');
+  const source = await fs.readFile(path.join(root, 'src/agent/agent-skills.cjs'), 'utf8');
   assert.doesNotMatch(source, /require\(['"]electron['"]\)/);
 });
 

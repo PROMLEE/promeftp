@@ -7,10 +7,10 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
-const main = read('main.cjs');
-const renderer = read('renderer.js');
-const preferences = read('preferences.js');
-const preload = read('preload.cjs');
+const main = read('src/main/main.cjs');
+const renderer = read('src/renderer/renderer.js');
+const preferences = read('src/renderer/preferences.js');
+const preload = read('src/main/preload.cjs');
 const sharedKeys = /const sharedStateKeys = \[([^\]]*)\]/.exec(main)[1];
 
 // The body of one top-level function or handler, from its start marker to the next top-level line that closes it.
@@ -41,7 +41,7 @@ test('an entry is chosen per bookmark, the question must match it, and a code is
   assert.match(answer, /authCommand\.otpMatches\(entry, value\.prompt, matchesGlobalPattern\)/);
   // The repeat check and the one retry per connection live in auth-command.cjs answerQuestion, where they are tested.
   assert.match(answer, /authCommand\.answerQuestion\(\{/);
-  const queue = fs.readFileSync(path.join(root, 'auth-command.cjs'), 'utf8');
+  const queue = fs.readFileSync(path.join(root, 'src/auth/auth-command.cjs'), 'utf8');
   assert.match(queue, /if \(repeated && !retry\) return \{ ok: false, reason: 'repeated' \};/);
   assert.match(queue, /record\.autoAnswered\.has\(question\)/);
   // The app path stays free of agent code. Agents use agentOtpAdapter (auth-command.cjs), checked below and in
@@ -53,11 +53,11 @@ test('agents get the OTP command through the injected adapter, with the same per
   assert.match(main, /const agentOtp = authCommand\.agentOtpAdapter\(\{ runner: otpRunner, entries: \(\) => state\.otpCommands \|\| \[\], globalId: \(\) => state\.globalOtpId,/);
   assert.match(main, /stateFor: otpStateFor, matches: matchesGlobalPattern \}\);/);
   assert.match(main, /trustHostKey: trustAgentHostKey, otp: agentOtp,/);
-  const adapter = fs.readFileSync(path.join(root, 'auth-command.cjs'), 'utf8');
+  const adapter = fs.readFileSync(path.join(root, 'src/auth/auth-command.cjs'), 'utf8');
   assert.match(adapter, /const entry = selectOtpEntry\(\{ entries: entries\(\), globalId: globalId\(\), value: profile\?\.otp \?\? '' \}\);/);
   assert.match(adapter, /return answerQuestion\(\{ state: stateFor\(entry\.id\), record, question: normalizedAuthQuestion\(prompt\), promptId,/);
   // The agent transport runs no shell and reads no OTP command itself; it only calls the injected adapter.
-  const transport = read('agent-transport.cjs');
+  const transport = read('src/agent/agent-transport.cjs');
   assert.doesNotMatch(transport, /child_process|runLoginShell|require\('\.\/auth-command|otpCommands|globalOtpId/);
   assert.match(transport, /otp\?\.restart\(otpRecord, question\);/);
   assert.match(transport, /otp\?\.learn\(otpRecord\);/);

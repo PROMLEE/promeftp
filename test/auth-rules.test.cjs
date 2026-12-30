@@ -1,7 +1,7 @@
 // Characterization tests for auth-rules.cjs: question normalization and global regex rules.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern } = require('../auth-rules.cjs');
+const { normalizedAuthQuestion, globalPattern, matchesGlobalPattern } = require('../src/auth/auth-rules.cjs');
 
 test('the "(user@host) " prefix is removed from a question', () => {
   assert.equal(normalizedAuthQuestion('(alice@example.invalid) Password: '), 'Password: ');

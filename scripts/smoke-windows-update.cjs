@@ -8,12 +8,12 @@ const { Readable } = require('node:stream');
 const { spawnSync } = require('node:child_process');
 const root = path.join(process.env.LOCALAPPDATA, 'Programs', 'PromeFTP');
 const resource = path.join(root,'resources','app');
-const { createUpdater, feed } = require(path.join(resource,'windows-update.cjs'));
+const { createUpdater, feed } = require(path.join(resource,'src/platform/windows-update.cjs'));
 const { version } = require('../package.json');
 const name = 'PromeFTP-' + version + '-windows-x64-setup.exe';
 const installer = path.resolve('dist','windows-' + version,name);
 const cache = path.resolve('.build','upgrade');
-const marker = path.join(resource,'otp-import.cjs');
+const marker = path.join(resource,'src/auth/otp-import.cjs');
 const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
 async function child() {

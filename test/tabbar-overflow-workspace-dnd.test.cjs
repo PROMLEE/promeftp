@@ -9,9 +9,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
-const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
-const styles = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
-const localization = fs.readFileSync(path.join(root, 'localization.js'), 'utf8');
+const renderer = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
+const styles = fs.readFileSync(path.join(root, 'src/renderer/style.css'), 'utf8');
+const localization = fs.readFileSync(path.join(root, 'src/renderer/localization.js'), 'utf8');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch {}
 
@@ -271,7 +271,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof restoreWorkspace === 'function');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await run(page);

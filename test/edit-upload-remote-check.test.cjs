@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
 const start = main.indexOf("const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'promeftp-edit-'));");
 const end = main.indexOf("} else if (action === 'info') {", start);
 const editBlock = main.slice(start, end);
@@ -34,7 +34,7 @@ test('a changed remote file asks with its own message and offers overwrite or ke
 });
 
 test('the new labels have translations', () => {
-  const localization = fs.readFileSync(path.join(root, 'localization.js'), 'utf8');
+  const localization = fs.readFileSync(path.join(root, 'src/renderer/localization.js'), 'utf8');
   for (const key of ['The remote file changed after you opened it.', 'Keep Local Copy', 'Overwrite Remote File']) {
     assert.ok(localization.split('\n').some(line => line.startsWith(key + '|')), `missing row for ${key}`);
   }

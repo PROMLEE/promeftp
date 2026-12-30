@@ -2,7 +2,7 @@
 // A fake clock (codes change every 30 s), a fake server and fake connections. No shell, no SSH, no Electron.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createOtpState, answerQuestion, learnAllowed, POLL_MS, MAX_WAIT_MS, USED_MS } = require('../auth-command.cjs');
+const { createOtpState, answerQuestion, learnAllowed, POLL_MS, MAX_WAIT_MS, USED_MS } = require('../src/auth/auth-command.cjs');
 
 const PERIOD = 30_000;
 const codeAt = ms => String(100_000 + Math.floor(ms / PERIOD));

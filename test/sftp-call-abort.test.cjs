@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const main = fs.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+const main = fs.readFileSync(path.join(__dirname, '..', 'src/main/main.cjs'), 'utf8');
 const source = main.slice(main.indexOf('function sftpCall(channel, method, ...args) {'), main.indexOf('\nfunction validName('));
 const sftpCall = new Function('sftpRequestTimeout', `${source}\nreturn sftpCall;`)(60_000);
 

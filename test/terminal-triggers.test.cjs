@@ -5,11 +5,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { compileTrigger, scanTriggers, splitSendLines, formatTriggerPayload, previewTrigger, LINE_SEND_DELAY_MS } = require('../terminal-triggers.cjs');
-const stateRules = require('../state-rules.cjs');
+const { compileTrigger, scanTriggers, splitSendLines, formatTriggerPayload, previewTrigger, LINE_SEND_DELAY_MS } = require('../src/ssh/terminal-triggers.cjs');
+const stateRules = require('../src/main/state-rules.cjs');
 
 const root = path.join(__dirname, '..');
-const mainSource = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+const mainSource = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
 const helperStart = mainSource.indexOf('// TERMINAL_TRIGGER_HELPERS_START');
 const helperEnd = mainSource.indexOf('// TERMINAL_TRIGGER_HELPERS_END');
 const sessionMap = new Map();
@@ -504,7 +504,7 @@ test('preview IPC and direct replay bound raw text and chunk counts', () => {
   let preview;
   const source = mainSource.slice(mainSource.indexOf("handle('preview-terminal-trigger'")).split('\n});')[0] + '\n});';
   new Function('handle', 'previewTrigger', 'validatePreviewChunks', source)((_, fn) => { preview = fn; },
-    previewTrigger, require('../terminal-triggers.cjs').validatePreviewChunks);
+    previewTrigger, require('../src/ssh/terminal-triggers.cjs').validatePreviewChunks);
   for (const [sample, limit] of [['\n---\n'.repeat(6600), /32768/], ['\n---\n'.repeat(256), /256/], [Array(257).fill(''), /256/]]) {
     const input = { pattern: 'x', splitChunks: true };
     assert.throws(() => previewTrigger(input, sample, input), limit);

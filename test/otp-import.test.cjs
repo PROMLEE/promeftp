@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { otpLabel, importOtp } = require('../otp-import.cjs');
-const { createNativeOtp, parse } = require('../native-otp.cjs');
-const { project, apply } = require('../portable-settings.cjs');
+const { otpLabel, importOtp } = require('../src/auth/otp-import.cjs');
+const { createNativeOtp, parse } = require('../src/auth/native-otp.cjs');
+const { project, apply } = require('../src/sync/portable-settings.cjs');
 
 const key = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 const entry = { id: 'work', name:'Office', command: 'otp code pam', prompt: 'OTP:', match:'exact' };

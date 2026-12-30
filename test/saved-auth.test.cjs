@@ -2,9 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
-const saved = require('../saved-auth.cjs');
-const stateRules = require('../state-rules.cjs');
-const { matchesGlobalPattern } = require('../auth-rules.cjs');
+const saved = require('../src/auth/saved-auth.cjs');
+const stateRules = require('../src/main/state-rules.cjs');
+const { matchesGlobalPattern } = require('../src/auth/auth-rules.cjs');
 
 const HOME = '/var/empty-home';
 const endpointApp = 'hostname example.invalid\nuser alice\nport 22\nidentityagent ~/.1password/agent.sock';

@@ -50,7 +50,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof start === 'function' && typeof reconnect === 'function');
     // The local panel lives inside an SFTP pane, so one connected SFTP session shows it.
     await page.evaluate(() => { const id = start({ label: 'one', host: 'one' }, 'sftp', {}); __emit({ id, event: 'ready' }); });

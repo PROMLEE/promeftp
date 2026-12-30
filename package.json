@@ -4,7 +4,7 @@
   "description": "PromeFTP SSH and SFTP for macOS and Windows",
   "license": "MIT",
   "author": "Promlee",
-  "main": "main.cjs",
+  "main": "src/main/main.cjs",
   "scripts": {
     "start": "node scripts/prepare-start.cjs && electron .",
     "test": "node --test test/*.test.cjs",

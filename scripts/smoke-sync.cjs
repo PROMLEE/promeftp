@@ -105,7 +105,7 @@ async function smoke() {
       const meta = JSON.parse(fs.readFileSync(path.join(folder, 'vault.json')));
       const key = require('node:crypto').scryptSync(password, meta.salt, 32, { N: 65536, maxmem: 96 * 1024 * 1024 });
       const readBack = () => fs.readdirSync(folder).filter(f => f.endsWith('.pftp')).some(file => {
-        const snapshot = require('../cloud-sync.cjs').open(key, 'snapshot:' + meta.id, fs.readFileSync(path.join(folder,file),'utf8'));
+        const snapshot = require('../src/sync/cloud-sync.cjs').open(key, 'snapshot:' + meta.id, fs.readFileSync(path.join(folder,file),'utf8'));
         return snapshot.records.some(([,row]) => row.value?.host === 'windows.invalid');
       });
       for (let i = 0; i < 60 && !readBack(); i++) await new Promise(resolve => setTimeout(resolve, 200));

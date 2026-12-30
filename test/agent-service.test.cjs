@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
 const { createHash, randomBytes } = require('node:crypto');
-const { createAgentService, protocol, historyOf } = require('../agent-service.cjs');
+const { createAgentService, protocol, historyOf } = require('../src/agent/agent-service.cjs');
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const p1 = { id: 'p1', label: 'Test', host: 'example.invalid', username: 'alice', port: null, keyPath: '', configPath: '' };

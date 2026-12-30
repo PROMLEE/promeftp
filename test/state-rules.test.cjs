@@ -4,12 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const rules = require('../state-rules.cjs');
+const rules = require('../src/main/state-rules.cjs');
 
 const home = '/Users/example-home';
 
 test('state-rules does not load Electron', () => {
-  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'state-rules.cjs'), 'utf8'), /require\(['"]electron['"]\)/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src/main/state-rules.cjs'), 'utf8'), /require\(['"]electron['"]\)/);
 });
 
 test('expandHome expands ~/ against the given home folder only', () => {
@@ -140,7 +140,7 @@ test('the sample profiles fixture loads through profile() and lists its folders 
 
 // T14: the local split saved with a workspace pane (state-rules.cjs workspaceLocalSplit).
 test('T14 workspaceLocalSplit reads the 1.1.10 two-pane shape as a tree, with the ratio limited to 0.1 to 0.9', () => {
-  const { workspaceLocalSplit } = require('../state-rules.cjs');
+  const { workspaceLocalSplit } = require('../src/main/state-rules.cjs');
   assert.deepEqual(workspaceLocalSplit({ axis: 'row', ratio: 0.3, directories: ['/Users/a', '/Users/b'], focus: 1 }),
     { tree: { axis: 'row', ratio: 0.3, first: { directory: '/Users/a' }, second: { directory: '/Users/b' } }, focus: 1 });
   assert.equal(workspaceLocalSplit({ axis: 'column', ratio: 1.5, directories: ['/a', '/b'] }).tree.ratio, 0.9);
@@ -151,7 +151,7 @@ test('T14 workspaceLocalSplit reads the 1.1.10 two-pane shape as a tree, with th
 });
 
 test('T14 workspaceLocalSplit keeps a nested tree up to six panes and drops a larger one', () => {
-  const { workspaceLocalSplit } = require('../state-rules.cjs');
+  const { workspaceLocalSplit } = require('../src/main/state-rules.cjs');
   const leaf = directory => ({ directory });
   const three = { axis: 'row', ratio: 0.5, first: leaf('/a'), second: { axis: 'column', ratio: 0.4, first: leaf('/b'), second: leaf('/c') } };
   assert.deepEqual(workspaceLocalSplit({ tree: three, focus: 2 }), { tree: three, focus: 2 });
@@ -163,7 +163,7 @@ test('T14 workspaceLocalSplit keeps a nested tree up to six panes and drops a la
 });
 
 test('T14 workspaceLocalSplit drops a malformed split (undefined), so the pane opens with one local pane', () => {
-  const { workspaceLocalSplit } = require('../state-rules.cjs');
+  const { workspaceLocalSplit } = require('../src/main/state-rules.cjs');
   assert.equal(workspaceLocalSplit(undefined), undefined);
   assert.equal(workspaceLocalSplit({ axis: 'diagonal', ratio: 0.5, directories: ['/a', '/b'] }), undefined);
   assert.equal(workspaceLocalSplit({ axis: 'row', ratio: 0.5, directories: ['/a'] }), undefined);
@@ -229,7 +229,7 @@ test('comparePreset rejects missing bookmarks, names, non-absolute paths and inv
 });
 
 test('preset mutations validate queued state and forget changed bookmark endpoints', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/main.cjs'), 'utf8');
   const handlers = {};
   const state = { profiles: [{ id: 'b1', host: 'server' }] };
   const next = { profiles: [] };

@@ -4,10 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createWindowRegistry, ownedBy, cascadeBounds } = require('../window-registry.cjs');
+const { createWindowRegistry, ownedBy, cascadeBounds } = require('../src/main/window-registry.cjs');
 
 const root = path.join(__dirname, '..');
-const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
 
 function fakeWindow(name) {
   let destroyed = false;
@@ -96,30 +96,30 @@ test('New Window has a shortcut, and relaunching or the Dock opens a window', ()
 test('saved lists changed in one window reach the others', () => {
   assert.match(main, /const sharedStateKeys = \['profiles', 'bookmarkFolders', 'bookmarkOrder', 'workspaces', 'workspaceFolders', 'connectionHistory'\];/);
   assert.match(main, /event: 'state-changed', value: changed/);
-  const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
+  const renderer = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   assert.match(renderer, /if \(event === 'state-changed' && id === '\*'\) \{ applySharedStateChange\(value\); return; \}/);
 });
 
 test('the macOS build copies every local module main.cjs requires', () => {
-  const build = fs.readFileSync(path.join(root, 'build-macos.sh'), 'utf8');
+  const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
   const copied = new Set(build.split('\n').find(line => line.startsWith('cp main.cjs ')).split(/\s+/));
   const required = [...main.matchAll(/require\('\.\/([^']+)'\)/g)].map(match => match[1]);
   assert.deepEqual(required.filter(name => !copied.has(name)), []);
 });
 
 test('the macOS build copies every local module the agent transport requires', () => {
-  const build = fs.readFileSync(path.join(root, 'build-macos.sh'), 'utf8');
+  const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
   const copied = new Set(build.split('\n').find(line => line.startsWith('cp main.cjs ')).split(/\s+/));
-  const transport = fs.readFileSync(path.join(root, 'agent-transport.cjs'), 'utf8');
+  const transport = fs.readFileSync(path.join(root, 'src/agent/agent-transport.cjs'), 'utf8');
   const required = [...transport.matchAll(/require\('\.\/([^']+)'\)/g)].map(match => match[1]);
-  assert.ok(required.includes('pty-exec.cjs'));
+  assert.ok(required.includes('src/ssh/pty-exec.cjs'));
   assert.deepEqual(required.filter(name => !copied.has(name)), []);
 });
 
 test('the macOS build copies every local script the HTML pages load', () => {
-  const build = fs.readFileSync(path.join(root, 'build-macos.sh'), 'utf8');
+  const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
   const copied = new Set(build.split('\n').filter(line => /^cp .*"\$resource\/"$/.test(line)).flatMap(line => line.split(/\s+/)));
-  for (const page of ['index.html', 'preferences.html']) {
+  for (const page of ['src/renderer/index.html', 'src/renderer/preferences.html']) {
     const html = fs.readFileSync(path.join(root, page), 'utf8');
     const local = [...html.matchAll(/<script[^>]*\ssrc="([^"/:]+\.js)"/g)].map(match => match[1]);
     assert.deepEqual(local.filter(name => !copied.has(name)), [], page);

@@ -3,8 +3,8 @@ const fs = require('node:fs/promises');
 const { DatabaseSync } = require('node:sqlite');
 const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const path = require('node:path');
-const { SAVED_AUTH_REASONS } = require('./saved-auth.cjs');
-const { bookmarkFolderNames } = require('./state-rules.cjs');
+const { SAVED_AUTH_REASONS } = require('../auth/saved-auth.cjs');
+const { bookmarkFolderNames } = require('../main/state-rules.cjs');
 
 const windows = process.platform === 'win32';
 const protocol = 1;

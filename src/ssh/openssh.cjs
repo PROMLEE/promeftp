@@ -4,7 +4,7 @@ const os = require('node:os');
 const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 const pty = require('node-pty');
-const askpass = require('./askpass.cjs');
+const askpass = require('../auth/askpass.cjs');
 const { SFTP } = require('ssh2/lib/protocol/SFTP.js');
 
 const windows = process.platform === 'win32';

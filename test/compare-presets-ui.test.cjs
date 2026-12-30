@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const styles = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
+const styles = fs.readFileSync(path.join(root, 'src/renderer/style.css'), 'utf8');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch {}
 
@@ -98,7 +98,7 @@ async function withPage(t, run) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(stubBridge);
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'src/renderer/index.html'));
     await page.waitForFunction(() => typeof start === 'function' && typeof showFolderCompare === 'function');
     await run(page);
     assert.deepEqual(errors, []);

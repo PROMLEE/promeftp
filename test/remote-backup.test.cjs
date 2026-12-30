@@ -2,7 +2,7 @@
 // connection and no file under the user's folders is touched.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { backupStamp, backupName, shellQuote, backupCommand, classifyBackupFailure } = require('../remote-backup.cjs');
+const { backupStamp, backupName, shellQuote, backupCommand, classifyBackupFailure } = require('../src/sftp/remote-backup.cjs');
 
 test('T1: the stamp is the local time as YYYYMMDD-HHMMSS', () => {
   assert.equal(backupStamp(new Date(2026, 10, 18, 15, 30, 0)), '20261118-153000');
@@ -60,7 +60,7 @@ test('T10: an empty name is refused, and a failure with no details is FAILED', (
 });
 
 // Output-aware classification (review item 1). A refused shell prints its sentence on stdout.
-const { collectCommand, copyAttributes } = require('../remote-backup.cjs');
+const { collectCommand, copyAttributes } = require('../src/sftp/remote-backup.cjs');
 const { EventEmitter } = require('node:events');
 
 test('a refused shell whose sentence goes to stdout with exit 1 is NO_SHELL', () => {

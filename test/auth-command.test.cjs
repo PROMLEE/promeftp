@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { validCommand, validName, validEntry, codeFrom, selectOtpEntry, otpMatches, fetchCode, runLoginShell, REUSE_MS, POLL_MS, MAX_WAIT_MS } = require('../auth-command.cjs');
+const { validCommand, validName, validEntry, codeFrom, selectOtpEntry, otpMatches, fetchCode, runLoginShell, REUSE_MS, POLL_MS, MAX_WAIT_MS } = require('../src/auth/auth-command.cjs');
 
 // A fake clock: sleep() advances it, so the wait logic runs without real time.
 function clock(start = 0) {
@@ -157,7 +157,7 @@ test('the reuse guard uses a new entry code only after the period changes', asyn
 
 // OTP entries are saved trimmed, so an exact entry must match a question that ends with a space.
 test('an exact OTP entry matches a question with trailing spaces and with the prefix', () => {
-  const { otpMatches } = require('../auth-command.cjs');
+  const { otpMatches } = require('../src/auth/auth-command.cjs');
   const entry = { id: 'o', prompt: 'Verification code:', match: 'exact' };
   assert.equal(otpMatches(entry, 'Verification code: '), true);
   assert.equal(otpMatches(entry, '(user@host) Verification code: '), true);

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { aliasDetails, parseAliasDetails } = require('../openssh.cjs');
+const { aliasDetails, parseAliasDetails } = require('../src/ssh/openssh.cjs');
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'promeftp-alias-details-'));
 const configPath = path.join(sandbox, 'config');

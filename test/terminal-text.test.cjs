@@ -2,7 +2,7 @@
 // shape (length, viewportY, getLine(y) with translateToString and isWrapped), so Electron is not needed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { screenText, visibleScreenText, allOutputText } = require('../terminal-text.js');
+const { screenText, visibleScreenText, allOutputText } = require('../src/renderer/terminal-text.js');
 
 // rows: an array of [text, isWrapped]. Text is padded to the width like xterm does, then trimmed by translateToString(true).
 function fakeBuffer(rows, viewportY = 0) {

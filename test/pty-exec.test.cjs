@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { createOutputParser, createCleaner, payloadFor, scriptFor, createPtyRunner, SETUP, OUTPUT_LIMIT, LINE_LIMIT } = require('../pty-exec.cjs');
+const { createOutputParser, createCleaner, payloadFor, scriptFor, createPtyRunner, SETUP, OUTPUT_LIMIT, LINE_LIMIT } = require('../src/ssh/pty-exec.cjs');
 
 // The login shell gets `/usr/bin/printf '<encoded script>' | /bin/sh`. Decodes that line to the script /bin/sh runs, the way
 // printf does. Any other line (the setup line) is returned as it is.

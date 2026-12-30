@@ -5,12 +5,12 @@ const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { createHash } = require('node:crypto');
 const { stripVTControlCharacters } = require('node:util');
-const openssh = require('./openssh.cjs');
-const { compileTrigger, scanTriggers } = require('./terminal-triggers.cjs');
+const openssh = require('../ssh/openssh.cjs');
+const { compileTrigger, scanTriggers } = require('../ssh/terminal-triggers.cjs');
 const { problem, downloadLimits, downloadLimitsOf } = require('./agent-service.cjs');
-const { normalizedAuthQuestion } = require('./auth-rules.cjs');
-const { authScope, savedAuthDecision } = require('./saved-auth.cjs');
-const { createPtyRunner, OUTPUT_LIMIT } = require('./pty-exec.cjs');
+const { normalizedAuthQuestion } = require('../auth/auth-rules.cjs');
+const { authScope, savedAuthDecision } = require('../auth/saved-auth.cjs');
+const { createPtyRunner, OUTPUT_LIMIT } = require('../ssh/pty-exec.cjs');
 
 // Text a server access-control gateway prints when it refuses a non-interactive command. The gateway refuses before the
 // command runs, so re-running the same command through a shell is safe. Keep every pattern here.
@@ -481,7 +481,7 @@ function createTransport({ state, readAnswer, validAuthAnswer, matchesGlobalPatt
       if (info?.isDirectory() && now - info.mtimeMs > 86400000) await fs.rm(target, { recursive: true, force: true });
     }
     if ((await fs.readdir(base)).length >= stagedFiles) throw problem('FILE_LIMIT');
-    if (process.platform === 'win32' && !require('./windows-path.cjs').validLeaf(path.posix.basename(remote))) throw problem('INVALID_PATH');
+    if (process.platform === 'win32' && !require('../platform/windows-path.cjs').validLeaf(path.posix.basename(remote))) throw problem('INVALID_PATH');
     const folder = await fs.mkdtemp(path.join(base, 'file-'));
     const localPath = path.join(folder, path.posix.basename(remote));
     let bytes = 0;

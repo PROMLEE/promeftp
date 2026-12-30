@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createNativeOtp, parse } = require('../native-otp.cjs');
-const { project, apply } = require('../portable-settings.cjs');
-const auth = require('../auth-command.cjs');
+const { createNativeOtp, parse } = require('../src/auth/native-otp.cjs');
+const { project, apply } = require('../src/sync/portable-settings.cjs');
+const auth = require('../src/auth/auth-command.cjs');
 const seed = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 function device(tag) {
   return createNativeOtp({
@@ -45,7 +45,7 @@ test('TOTP opt-in, local rewrapping, global agent answer without shell', async (
 });
 
 test('convert literal Mac oathtool from either OS without running a shell, reject mismatches', () => {
-  const { conversion, literalTotp } = require('../native-otp.cjs');
+  const { conversion, literalTotp } = require('../src/auth/native-otp.cjs');
   const command = "/opt/homebrew/bin/oathtool --totp -b '" + seed + "'";
   assert.equal(conversion({ command }, {}, 59000), parse(seed));
   assert.equal(conversion({ otherCommand:command }, {}, 59000), parse(seed));

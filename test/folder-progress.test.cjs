@@ -7,7 +7,7 @@ const fsSync = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const main = fsSync.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+const main = fsSync.readFileSync(path.join(__dirname, '..', 'src/main/main.cjs'), 'utf8');
 const helpers = main.slice(main.indexOf('async function localTreeBytes('), main.indexOf('async function upload(channel'));
 const { localTreeBytes, folderProgress } = new Function('fs', 'path', `${helpers}\nreturn { localTreeBytes, folderProgress };`)(fs, path);
 

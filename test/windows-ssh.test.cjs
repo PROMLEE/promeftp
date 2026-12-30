@@ -2,10 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { Server, utils } = require('ssh2');
-const { settings, start } = require('../windows-ssh.cjs');
-const { validLeaf } = require('../windows-path.cjs');
-const { parseHostKeyPrompt } = require('../openssh.cjs');
-const { selectOtpEntry } = require('../auth-command.cjs');
+const { settings, start } = require('../src/ssh/windows-ssh.cjs');
+const { validLeaf } = require('../src/platform/windows-path.cjs');
+const { parseHostKeyPrompt } = require('../src/ssh/openssh.cjs');
+const { selectOtpEntry } = require('../src/auth/auth-command.cjs');
 
 test('Windows file names cannot escape staging or open a device or alternate data stream', () => {
   for (const name of ['..', '..\\x', 'a/b', 'a:b', 'a.', 'a ', 'NUL.txt', 'COM1', 'LPT2.log', 'con', 'AUX']) assert.equal(validLeaf(name), false, name);

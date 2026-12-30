@@ -2,7 +2,7 @@
 // entry becomes 'rejected', and a connection that closes before ready refuses its reused code too. Pure logic, no SSH.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createOtpState, answerQuestion, restartAfterRefusal, refusedBeforeReady } = require('../auth-command.cjs');
+const { createOtpState, answerQuestion, restartAfterRefusal, refusedBeforeReady } = require('../src/auth/auth-command.cjs');
 
 function connection(record) {
   return {

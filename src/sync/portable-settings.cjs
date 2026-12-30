@@ -1,6 +1,6 @@
 // Explicit portable fields. Never serialize the entire app state, agent tokens, trust database or local history.
-const { authScope, replyKey } = require('./saved-auth.cjs');
-const { scopeFor } = require('./path-favorites.cjs');
+const { authScope, replyKey } = require('../auth/saved-auth.cjs');
+const { scopeFor } = require('../sftp/path-favorites.cjs');
 const { createHash } = require('node:crypto');
 const path = require('node:path');
 const groups = {
@@ -32,7 +32,7 @@ function mapper({ windows, home }, importing) {
     }
     if (file === '~' || file.startsWith('~/')) {
       const parts = file.slice(2).split('/');
-      if (parts.some(part => part === '..' || (windows && part && !require('./windows-path.cjs').validLeaf(part)))) throw Error('Invalid home-relative path.');
+      if (parts.some(part => part === '..' || (windows && part && !require('../platform/windows-path.cjs').validLeaf(part)))) throw Error('Invalid home-relative path.');
       return (windows ? path.win32 : path.posix).join(home, ...parts);
     }
     // Never turn an absolute path on another OS into a relative file on this one.
@@ -183,7 +183,7 @@ async function apply(state, changes, env) {
           continue;
         }
         if (!id || value.id !== id) throw Error('Invalid sync record.');
-        const data = require('./auth-command.cjs').validEntry(value, { entries: list, id, builtin: true });
+        const data = require('../auth/auth-command.cjs').validEntry(value, { entries: list, id, builtin: true });
         const item = { ...data, id, kind: 'totp', sealed: env.nativeOtp.protect(value.seed) };
         if (existing) list[list.indexOf(existing)] = item;
         else list.push(item);

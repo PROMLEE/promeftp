@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { menuTemplate, MAX_ITEMS, MAX_LABEL } = require('../context-menu.cjs');
+const { menuTemplate, MAX_ITEMS, MAX_LABEL } = require('../src/main/context-menu.cjs');
 
 const root = path.join(__dirname, '..');
 
@@ -48,7 +48,7 @@ test('ids must be integers', () => {
 });
 
 test('main.cjs routes context-menu through the template and rejects malformed menus quietly', () => {
-  const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
   assert.match(main, /require\('\.\/context-menu\.cjs'\)/);
   assert.match(main, /menuTemplate\(entries, \{/);
   assert.doesNotMatch(main, /swatch/i);
@@ -56,7 +56,7 @@ test('main.cjs routes context-menu through the template and rejects malformed me
 });
 
 test('build-macos.sh copies context-menu.cjs with the other main-process modules', () => {
-  const build = fs.readFileSync(path.join(root, 'build-macos.sh'), 'utf8');
+  const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
   assert.match(build, /\bcontext-menu\.cjs\b/);
 });
 

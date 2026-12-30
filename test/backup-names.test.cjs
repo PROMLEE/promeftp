@@ -1,7 +1,7 @@
 // The type column for backup copies (review item 5): a copy shows the type of its original name.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { nameTypeOf } = require('../backup-names.js');
+const { nameTypeOf } = require('../src/renderer/backup-names.js');
 
 test('a backup copy shows the extension of its original name', () => {
   assert.deepEqual(nameTypeOf('app.conf.20261118-170909'), { extension: 'CONF', backup: true });
