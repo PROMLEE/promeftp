@@ -1,16 +1,16 @@
 [English](../INSTALL.md) · [한국어](../ko/INSTALL.md) · **日本語** · [简体中文](../zh-CN/INSTALL.md)  |  [PromeFTP](README.md)
 
-# PromeFTP 1.3.3 のインストール
+# PromeFTP 1.3.4 のインストール
 
 Mac 版には Apple Silicon と macOS 13 以降が必要です。Windows x64 では [Windows ガイド](WINDOWS.md)をご覧ください。
 
 ## Mac にインストールする
 
-1. [公式リリース](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)の Assets から `PromeFTP-1.3.3-macos-arm64.dmg` と同名の `.sha256` ファイルを同じフォルダーに保存します。`PromeFTP-1.3.3-macos-arm64.zip` は Sparkle によるアプリ内更新用です。
+1. [公式リリース](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4)の Assets から `PromeFTP-1.3.4-macos-arm64.dmg` と同名の `.sha256` ファイルを同じフォルダーに保存します。`PromeFTP-1.3.4-macos-arm64.zip` は Sparkle によるアプリ内更新用です。
 2. ターミナルで保存先に移動し、次の結果が `OK` の場合だけ先に進みます。
 
    ```sh
-   shasum -a 256 -c PromeFTP-1.3.3-macos-arm64.dmg.sha256
+   shasum -a 256 -c PromeFTP-1.3.4-macos-arm64.dmg.sha256
    ```
 
 3. DMG を開き、**PromeFTP** を **アプリケーション** にドラッグします。ディスクイメージを取り出し、アプリケーションから起動します。
@@ -31,6 +31,6 @@ SFTP で保護されたローカルフォルダーを開くと macOS が許可�
 
 手動更新は SSH、SFTP、ローカルシェルを終了し、**PromeFTP → アップデートを確認…** または設定の情報画面から行います。新規インストールでは自動更新は無効です。有効にすると Sparkle がフィードとアーカイブを検証し、セッションと書き込みの終了を待ってインストールします。
 
-0.0.9 は既存フィードから 1.3.3 に更新できます。1.0.0 以降は安定版フィードを参照します。旧版を終了し、公式 DMG でアプリを置き換えてもローカル設定と署名の識別情報は引き継がれます。
+0.0.9 は既存フィードから 1.3.4 に更新できます。1.0.0 以降は安定版フィードを参照します。旧版を終了し、公式 DMG でアプリを置き換えてもローカル設定と署名の識別情報は引き継がれます。
 
 [更新ガイド](UPDATES.md) · [トラブルシューティング](TROUBLESHOOTING.md)

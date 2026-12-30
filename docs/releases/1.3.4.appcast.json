@@ -1,0 +1,9 @@
+{
+  "heading": "Back up selected settings",
+  "summary": "Save settings to one encrypted file and restore them on Mac or Windows, even without cloud sync.",
+  "changes": [
+    ["Choose what to save", "Open Settings → Backup. Select bookmarks, workspaces, favorites, presets, snippets or preferences. Credentials, OTP settings and agent folder rules are opt-in."],
+    ["Review before restoring", "Preview additions and replacements by category. Matching IDs are updated and other items stay in place."]
+  ],
+  "notice": "Keep your backup password separately. It cannot be recovered. Close active sessions before updating."
+}

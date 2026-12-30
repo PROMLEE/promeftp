@@ -2,27 +2,29 @@
 
 # PromeFTP
 
-MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.3은 macOS 13 이상 Apple Silicon Mac과 Windows x64에서 사용할 수 있습니다.
+MIT 라이선스 기반 오픈 소스 SSH·SFTP 앱입니다. 1.3.4는 macOS 13 이상 Apple Silicon Mac과 Windows x64에서 사용할 수 있습니다.
 
 [Mac·Windows 클라우드 설정 동기화](CLOUD-SYNC.md) · [다운로드](https://github.com/PROMLEE/promeftp/releases/latest) · [설치 가이드](INSTALL.md) · [사용 가이드](USAGE.md)
+
+**1.3.4 새 기능** · [설정 → 백업](USAGE.md#원하는-설정만-백업하기)에서 동기화 없이 필요한 설정을 암호화 파일로 저장하고 복원할 수 있습니다.
 
 ![로컬과 원격 샘플 파일을 나란히 보여주는 PromeFTP SFTP 화면](../assets/sftp.png)
 
 ## 설치와 첫 실행
 
-[공식 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)에서 운영체제에 맞는 파일을 받고, 같은 이름의 SHA-256 파일로 다운로드를 확인하세요.
+[공식 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4)에서 운영체제에 맞는 파일을 받고, 같은 이름의 SHA-256 파일로 다운로드를 확인하세요.
 
 ### Windows 10 22H2 또는 Windows 11 x64
 
 1. Windows 선택적 기능에서 **OpenSSH 클라이언트**를 설치합니다.
-2. [EXE 설치 파일](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe)을 실행하거나 [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip)의 압축을 풉니다. Windows 배포본에는 Authenticode 서명이 없습니다.
-3. 1.3.3 EXE를 한 번 수동으로 설치하면 이후 업데이트를 자동으로 내려받습니다. **설정 → 정보**에서 업데이트를 확인할 수 있습니다. ZIP은 직접 교체하세요.
+2. [EXE 설치 파일](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64-setup.exe)을 실행하거나 [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64.zip)의 압축을 풉니다. Windows 배포본에는 Authenticode 서명이 없습니다.
+3. 1.3.3부터 기본 경로에 설치한 EXE 버전은 앱에서 업데이트할 수 있습니다. **설정 → 정보**에서 업데이트를 확인할 수 있습니다. ZIP은 직접 교체하세요.
 
 Windows에서는 ssh2로 서버에 직접 연결합니다. `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, `RemoteCommand`는 지원하지 않습니다. OTP 명령은 PowerShell에서 실행합니다. [Windows 설치 및 빌드 안내](WINDOWS.md)
 
 ### macOS 13 이상 Apple Silicon Mac
 
-1. [Mac용 DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg)를 받습니다.
+1. [Mac용 DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-macos-arm64.dmg)를 받습니다.
 2. DMG를 열고 **PromeFTP**를 **Applications** 폴더로 드래그합니다.
 3. Finder의 **응용 프로그램**에서 **PromeFTP**를 실행합니다.
 
@@ -60,7 +62,7 @@ Mac에서는 **⌘N**, Windows에서는 **Ctrl+N**을 눌러 호스트를 입력
 | 동기화 | 클라우드 드라이브의 암호화된 폴더를 통해 선택한 설정을 공유합니다. 기본값은 꺼짐입니다. |
 | AI 에이전트 | 클라이언트·북마크별 권한을 부여해 SSH 명령, SFTP 조회, PAM·트리거, 활동 이력을 로컬 CLI에서 사용합니다. |
 
-자세한 조작은 [한국어 사용 가이드](USAGE.md)를 참고하세요. [기능 및 제한](FEATURES.md) · [문제 해결](TROUBLESHOOTING.md) · [1.3.3 릴리스 노트](../releases/1.3.3.md)
+자세한 조작은 [한국어 사용 가이드](USAGE.md)를 참고하세요. [기능 및 제한](FEATURES.md) · [문제 해결](TROUBLESHOOTING.md) · [1.3.4 릴리스 노트](../releases/1.3.4.md)
 
 ## AI 에이전트 연결
 

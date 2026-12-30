@@ -1,4 +1,4 @@
-# PromeFTP 1.3.4 development documentation
+# PromeFTP 1.3.4 documentation
 
 --- README.md ---
 
@@ -8,8 +8,10 @@
   <h1>PromeFTP</h1>
   <p><strong>SSH terminals and SFTP file transfers in one workspace on Mac and Windows.</strong></p>
   <p><a href="https://github.com/PROMLEE/promeftp/releases/latest">Download for Mac and Windows</a> · <a href="docs/INSTALL.md">Install</a> · <a href="docs/USAGE.md">User guide</a></p>
-  <p>macOS 13+ (Apple Silicon) · Windows x64 · MIT-licensed open source · Stable version 1.3.3</p>
+  <p>macOS 13+ (Apple Silicon) · Windows x64 · MIT-licensed open source · Stable version 1.3.4</p>
 </div>
+
+**New in 1.3.4** · [Back up and restore selected settings](docs/USAGE.md#back-up-selected-settings) without cloud sync.
 
 ![PromeFTP SFTP workspace showing sample local files on the left and a staging server on the right](docs/assets/sftp.png)
 
@@ -30,12 +32,12 @@
 
 ## Install and connect
 
-Choose a [1.3.3 release asset](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) and verify it against the matching SHA-256 file.
+Choose a [1.3.4 release asset](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4) and verify it against the matching SHA-256 file.
 
 | Platform | Install | Update |
 | --- | --- | --- |
-| macOS 13+, Apple Silicon | Open the [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg) and drag PromeFTP to **Applications**. The app is self-signed and has no Apple notarization. See [first launch](docs/INSTALL.md#first-launch-on-macos) if macOS blocks it. | Close active connections and choose **PromeFTP → Check for Updates…**. [Update guide](docs/UPDATES.md) |
-| Windows 10 22H2 or Windows 11, x64 | Enable **OpenSSH Client** in Windows Optional Features. Run the [EXE installer](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe) or extract the [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip). Windows builds have no Authenticode signature. | Install the 1.3.3 EXE manually once for future automatic downloads. Check **Settings → About** for updates. Replace ZIP builds manually. |
+| macOS 13+, Apple Silicon | Open the [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-macos-arm64.dmg) and drag PromeFTP to **Applications**. The app is self-signed and has no Apple notarization. See [first launch](docs/INSTALL.md#first-launch-on-macos) if macOS blocks it. | Close active connections and choose **PromeFTP → Check for Updates…**. [Update guide](docs/UPDATES.md) |
+| Windows 10 22H2 or Windows 11, x64 | Enable **OpenSSH Client** in Windows Optional Features. Run the [EXE installer](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64-setup.exe) or extract the [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64.zip). Windows builds have no Authenticode signature. | The standard EXE installation supports automatic downloads from 1.3.3 onward. Check **Settings → About** for updates. Replace ZIP builds manually. |
 
 Press **⌘N** on Mac or **Ctrl+N** on Windows, enter a host, and choose **SSH** or **SFTP**. To use an existing alias, open **OpenSSH Config** in the sidebar. Windows supports direct connections through ssh2 and rejects `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, and `RemoteCommand`. See the [Windows guide](docs/WINDOWS.md) for setup and build instructions.
 
@@ -58,7 +60,7 @@ To grant access, enable local agent access, enter a client name of your choice, 
 | [Features and limits](docs/FEATURES.md) | Check transfer behavior, workspace persistence, terminal support, and what requires a new login. |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Diagnose config, login, upload, font, and update issues. |
 | [Privacy and security](SECURITY.md) | See what is stored locally, when the app contacts a service, and how to report a problem. |
-| [Release notes](docs/releases/1.3.3.md) | Review the 1.3.3 changes and update instructions. |
+| [Release notes](docs/releases/1.3.4.md) | Review the 1.3.4 changes and update instructions. |
 | [Release runbook](docs/RELEASE.md) | Build, sign, publish, and verify a macOS release. |
 | [Documentation index](llms.txt) | Find canonical plain-text and Markdown sources for assistants. |
 
@@ -93,17 +95,17 @@ PromeFTP is open-source software under the [MIT License](LICENSE). Copyright © 
 
 For Windows x64, see the [Windows guide](WINDOWS.md).
 
-PromeFTP 1.3.3 for Mac requires macOS 13 or later on an Apple Silicon Mac. [GitHub release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)
+PromeFTP 1.3.4 for Mac requires macOS 13 or later on an Apple Silicon Mac. [GitHub release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4)
 
 ## Install
 
-Use the DMG for a manual installation. Sparkle uses `PromeFTP-1.3.3-macos-arm64.zip` for in-app updates.
+Use the DMG for a manual installation. Sparkle uses `PromeFTP-1.3.4-macos-arm64.zip` for in-app updates.
 
-1. Download `PromeFTP-1.3.3-macos-arm64.dmg` from Assets. The matching `.sha256` file is available on the same release.
+1. Download `PromeFTP-1.3.4-macos-arm64.dmg` from Assets. The matching `.sha256` file is available on the same release.
 2. To verify the download, save both files in the same folder and run this command there. Continue only if the result is `OK`.
 
    ```sh
-   shasum -a 256 -c PromeFTP-1.3.3-macos-arm64.dmg.sha256
+   shasum -a 256 -c PromeFTP-1.3.4-macos-arm64.dmg.sha256
    ```
 
 3. Open the DMG and drag **PromeFTP** into **Applications**. Eject the disk image.
@@ -125,7 +127,7 @@ SFTP can trigger normal macOS prompts when you browse protected local folders. N
 
 Open **PromeFTP → Check for Updates…** or **Preferences → About** to check manually. Automatic updates are optional and off by default on a fresh install. Close active SSH, SFTP, and local shell sessions before a manual update. Automatic installation waits for active sessions and pending writes. Sparkle verifies both the feed and the update archive before installing.
 
-Version 0.0.9 can upgrade to 1.3.3 through its existing feed. Versions 1.0.0 and later read the stable feed. You can also quit the old app and replace it in Applications with the official DMG. The app continues using the same local settings and signing identity.
+Version 0.0.9 can upgrade to 1.3.4 through its existing feed. Versions 1.0.0 and later read the stable feed. You can also quit the old app and replace it in Applications with the official DMG. The app continues using the same local settings and signing identity.
 
 For update behavior and signature details, see [PromeFTP updates](UPDATES.md). If launch or download still fails, see [Troubleshooting](TROUBLESHOOTING.md#macos-blocks-launch-or-the-update-does-not-appear).
 
@@ -133,23 +135,23 @@ For update behavior and signature details, see [PromeFTP updates](UPDATES.md). I
 
 **English** · [한국어](ko/WINDOWS.md) · [日本語](ja/WINDOWS.md) · [简体中文](zh-CN/WINDOWS.md)  |  [PromeFTP](../README.md)
 
-# PromeFTP 1.3.3 · Windows x64
+# PromeFTP 1.3.4 · Windows x64
 
 Use Windows 10 (22H2) or Windows 11 x64 with the Windows OpenSSH Client optional feature installed. PromeFTP calls System32/OpenSSH/ssh.exe for configuration and ssh-keygen.exe for known hosts. Install the optional feature from Windows Settings if either command is missing.
 
 ## Install
 
-Choose one package from the [1.3.3 release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) and download its matching `.sha256` file.
+Choose one package from the [1.3.4 release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4) and download its matching `.sha256` file.
 
 | Package | File | Updates |
 | --- | --- | --- |
-| Per-user installer | `PromeFTP-1.3.3-windows-x64-setup.exe` | In-app at the default location |
-| Portable ZIP | `PromeFTP-1.3.3-windows-x64.zip` | Manual replacement |
+| Per-user installer | `PromeFTP-1.3.4-windows-x64-setup.exe` | In-app at the default location |
+| Portable ZIP | `PromeFTP-1.3.4-windows-x64.zip` | Manual replacement |
 
 Windows builds have no Authenticode signature. In PowerShell, open the download folder and run the following check. For the portable package, set `$file` to the ZIP filename instead.
 
 ```powershell
-$file = 'PromeFTP-1.3.3-windows-x64-setup.exe'
+$file = 'PromeFTP-1.3.4-windows-x64-setup.exe'
 $expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 (Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected
 ```
@@ -177,7 +179,7 @@ For a ZIP or nonstandard location, **Check Now** offers a link to the release pa
 
 ## Build
 
-Install Node 24, Go, NSIS and Windows OpenSSH Client. Add makensis to PATH. Run `npm ci --ignore-scripts` and `npm run build:windows`. Output goes to dist/windows-1.3.3. The same script runs on macOS with Go, makensis, unzip and zip. The Windows desktop workflow installs the package in a fresh Windows runner and exercises the GUI bridge and CLI.
+Install Node 24, Go, NSIS and Windows OpenSSH Client. Add makensis to PATH. Run `npm ci --ignore-scripts` and `npm run build:windows`. Output goes to dist/windows-1.3.4. The same script runs on macOS with Go, makensis, unzip and zip. The Windows desktop workflow installs the package in a fresh Windows runner and exercises the GUI bridge and CLI.
 
 --- docs/UPDATES.md ---
 
@@ -185,12 +187,12 @@ Install Node 24, Go, NSIS and Windows OpenSSH Client. Add makensis to PATH. Run 
 
 # Updating PromeFTP
 
-[Download 1.3.3](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) · [Release notes](releases/1.3.3.md) · [Mac installation](INSTALL.md) · [Windows installation](WINDOWS.md)
+[Download 1.3.4](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4) · [Release notes](releases/1.3.4.md) · [Mac installation](INSTALL.md) · [Windows installation](WINDOWS.md)
 
 | Current installation | Next step |
 | --- | --- |
 | Mac, Apple Silicon | Finish active work and choose **PromeFTP → Check for Updates…**. If the update fails, quit and replace the app in Applications using the verified DMG. |
-| Windows x64, before 1.3.3 | Quit and run the 1.3.3 setup EXE manually once to enable in-app updates. |
+| Windows x64, before 1.3.3 | Quit and run the 1.3.4 setup EXE manually once to enable in-app updates. |
 | Windows x64, installed with the 1.3.3 EXE | Choose **Settings → About → Check Now** or leave automatic downloads enabled. |
 | Windows x64, extracted ZIP | A manual check can open the release page. Download and extract the new ZIP manually or switch to the installer. |
 
@@ -202,7 +204,7 @@ Finish transfers, close active sessions and let pending saves complete. PromeFTP
 
 ## macOS
 
-Both stable and beta feeds offer 1.3.3. **Install updates automatically** is off by default on a fresh Mac install. Enable it to let Sparkle check and download updates. A ready update can install on quit once sessions and pending writes have finished.
+Both stable and beta feeds offer 1.3.4. **Install updates automatically** is off by default on a fresh Mac install. Enable it to let Sparkle check and download updates. A ready update can install on quit once sessions and pending writes have finished.
 
 Sparkle validates the signed appcast and ZIP archive. The app uses a separate project signing certificate and has no Apple notarization. For a manual download, verify the DMG against its matching SHA-256 file before following the [first-launch instructions](INSTALL.md#first-launch-on-macos).
 
@@ -342,7 +344,7 @@ Open **Compare folders** from a remote pane to compare the current folders. Choo
 
 **English** · [한국어](ko/FEATURES.md) · [日本語](ja/FEATURES.md) · [简体中文](zh-CN/FEATURES.md)  |  [PromeFTP](../README.md)
 
-# Features and limits · 1.3.3
+# Features and limits · 1.3.4
 
 | Area | Supported in current source | Practical limits |
 | --- | --- | --- |
@@ -732,27 +734,29 @@ A copy between remote SFTP panels stages the file contents in a temporary direct
 
 For an ordinary bug, use [GitHub Issues](https://github.com/PROMLEE/promeftp/issues) with sample data. For a suspected vulnerability, use [GitHub’s private reporting form](https://github.com/PROMLEE/promeftp/security/advisories/new) if enabled. If private reporting is unavailable, ask for a private contact method without including sensitive details in the issue.
 
---- docs/releases/1.3.3.md ---
+--- docs/releases/1.3.4.md ---
 
-# PromeFTP 1.3.3
+# PromeFTP 1.3.4
 
-## Windows in-app updates
+## Selective settings backup
 
-**Install the 1.3.3 EXE manually once.** The standard Windows installation can then download future updates automatically. The app checks shortly after launch and every six hours. Choose **Settings → About → Check Now** to check on demand or turn off automatic downloads there.
+Open **Settings → Backup** to export a single encrypted `.pftpbackup` file on Mac or Windows. No cloud sync setup is required. Choose bookmarks, workspaces, favorites, comparison presets, snippets, triggers and preferences. Keep the password separately. It cannot be recovered.
 
-PromeFTP verifies the signed Windows manifest and the installer’s SHA-256 digest before installation. Choose **Install and restart** or **Later**. Active sessions, transfers and pending saves delay the installation prompt. The installer waits for PromeFTP to exit, updates the app and starts it again.
+- SSH passwords and PAM, OTP commands and global selection, built-in TOTP keys and agent folder rules are opt-in. Select both OTP categories to transfer a global built-in OTP.
+- Preview additions and replacements by category before restoring a trusted backup. Matching IDs are updated. Other items remain. Active sync can propagate changes.
+- SSH private key files, CLI tokens, individual agent grants and host trust records stay on the device.
 
-ZIP users can check for releases and open the download page. Mac users keep the existing Sparkle update flow.
+**설정 → 백업**에서 원하는 설정만 골라 암호화 파일로 내보내고 복원할 수 있습니다. 전역 내장 OTP를 옮기려면 저장과 복원 시 **OTP 명령 및 전역 선택**과 **내장 TOTP 비밀키**를 모두 선택하세요. 백업 암호는 복구할 수 없습니다.
 
 ## Downloads
 
 | Platform | Install | Update |
 | --- | --- | --- |
-| macOS 13 or later, Apple Silicon | [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg) | Close active sessions and choose **PromeFTP → Check for Updates…**. |
-| Windows 10 22H2 or Windows 11, x64 | [Installer](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe) or [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip) | Install 1.3.3 manually. Future in-app updates require the EXE edition. |
+| macOS 13 or later, Apple Silicon | [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-macos-arm64.dmg) | Close active sessions and choose **PromeFTP → Check for Updates…**. |
+| Windows 10 22H2 or Windows 11, x64 | [Installer](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64-setup.exe) or [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64.zip) | From the standard 1.3.3 EXE installation, choose **Settings → About → Check Now**. Earlier versions and ZIP copies require a manual update. |
 
-Each download has a matching SHA-256 file. Windows builds have no Authenticode signature and require the Windows OpenSSH Client optional feature. Windows uses ssh2 for SSH and SFTP and does not support ProxyJump, ProxyCommand, HostKeyAlias or RemoteCommand. See the [Windows guide](https://github.com/PROMLEE/promeftp/blob/v1.3.3/docs/WINDOWS.md).
+Each download has a matching SHA-256 file. Windows builds have no Authenticode signature and require the Windows OpenSSH Client optional feature. Windows uses ssh2 for SSH and SFTP and does not support ProxyJump, ProxyCommand, HostKeyAlias or RemoteCommand. See the [Windows guide](https://github.com/PROMLEE/promeftp/blob/v1.3.4/docs/WINDOWS.md).
 
-The Mac app uses the existing project signing certificate and is not Apple-notarized. See the [Mac installation guide](https://github.com/PROMLEE/promeftp/blob/v1.3.3/docs/INSTALL.md).
+The Mac app uses the existing project signing certificate and is not Apple-notarized. See the [Mac installation guide](https://github.com/PROMLEE/promeftp/blob/v1.3.4/docs/INSTALL.md).
 
-[Source code](https://github.com/PROMLEE/promeftp/tree/v1.3.3) · [MIT license](https://github.com/PROMLEE/promeftp/blob/v1.3.3/LICENSE) · [한국어 동기화 안내](https://github.com/PROMLEE/promeftp/blob/v1.3.3/docs/CLOUD-SYNC.ko.md)
+[Source code](https://github.com/PROMLEE/promeftp/tree/v1.3.4) · [MIT license](https://github.com/PROMLEE/promeftp/blob/v1.3.4/LICENSE) · [한국어 사용 가이드](https://github.com/PROMLEE/promeftp/blob/v1.3.4/docs/ko/USAGE.md)

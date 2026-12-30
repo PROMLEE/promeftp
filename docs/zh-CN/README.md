@@ -4,8 +4,10 @@
   <h1>PromeFTP</h1>
   <p><strong>在 Mac 和 Windows 上用同一个工作区管理 SSH 终端和 SFTP 文件传输。</strong></p>
   <p><a href="https://github.com/PROMLEE/promeftp/releases/latest">下载 Mac 和 Windows 版</a> · <a href="INSTALL.md">安装</a> · <a href="USAGE.md">使用指南</a></p>
-  <p>macOS 13+（Apple 芯片） · Windows x64 · MIT 开源许可 · 稳定版 1.3.3</p>
+  <p>macOS 13+（Apple 芯片） · Windows x64 · MIT 开源许可 · 稳定版 1.3.4</p>
 </div>
+
+**1.3.4 新功能** · 在[设置 → 备份](USAGE.md#选择要备份的设置)中选择要导出或恢复的设置，无需开启同步。
 
 ![SFTP 工作区左侧显示本地示例文件，右侧显示测试服务器](../assets/sftp.png)
 
@@ -22,12 +24,12 @@
 
 ## 安装并连接
 
-从 [1.3.3 发布页](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3) 下载安装包和对应的 SHA-256 校验文件，校验通过后再安装。
+从 [1.3.4 发布页](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4) 下载安装包和对应的 SHA-256 校验文件，校验通过后再安装。
 
 | 平台 | 安装 | 更新 |
 | --- | --- | --- |
-| macOS 13 及以上，Apple 芯片 | 打开 [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg)，将应用拖到“应用程序”。应用使用自签名证书，未经 Apple 公证。首次打开受阻时请参阅[安装指南](INSTALL.md)。 | 结束连接后选择 **PromeFTP → 检查更新…**。 |
-| Windows 10 22H2 或 Windows 11 x64 | 启用 OpenSSH 客户端，运行 [EXE 安装程序](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe) 或解压 [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip)。Windows 版没有 Authenticode 签名。 | 将 1.3.3 手动安装到默认位置后即可自动下载更新。在 **设置 → 关于** 中检查更新。ZIP 版需手动替换。 |
+| macOS 13 及以上，Apple 芯片 | 打开 [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-macos-arm64.dmg)，将应用拖到“应用程序”。应用使用自签名证书，未经 Apple 公证。首次打开受阻时请参阅[安装指南](INSTALL.md)。 | 结束连接后选择 **PromeFTP → 检查更新…**。 |
+| Windows 10 22H2 或 Windows 11 x64 | 启用 OpenSSH 客户端，运行 [EXE 安装程序](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64-setup.exe) 或解压 [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64.zip)。Windows 版没有 Authenticode 签名。 | 从 1.3.3 起，安装到默认位置的 EXE 版支持自动下载更新。在 **设置 → 关于** 中检查更新。ZIP 版需手动替换。 |
 
 按 **⌘N**（Windows 用 **Ctrl+N**），输入主机地址，选择 **SSH** 或 **SFTP**。已有别名可从侧栏的 **OpenSSH 配置** 中选择。Windows 使用 ssh2 直连，不支持 `ProxyJump`、`ProxyCommand`、`HostKeyAlias` 和 `RemoteCommand`。
 
@@ -41,7 +43,7 @@
 
 - [Mac 安装](INSTALL.md) · [Windows 指南](WINDOWS.md) · [更新](UPDATES.md)
 - [使用指南](USAGE.md) · [功能与限制](FEATURES.md) · [云同步](CLOUD-SYNC.md) · [故障排查](TROUBLESHOOTING.md)
-- [智能体权限](AGENTS.md) · [隐私与安全](SECURITY.md) · [1.3.3 发布说明](../releases/1.3.3.md) · [发布流程](../RELEASE.md) · [文档索引](../../llms.txt) · [开发计划](../TODO.md)
+- [智能体权限](AGENTS.md) · [隐私与安全](SECURITY.md) · [1.3.4 发布说明](../releases/1.3.4.md) · [发布流程](../RELEASE.md) · [文档索引](../../llms.txt) · [开发计划](../TODO.md)
 
 ## 快捷键
 

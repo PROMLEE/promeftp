@@ -4,8 +4,10 @@
   <h1>PromeFTP</h1>
   <p><strong>Mac と Windows で SSH ターミナルと SFTP ファイル転送を一つの画面に。</strong></p>
   <p><a href="https://github.com/PROMLEE/promeftp/releases/latest">ダウンロード</a> · <a href="INSTALL.md">インストール</a> · <a href="USAGE.md">使い方</a></p>
-  <p>macOS 13 以降（Apple Silicon） · Windows x64 · MIT ライセンス · 安定版 1.3.3</p>
+  <p>macOS 13 以降（Apple Silicon） · Windows x64 · MIT ライセンス · 安定版 1.3.4</p>
 </div>
+
+**1.3.4 の新機能** · [設定 → バックアップ](USAGE.md#設定を選んでバックアップする) で同期を使わずに設定を選んで保存・復元できます。
 
 ![左にローカルファイル、右にテストサーバーのファイルを表示した SFTP 画面](../assets/sftp.png)
 
@@ -22,10 +24,10 @@
 
 ## インストールと初回接続
 
-[1.3.3 の配布ページ](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.3)から本体と対応する SHA-256 ファイルを取得し、照合してください。
+[1.3.4 の配布ページ](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4)から本体と対応する SHA-256 ファイルを取得し、照合してください。
 
-- **Apple Silicon 搭載 Mac（macOS 13 以降）** では [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-macos-arm64.dmg) を開き、アプリケーションにドラッグします。自己署名版で Apple の公証は受けていません。[初回起動の手順](INSTALL.md)を確認してください。
-- **Windows 10 22H2 または Windows 11（x64）** では OpenSSH クライアントを有効にして、[EXE](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64-setup.exe) を実行するか [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.3/PromeFTP-1.3.3-windows-x64.zip) を展開します。Authenticode 署名はありません。自動ダウンロードを利用するには 1.3.3 の EXE を一度手動でインストールします。ZIP 版は手動更新です。
+- **Apple Silicon 搭載 Mac（macOS 13 以降）** では [DMG](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-macos-arm64.dmg) を開き、アプリケーションにドラッグします。自己署名版で Apple の公証は受けていません。[初回起動の手順](INSTALL.md)を確認してください。
+- **Windows 10 22H2 または Windows 11（x64）** では OpenSSH クライアントを有効にして、[EXE](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64-setup.exe) を実行するか [ZIP](https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64.zip) を展開します。Authenticode 署名はありません。1.3.3 以降の標準インストール版は自動ダウンロードに対応します。ZIP 版は手動更新です。
 
 Mac では **⌘N**、Windows では **Ctrl+N** を押し、ホストを入力して **SSH** または **SFTP** を選びます。既存の別名はサイドバーの OpenSSH 設定から選べます。Windows は ssh2 による直接接続に対応し、`ProxyJump`、`ProxyCommand`、`HostKeyAlias`、`RemoteCommand` は使用できません。
 
@@ -40,7 +42,7 @@ Mac では **⌘N**、Windows では **Ctrl+N** を押し、ホストを入力�
 - [Mac へのインストール](INSTALL.md) · [Windows の導入とビルド](WINDOWS.md) · [更新](UPDATES.md)
 - [使い方](USAGE.md) · [機能と制限](FEATURES.md) · [トラブルシューティング](TROUBLESHOOTING.md)
 - [エージェントの権限と認証](AGENTS.md) · [クラウド同期](CLOUD-SYNC.md) · [プライバシーとセキュリティ](SECURITY.md)
-- [変更点](../releases/1.3.3.md) · [リリース手順](../RELEASE.md) · [文書索引](../../llms.txt) · [開発予定](../TODO.md) · [不具合の報告](https://github.com/PROMLEE/promeftp/issues)
+- [変更点](../releases/1.3.4.md) · [リリース手順](../RELEASE.md) · [文書索引](../../llms.txt) · [開発予定](../TODO.md) · [不具合の報告](https://github.com/PROMLEE/promeftp/issues)
 
 ## キーボードショートカット
 

@@ -1,6 +1,6 @@
 **English** · [한국어](ko/FEATURES.md) · [日本語](ja/FEATURES.md) · [简体中文](zh-CN/FEATURES.md)  |  [PromeFTP](../README.md)
 
-# Features and limits · 1.3.3
+# Features and limits · 1.3.4
 
 | Area | Supported in current source | Practical limits |
 | --- | --- | --- |
