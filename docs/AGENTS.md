@@ -2,6 +2,10 @@
 
 # Use PromeFTP from an AI agent
 
+![Enable local access in Settings → Agents. Enter a client name and choose Register & Copy Token.](assets/guide/en/agent.png)
+
+*Enable local access in Settings → Agents. Enter a client name and choose Register & Copy Token.*
+
 Open **Settings → Agents**, enable local agent access, and register a client.
 In the one-time token window, choose **Save for installed skills** to store it
 in PromeFTP's app data. On macOS this is a plain-text `0600` file. Windows encrypts the token for the signed-in account. The bundled CLI reads
@@ -51,6 +55,10 @@ Each failure response includes `error.next`, a list of steps the agent may take.
   run another command on an agent's session.
 
 ## Automatically grant new bookmarks in a folder
+
+![New bookmarks in Team allow browsing /srv/releases. Downloads and SSH commands are off.](assets/guide/en/folder.png)
+
+*New bookmarks in Team allow browsing /srv/releases. Downloads and SSH commands are off.*
 
 In **Preferences → Agents**, choose a client and a bookmark folder under
 **Automatic access for new bookmarks**. Set the SFTP directory, choose
@@ -143,6 +151,10 @@ CLI arguments, 3 for missing credentials, 4 for app offline, and 5 for a
 remote command failure or truncated output.
 
 ## Skills and activity
+
+![Choose GitHub Copilot CLI under Install a skill, below Bookmark access. Register the client separately.](assets/guide/en/skill.png)
+
+*Choose GitHub Copilot CLI under Install a skill, below Bookmark access. Register the client separately.*
 
 In **Settings → Agents**, enable local agent access and scroll past **Bookmark access** to **Install a skill**, just above **Activity history**. The first menu lists Codex, Claude Code, Cursor, Gemini CLI and GitHub Copilot CLI. Detected tools appear first. You can select a tool even without the **Detected** label. Choose user or project scope and optionally enable automatic
 updates. Outside the app, refresh the agent's skills or start a new session.

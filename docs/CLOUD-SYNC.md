@@ -6,6 +6,10 @@ PromeFTP writes encrypted settings to a folder you choose. OneDrive, Google Driv
 
 ## Connect two computers
 
+![Choose Create in empty folder on the first device and Connect existing folder on the second.](assets/guide/en/sync.png)
+
+*Choose Create in empty folder on the first device and Connect existing folder on the second.*
+
 1. On the computer with the settings you want to share, create a dedicated empty folder in your cloud drive. Make it available offline on both devices. Never share the entire PromeFTP app data directory.
 2. In **Settings → Sync**, enter a unique passphrase of at least 12 characters. Select the categories to share. Review SSH passwords and PAM answers, OTP commands, TOTP keys, agent folder rules and private keys separately.
 3. Choose **Create in empty folder…** and select that folder. Wait until your drive client has uploaded `vault.json` and the device's `.pftp` file.

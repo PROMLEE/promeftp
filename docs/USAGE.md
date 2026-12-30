@@ -4,9 +4,15 @@
 
 [Install](INSTALL.md) · [Features and limits](FEATURES.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-This guide covers 1.3.4 on Apple Silicon Macs and Windows x64. For shortcuts shown with ⌘, use Ctrl on Windows. Check **Preferences → Shortcuts** for your bindings.
+[Connect](#start-with-one-host) · [SFTP](#sftp) · [Workspaces](#tabs-splits-and-workspaces) · [Terminal](#ssh-and-terminal-settings) · [Snippets](#snippets-guide) · [PAM rules](#host-keys-and-pam) · [OTP](#built-in-totp-and-otp-commands) · [Backup & restore](#back-up-selected-settings) · [Sync](#cloud-sync) · [Agents](AGENTS.md)
+
+Screens show macOS 1.3.4 with sample data. Use Ctrl for ⌘ on Windows. Open Settings with the sliders at the bottom left.
 
 ## Start with one host
+
+![Replace web.example.com, port 22 and alex with your connection details, then choose SSH or SFTP.](assets/guide/en/connect.png)
+
+*Replace web.example.com, port 22 and alex with your connection details, then choose SSH or SFTP.*
 
 1. Press **⌘N** and set a hostname, username, and port if your server uses a nondefault port.
 2. Choose **SSH** to open a terminal. Choose **SFTP** to open a local and a remote browser.
@@ -31,9 +37,21 @@ When a gateway login contains multiple `@` characters, **Split address** separat
 
 ## SSH and terminal settings
 
+![Preview the font and size under Settings → Terminal before saving.](assets/guide/en/terminal.png)
+
+*Preview the font and size under Settings → Terminal before saving.*
+
 Use **⌘T** for a local login shell on macOS or Windows PowerShell on Windows. Remote SSH uses the account’s shell and server-side configuration. A Zsh account loads its own Oh My Zsh configuration when installed and configured. Install a compatible font on your computer to render its prompt glyphs.
 
 Open **Preferences → Terminal** to choose System Monospace, select an installed font family, or enter a custom family, preview it, set size, adjust terminal opacity, and configure Option as Meta on macOS. Lower opacity reveals the desktop wallpaper through the active terminal. Scrollback defaults to 20,000 lines. **Unlimited scrollback** keeps output in memory for the current session without a configured line limit. Long sessions can use substantial memory, and xterm.js imposes its own buffer ceiling. Enabling it cannot restore already discarded output. **Clear Buffer** keeps the current cursor line. Use **⌘F** to search output, **Copy Screen** in the pane toolbar or terminal menu to copy the rows on screen (what you scrolled to), **Copy All Output** in the terminal menu to copy the whole buffer, and **⌘+**, **⌘−**, or **⌘0** to change text size.
+
+<a id="snippets-guide"></a>
+
+### Snippets
+
+![Choose Add to save a command or the pencil to edit it. The example df -h shows disk usage.](assets/guide/en/snippets.png)
+
+*Choose Add to save a command or the pencil to edit it. The example df -h shows disk usage.*
 
 Open **Snippets** from the sidebar to manage saved commands. Use the pencil button to edit a saved snippet and **Save Changes** to replace it. Save a command for all terminals or **This connection**, then search and press Return to paste it. Review the command in the terminal before running it. **⌘P** (or **⌘⇧P**) opens Snippets in the focused terminal, including while a non-Latin input source such as Korean is active. Terminal Triggers open from their toolbar button. **Preferences → Shortcuts** lists the available bindings.
 
@@ -51,7 +69,9 @@ Triggers watch new output after authentication, including prompts without a fina
 
 ## SFTP
 
-![Local and remote SFTP file browsers with sample files](assets/sftp.png)
+![Drag inventory.csv from Local on the left to Staging on the right to upload it.](assets/guide/en/sftp.png)
+
+*Drag inventory.csv from Local on the left to Staging on the right to upload it.*
 
 The left panel opens your local home directory. The remote panel opens the server’s initial directory after authentication. Click a breadcrumb or the blank part of the path bar to navigate. Use the star to save the current folder, the bookmark button to open saved folders, and the clock for recent paths. Local favorites are shared across local panels; remote favorites are saved per connection on this computer. Right-click a favorite to rename it, change its color (gray by default), or edit its path; a favorite folder shows its color as a bar in the file list and the folder tree. The tree button opens folder navigation. When the tree is open, it opens the current folder's branch and scrolls to it; the **Show current folder in tree** button at the top of the tree does the same and also moves keyboard focus there. **..** moves to the parent folder. The mouse Back and Forward buttons revisit paths in the panel under the pointer; local and remote histories are separate. Hidden files show by default. Add folders from either local or remote toolbar; use **Refresh** or a folder’s context menu to refresh it. Shift selects a range and ⌘ adds or removes individual selections. Click unused space in a file list to clear its selection.
 
@@ -67,11 +87,19 @@ When uploading to an existing remote file, choose **Skip**, **Replace**, **Keep 
 
 ## Tabs, splits, and workspaces
 
+![Use + to save the layout. Select Web team to reopen a saved workspace.](assets/guide/en/workspace.png)
+
+*Use + to save the layout. Select Web team to reopen a saved workspace.*
+
 Right-click a tab to rename it, group it, or color it. **Tab Color…** opens a swatch dialog with Default, 12 colors, and a custom color swatch. **Workspace Color…** (shown for a tab in a workspace) opens the same dialog and applies the color to every tab in that workspace. Right-click a group label to rename it or ungroup its tabs. Use the compact group selector at the right of the tab bar to show all tabs, ungrouped tabs, or only one named group. Return saves an edited name and Escape cancels. Drag tabs to reorder or group them. Drop a terminal on an edge to split it. Use the pane handle to move a live pane, or use **⌘D** and **⌘⇧D** to open a new connection to the right or below. The split picker starts with **New Connection**, followed by searchable saved hosts and aliases.
 
 Choose **Workspaces** in the sidebar to filter and open saved layouts. Select the **+** button there (or the Workspaces button in the title bar) and select tabs or an entire tab group before saving. A workspace stores tab names, groups, colors, order, pane sizes and directions, connection settings, and SFTP paths. Opening a saved workspace appends its layout while your current connections continue running, and its tabs open as one tab group named after the workspace. Group saved workspaces into folders from the **+** folder button: right-click a folder to rename or remove it (removing it moves its workspaces to the top level), drag a workspace onto a folder, or right-click a workspace and choose **Move to**. Restored connections authenticate again. Terminal output and running processes are outside the saved layout. Right-click a workspace and choose **Update with Open Tabs…** to replace the snapshot, or enable **Auto-Update** to track changes in the linked window. Right-click a tab and select **Duplicate Tab** to reopen its pane layout and connections.
 
 ## Host keys and PAM
+
+![Under Authentication, use Add Rule for a fixed reply and Add OTP for a rotating code.](assets/guide/en/pam.png)
+
+*Under Authentication, use Add Rule for a fixed reply and Add OTP for a rotating code.*
 
 **Preferences → Authentication** controls whether saved PAM answers are loaded. On macOS it also controls OpenSSH Keychain access. On macOS, PromeFTP stores newly saved SSH passwords and PAM answers as plain text in its local profile file, protected by macOS user file permissions only. Anyone with access to your account or a copy of that file can read them. Older encrypted values are converted when first used; that one-time migration may ask for Keychain access. OpenSSH identities, agents, and external jump-host configurations may independently use Keychain.
 
@@ -82,6 +110,10 @@ OpenSSH keyboard-interactive authentication can show password, OTP, or other PAM
 Global rules use exact questions or RE2 regular expressions. For example, `^Password:$` matches that whole prompt, and `\n` matches a line break inside a question. Rules send a fixed reply once per matching question per connection. Connection-specific rules and saved replies take priority. Use global rules only for answers appropriate across the hosts you connect to. Leave one-time codes unsaved. **Authentication Activity** shows the question, time, and rule source for automatic replies.
 
 ## Built-in TOTP and OTP commands
+
+![Select Built-in TOTP. Enable Use for all hosts only when those hosts use the same authenticator.](assets/guide/en/otp.png)
+
+*Select Built-in TOTP. Enable Use for all hosts only when those hosts use the same authenticator.*
 
 In **Preferences → Authentication → OTP Commands → Add OTP…**, choose **Built-in TOTP**. Enter a Base32 key or `otpauth://totp` URI and a current code from the original authenticator. Set the question pattern and save. PromeFTP protects the key with system storage. For supported Mac Keychain entries, import on the original Mac. Converting a saved command to built-in TOTP removes both platform commands.
 
@@ -99,16 +131,34 @@ Windows uses Windows PowerShell with `-NoProfile -NonInteractive`. Use **Optiona
 
 In 1.3.4, **Settings → Backup** works without a cloud account or sync folder.
 
+| To transfer | Select on export and restore |
+| --- | --- |
+| All-host rules and saved answers | **SSH passwords and PAM** |
+| External OTP commands and global selection | **OTP commands and global selection** |
+| Global built-in TOTP | **OTP commands and global selection** + **Built-in TOTP keys** |
+
+![This example includes both all-host rules and global OTP. The three options above start unchecked.](assets/guide/en/backup.png)
+
+*This example includes both all-host rules and global OTP. The three options above start unchecked.*
+
 1. Select the categories to save. Bookmarks, workspaces, favorites and comparison presets, appearance and shortcuts, and snippets and triggers are selected by default. Review scripts and snippets for embedded secrets.
 2. Opt in separately to SSH passwords and PAM, OTP commands and global selection, built-in TOTP keys, and agent folder rules. To carry a global built-in OTP to another device, include both OTP categories when saving and restoring.
 3. Enter and confirm a unique password (12–512 characters). Choose **Save backup…** to write a single encrypted `.pftpbackup` file. Keep the password separately. There is no password recovery.
 4. Under **Restore from file**, enter the password and choose **Preview backup…**. Open a trusted file, review the counts, select categories and choose **Restore selected**. The preview expires after five minutes or when settings change.
+
+![Check additions and replacements. Select only the categories you need, then choose Restore selected.](assets/guide/en/restore.png)
+
+*Check additions and replacements. Select only the categories you need, then choose Restore selected.*
 
 Matching IDs are replaced. Items absent from the file stay in place. Back up the destination first if you may need to undo a restore. Active sync can propagate restored settings. New bookmarks can receive automatic agent access under folder rules.
 
 SSH private key files, CLI tokens, individual grants, host trust and history are excluded. Check local paths. Saved SSH credentials require matching direct connections. Register agents with the same unique names before restoring their folder rules. If the backup contains both passwords and TOTP keys, anyone with the file and its password could obtain both factors.
 
 ## Cloud sync
+
+![Choose Create in empty folder on the first device and Connect existing folder on the second.](assets/guide/en/sync.png)
+
+*Choose Create in empty folder on the first device and Connect existing folder on the second.*
 
 See [Cloud sync and OTP migration](CLOUD-SYNC.md) for per-device settings, conflicts and recovery.
 
