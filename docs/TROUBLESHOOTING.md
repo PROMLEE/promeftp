@@ -1,4 +1,4 @@
-**English** · [한국어](TROUBLESHOOTING.ko.md) · [日本語](TROUBLESHOOTING.ja.md) · [简体中文](TROUBLESHOOTING.zh-CN.md)  |  [PromeFTP](../README.md)
+**English** · [한국어](ko/TROUBLESHOOTING.md) · [日本語](ja/TROUBLESHOOTING.md) · [简体中文](zh-CN/TROUBLESHOOTING.md)  |  [PromeFTP](../README.md)
 
 # Troubleshooting PromeFTP
 

@@ -1,4 +1,4 @@
-**English** · [한국어](WINDOWS.ko.md) · [日本語](WINDOWS.ja.md) · [简体中文](WINDOWS.zh-CN.md)  |  [PromeFTP](../README.md)
+**English** · [한국어](ko/WINDOWS.md) · [日本語](ja/WINDOWS.md) · [简体中文](zh-CN/WINDOWS.md)  |  [PromeFTP](../README.md)
 
 # PromeFTP 1.3.3 · Windows x64
 

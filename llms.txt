@@ -9,9 +9,9 @@ Current stable release: 1.3.3. macOS uses system OpenSSH. Windows x64 uses ssh2 
 - [Windows installation](https://raw.githubusercontent.com/PROMLEE/promeftp/main/docs/WINDOWS.md)
 - [Agent clients, skills and grants](https://raw.githubusercontent.com/PROMLEE/promeftp/main/docs/AGENTS.md)
 - [Encrypted sync and OTP migration](https://raw.githubusercontent.com/PROMLEE/promeftp/main/docs/CLOUD-SYNC.md)
-- [한국어](https://raw.githubusercontent.com/PROMLEE/promeftp/main/README.ko.md)
-- [日本語](https://raw.githubusercontent.com/PROMLEE/promeftp/main/README.ja.md)
-- [简体中文](https://raw.githubusercontent.com/PROMLEE/promeftp/main/README.zh-CN.md)
+- [한국어](https://raw.githubusercontent.com/PROMLEE/promeftp/main/docs/ko/README.md)
+- [日本語](https://raw.githubusercontent.com/PROMLEE/promeftp/main/docs/ja/README.md)
+- [简体中文](https://raw.githubusercontent.com/PROMLEE/promeftp/main/docs/zh-CN/README.md)
 - [English overview](https://raw.githubusercontent.com/PROMLEE/promeftp/main/README.md): System requirements and feature overview.
 - [Installation and updates](https://raw.githubusercontent.com/PROMLEE/promeftp/main/docs/INSTALL.md): DMG, checksums, Gatekeeper, permissions, and signed updates.
 - [User guide](https://raw.githubusercontent.com/PROMLEE/promeftp/main/docs/USAGE.md): SSH, SFTP, workspaces, terminal settings, and PAM.

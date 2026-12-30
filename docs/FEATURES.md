@@ -1,4 +1,4 @@
-**English** · [한국어](FEATURES.ko.md) · [日本語](FEATURES.ja.md) · [简体中文](FEATURES.zh-CN.md)  |  [PromeFTP](../README.md)
+**English** · [한국어](ko/FEATURES.md) · [日本語](ja/FEATURES.md) · [简体中文](zh-CN/FEATURES.md)  |  [PromeFTP](../README.md)
 
 # Features and limits · 1.3.3
 

@@ -6,13 +6,13 @@ Apple Silicon용 설치 DMG, Sparkle 업데이트 ZIP, 두 파일의 SHA-256 체
 
 | 항목 | 역할 |
 | --- | --- |
-| `work/promeftp` | 로컬 앱 소스. `package.json`, `build-macos.sh`, `native/update.mm`, `scripts/`, `updates/public-key.txt`가 있어야 한다. Git 체크아웃이 아닐 수 있다. |
+| `work/promeftp` | 로컬 앱 소스. `package.json`, `scripts/build-macos.sh`, `native/update.mm`, `scripts/`, `updates/public-key.txt`가 있어야 한다. Git 체크아웃이 아닐 수 있다. |
 | `work/promeftp-open-source` | 1.0.4에서 사용한 공개 저장소 체크아웃. `PROMLEE/promeftp`의 `main`에는 공개 문서와 업데이트 피드가 있다. 다음 배포에는 최신 `main`을 새로 체크아웃한다. |
 | `outputs` | 사용자에게 전달하는 산출물. 빌드 중간 파일과 Sparkle 도구는 `work` 아래에 둔다. |
 
 Apple Silicon Mac, Xcode Command Line Tools, Node.js와 npm, Python 3.11 이상, Git, GitHub 저장소 쓰기 권한이 필요하다. Node.js 개발 헤더에 `node_api.h`가 있어야 한다. 1.0.4는 기존 Sparkle 2.10.1과 앱의 잠금 파일에 있는 Electron 45.2.3으로 빌드했다. 다음 버전에서도 의도적으로 변경한 경우에만 의존성 버전을 바꾼다.
 
-`build-macos.sh`는 PromeFTP MIT `LICENSE`와 `THIRD-PARTY-NOTICES.md`를 앱 리소스에 넣고, 앱의 `NSHumanReadableCopyright`를 설정한다. 릴리스 검증 시 `PromeFTP.app/Contents/Resources/app/LICENSE`와 `THIRD-PARTY-NOTICES.md`, Electron의 `LICENSE`·`LICENSES.chromium.html`, Sparkle 사용 빌드의 `Sparkle-LICENSE`가 들어 있는지 확인한다. npm 의존성의 원본 라이선스 파일은 번들 `node_modules`에 유지한다.
+`scripts/build-macos.sh`는 PromeFTP MIT `LICENSE`와 `THIRD-PARTY-NOTICES.md`를 앱 리소스에 넣고, 앱의 `NSHumanReadableCopyright`를 설정한다. 릴리스 검증 시 `PromeFTP.app/Contents/Resources/app/LICENSE`와 `THIRD-PARTY-NOTICES.md`, Electron의 `LICENSE`·`LICENSES.chromium.html`, Sparkle 사용 빌드의 `Sparkle-LICENSE`가 들어 있는지 확인한다. npm 의존성의 원본 라이선스 파일은 번들 `node_modules`에 유지한다.
 
 아래는 Bash에서 이 작업 공간의 최상위 폴더를 열고 실행하는 예시다. 같은 셸에서 순서대로 실행한다.
 
@@ -69,7 +69,7 @@ NODE_INCLUDE="${NODE_INCLUDE:-$(node -p 'require("node:path").resolve(process.ex
 test -f "$NODE_INCLUDE/node_api.h"
 
 cd "$SRC"
-SPARKLE_DIST="$SPARKLE_DIST" NODE_INCLUDE="$NODE_INCLUDE" ./build-macos.sh "$BUNDLE"
+SPARKLE_DIST="$SPARKLE_DIST" NODE_INCLUDE="$NODE_INCLUDE" ./scripts/build-macos.sh "$BUNDLE"
 
 PLIST="$BUNDLE/Contents/Info.plist"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")" = "$VERSION"
@@ -83,7 +83,7 @@ test -x "$BUNDLE/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate"
 test -f "$BUNDLE/Contents/Frameworks/PromeFTPUpdate.node"
 ```
 
-`build-macos.sh`는 존재하지 않는 절대 경로를 요구한다. 이전 빌드가 남아 있으면 새 경로를 사용한다. `SPARKLE_DIST`를 빠뜨려도 개발용 빌드는 성공할 수 있다. 그런 번들에는 업데이트 브리지와 Sparkle 설정이 없으므로 위 확인 단계에서 멈추고 다시 빌드한다. 이 단계의 앱은 임시 서명 상태다.
+`scripts/build-macos.sh`는 존재하지 않는 절대 경로를 요구한다. 이전 빌드가 남아 있으면 새 경로를 사용한다. `SPARKLE_DIST`를 빠뜨려도 개발용 빌드는 성공할 수 있다. 그런 번들에는 업데이트 브리지와 Sparkle 설정이 없으므로 위 확인 단계에서 멈추고 다시 빌드한다. 이 단계의 앱은 임시 서명 상태다.
 
 ## 4. 기존 키로 서명하고 배포 파일 생성
 

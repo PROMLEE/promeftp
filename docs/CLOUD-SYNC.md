@@ -1,4 +1,4 @@
-**English** · [한국어](CLOUD-SYNC.ko.md) · [日本語](CLOUD-SYNC.ja.md) · [简体中文](CLOUD-SYNC.zh-CN.md)  |  [PromeFTP](../README.md)
+**English** · [한국어](ko/CLOUD-SYNC.md) · [日本語](ja/CLOUD-SYNC.md) · [简体中文](zh-CN/CLOUD-SYNC.md)  |  [PromeFTP](../README.md)
 
 # Sync settings between Mac and Windows
 

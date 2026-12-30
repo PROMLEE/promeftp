@@ -1,4 +1,4 @@
-**English** · [한국어](AGENTS.ko.md) · [日本語](AGENTS.ja.md) · [简体中文](AGENTS.zh-CN.md)  |  [PromeFTP](../README.md)
+**English** · [한국어](ko/AGENTS.md) · [日本語](ja/AGENTS.md) · [简体中文](zh-CN/AGENTS.md)  |  [PromeFTP](../README.md)
 
 # Use PromeFTP from an AI agent
 

@@ -100,28 +100,31 @@ test('saved lists changed in one window reach the others', () => {
   assert.match(renderer, /if \(event === 'state-changed' && id === '\*'\) \{ applySharedStateChange\(value\); return; \}/);
 });
 
-test('the macOS build copies every local module main.cjs requires', () => {
-  const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
-  const copied = new Set(build.split('\n').find(line => line.startsWith('cp main.cjs ')).split(/\s+/));
-  const required = [...main.matchAll(/require\('\.\/([^']+)'\)/g)].map(match => match[1]);
-  assert.deepEqual(required.filter(name => !copied.has(name)), []);
-});
+const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
 
-test('the macOS build copies every local module the agent transport requires', () => {
-  const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
-  const copied = new Set(build.split('\n').find(line => line.startsWith('cp main.cjs ')).split(/\s+/));
-  const transport = fs.readFileSync(path.join(root, 'src/agent/agent-transport.cjs'), 'utf8');
-  const required = [...transport.matchAll(/require\('\.\/([^']+)'\)/g)].map(match => match[1]);
-  assert.ok(required.includes('src/ssh/pty-exec.cjs'));
-  assert.deepEqual(required.filter(name => !copied.has(name)), []);
-});
+function checkPackagedSource(file, references) {
+  assert.ok(build.includes('ditto src "$resource/src"'));
+  assert.ok(references.length > 0, file);
+  for (const reference of references) {
+    const target = path.posix.join(path.posix.dirname(file), reference);
+    assert.ok(target.startsWith('src/') && fs.statSync(path.join(root, target)).isFile(), target);
+  }
+}
+
+for (const file of ['src/main/main.cjs', 'src/agent/agent-transport.cjs']) {
+  test(`the macOS build copies every local module ${file} requires`, () => {
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    const required = [...source.matchAll(/require\('(\.{1,2}\/[^']+)'\)/g)].map(match => match[1]);
+    if (file.endsWith('agent-transport.cjs')) assert.ok(required.includes('../ssh/pty-exec.cjs'));
+    checkPackagedSource(file, required);
+  });
+}
 
 test('the macOS build copies every local script the HTML pages load', () => {
-  const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
-  const copied = new Set(build.split('\n').filter(line => /^cp .*"\$resource\/"$/.test(line)).flatMap(line => line.split(/\s+/)));
+  assert.ok(build.includes('ditto assets "$resource/assets"'));
   for (const page of ['src/renderer/index.html', 'src/renderer/preferences.html']) {
     const html = fs.readFileSync(path.join(root, page), 'utf8');
     const local = [...html.matchAll(/<script[^>]*\ssrc="([^"/:]+\.js)"/g)].map(match => match[1]);
-    assert.deepEqual(local.filter(name => !copied.has(name)), [], page);
+    checkPackagedSource(page, local);
   }
 });

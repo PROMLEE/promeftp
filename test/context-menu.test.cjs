@@ -57,7 +57,8 @@ test('main.cjs routes context-menu through the template and rejects malformed me
 
 test('build-macos.sh copies context-menu.cjs with the other main-process modules', () => {
   const build = fs.readFileSync(path.join(root, 'scripts/build-macos.sh'), 'utf8');
-  assert.match(build, /\bcontext-menu\.cjs\b/);
+  assert.ok(build.includes('ditto src "$resource/src"'));
+  assert.ok(fs.existsSync(path.join(root, 'src/main/context-menu.cjs')));
 });
 
 test('a click reports the id of the item that was chosen', () => {

@@ -9,7 +9,7 @@ const root = path.join(__dirname, '..');
 const languages = [['ko', 'ko'], ['ja', 'ja'], ['zh-Hans', 'zh']];
 
 // Rows are "key|ko|ja|zh" between the backticks of the messages template literal.
-const sourceFiles = fs.readdirSync(path.join(root, 'src'), { recursive: true }).map(name => path.join('src', name));
+const sourceFiles = fs.readdirSync(path.join(root, 'src'), { recursive: true }).map(name => path.posix.join('src', name.split(path.sep).join('/')));
 const source = fs.readFileSync(path.join(root, 'src/renderer/localization.js'), 'utf8');
 const table = source.slice(source.indexOf('`') + 1, source.indexOf('`', source.indexOf('`') + 1));
 const rows = table.split('\n').map(line => line.trim()).filter(Boolean).map(line => line.split('|'));

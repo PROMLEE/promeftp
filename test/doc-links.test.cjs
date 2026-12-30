@@ -17,7 +17,7 @@ function markdownFiles(directory) {
 }
 
 const docs = [
-  ...fs.readdirSync(root).filter(name => /^(README.*\.md|CONTRIBUTING\.md|TODO\.md|llms.*\.txt)$/.test(name)).map(name => path.join(root, name)),
+  ...fs.readdirSync(root).filter(name => /^(README\.md|SECURITY\.md|CONTRIBUTING\.md|llms.*\.txt)$/.test(name)).map(name => path.join(root, name)),
   ...markdownFiles(path.join(root, 'docs')),
 ];
 
@@ -39,10 +39,10 @@ function relativeLinks(text) {
 }
 
 test('the doc set includes the README, contributor and docs files', () => {
-  const names = docs.map(file => path.relative(root, file));
+  const names = docs.map(file => path.relative(root, file).split(path.sep).join("/"));
   assert.ok(names.includes('README.md'));
   assert.ok(names.includes('docs/USAGE.md'));
-  assert.ok(names.includes('TODO.md'));
+  assert.ok(names.includes('docs/TODO.md'));
   assert.ok(names.includes('llms.txt'));
 });
 

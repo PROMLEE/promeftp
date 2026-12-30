@@ -58,7 +58,7 @@ test('agents get the OTP command through the injected adapter, with the same per
   assert.match(adapter, /return answerQuestion\(\{ state: stateFor\(entry\.id\), record, question: normalizedAuthQuestion\(prompt\), promptId,/);
   // The agent transport runs no shell and reads no OTP command itself; it only calls the injected adapter.
   const transport = read('src/agent/agent-transport.cjs');
-  assert.doesNotMatch(transport, /child_process|runLoginShell|require\('\.\/auth-command|otpCommands|globalOtpId/);
+  assert.doesNotMatch(transport, /child_process|runLoginShell|require\(['"][^'"]*\/auth-command|otpCommands|globalOtpId/);
   assert.match(transport, /otp\?\.restart\(otpRecord, question\);/);
   assert.match(transport, /otp\?\.learn\(otpRecord\);/);
   assert.match(transport, /if \(event === 'closed'\) otp\?\.refused\(otpRecord\);/);

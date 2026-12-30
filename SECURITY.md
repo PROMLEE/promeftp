@@ -1,4 +1,4 @@
-**English** · [한국어](SECURITY.ko.md) · [日本語](SECURITY.ja.md) · [简体中文](SECURITY.zh-CN.md)  |  [PromeFTP](README.md)
+**English** · [한국어](docs/ko/SECURITY.md) · [日本語](docs/ja/SECURITY.md) · [简体中文](docs/zh-CN/SECURITY.md)  |  [PromeFTP](README.md)
 
 # Privacy and security
 

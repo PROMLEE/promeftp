@@ -1,4 +1,4 @@
-**English** · [한국어](UPDATES.ko.md) · [日本語](UPDATES.ja.md) · [简体中文](UPDATES.zh-CN.md)  |  [PromeFTP](../README.md)
+**English** · [한국어](ko/UPDATES.md) · [日本語](ja/UPDATES.md) · [简体中文](zh-CN/UPDATES.md)  |  [PromeFTP](../README.md)
 
 # Updating PromeFTP
 

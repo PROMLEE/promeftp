@@ -1,4 +1,4 @@
-**English** · [한국어](INSTALL.ko.md) · [日本語](INSTALL.ja.md) · [简体中文](INSTALL.zh-CN.md)  |  [PromeFTP](../README.md)
+**English** · [한국어](ko/INSTALL.md) · [日本語](ja/INSTALL.md) · [简体中文](zh-CN/INSTALL.md)  |  [PromeFTP](../README.md)
 
 # Install and update PromeFTP
 

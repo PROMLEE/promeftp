@@ -1,4 +1,4 @@
-**English** · [한국어](USAGE.ko.md) · [日本語](USAGE.ja.md) · [简体中文](USAGE.zh-CN.md)  |  [PromeFTP](../README.md)
+**English** · [한국어](ko/USAGE.md) · [日本語](ja/USAGE.md) · [简体中文](zh-CN/USAGE.md)  |  [PromeFTP](../README.md)
 
 # PromeFTP user guide
 
