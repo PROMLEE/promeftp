@@ -4,6 +4,17 @@ const supportedLocale = locale => {
 };
 
 const messages = Object.fromEntries(`
+Settings restored. Restart the app to refresh.|복원이 완료되었습니다. 변경 사항을 보려면 앱을 다시 시작하세요.|設定を復元しました。アプリを再起動してください。|设置已恢复。请重启应用以刷新。
+Use a backup password of 12–512 characters.|백업 암호는 12~512자로 입력하세요.|バックアップのパスワードは12〜512文字で入力してください。|请输入 12 到 512 个字符的备份密码。
+Select valid backup categories.|백업할 항목을 선택하세요.|バックアップする項目を選択してください。|请选择有效的备份类别。
+Cannot export settings backup.|설정 백업을 저장할 수 없습니다. 저장 경로와 선택 항목을 확인하세요.|バックアップを保存できません。保存先と選択項目を確認してください。|无法保存备份，请检查目标路径和所选类别。
+Incorrect backup password or invalid backup file.|백업 암호가 틀렸거나 올바른 백업 파일이 아닙니다.|パスワードが間違っているか、バックアップファイルが無効です。|备份密码错误或备份文件无效。
+Preview the backup again.|백업 미리보기를 다시 열어 주세요.|バックアップをもう一度プレビューしてください。|请重新预览备份。
+Cannot restore selected settings.|선택한 설정을 복원할 수 없습니다. 북마크와 에이전트 등록 상태를 확인하세요.|選択した設定を復元できません。ブックマークとエージェントの登録を確認してください。|无法恢复所选设置，请检查书签和智能体注册情况。
+Backup operation in progress.|백업 작업이 진행 중입니다.|バックアップ操作の処理中です。|正在处理备份操作。
+Invalid backup operation.|지원하지 않는 백업 작업입니다.|無効なバックアップ操作です。|无效的备份操作。
+No settings to back up.|선택한 항목에 백업할 설정이 없습니다.|選択した項目にバックアップする設定がありません。|所选类别没有可备份的设置。
+Use the .pftpbackup file extension.|파일 확장자는 .pftpbackup을 사용하세요.|拡張子に .pftpbackup を使用してください。|请使用 .pftpbackup 文件扩展名。
 Download updates automatically|업데이트 자동 다운로드|更新を自動ダウンロード|自动下载更新
 Confirm before restarting. Updates wait for sessions, transfers and saves.|설치 전 확인을 요청하며 세션, 전송, 저장이 끝날 때까지 기다립니다.|セッション・転送・保存の終了を待ち、再起動前に確認します。|等待会话、传输和保存结束，重启前会询问。
 Download the new ZIP and replace the extracted folder.|새 ZIP 파일을 내려받아 압축을 푼 폴더를 교체하세요.|新しい ZIP をダウンロードし、展開したフォルダーを置き換えてください。|请下载新 ZIP 并替换解压后的文件夹。
@@ -46,6 +57,25 @@ Leave blank to keep the current key.|비우면 기존 키를 유지합니다.|�
 Delete this TOTP key? This cannot be undone.|이 TOTP 비밀키를 삭제할까요? 되돌릴 수 없습니다.|この TOTP 秘密鍵を削除しますか？元に戻せません。|删除此 TOTP 密钥？此操作无法撤销。
 Invalid TOTP key or URI.|TOTP 비밀키 또는 주소를 확인하세요.|TOTP 秘密鍵または URI が無効です。|TOTP 密钥或地址无效。
 Sync|동기화|同期|同步
+Create encrypted backup|암호화 백업 만들기|暗号化バックアップを作成|创建加密备份
+Save one .pftpbackup file. SSH private keys are excluded. Keep the password safe. It cannot be recovered.|SSH 개인 키를 제외하고 .pftpbackup 파일 하나로 저장합니다. 암호는 복구할 수 없으니 안전하게 보관하세요.|SSH 秘密鍵を除き、1 つの .pftpbackup ファイルに保存します。パスワードは復旧できないため、安全に保管してください。|保存为一个 .pftpbackup 文件，不含 SSH 私钥。密码无法找回，请妥善保管。
+Backup password|백업 암호|バックアップパスワード|备份密码
+Confirm password|암호 확인|パスワードの確認|确认密码
+12–512 characters|12~512자|12～512 文字|12–512 个字符
+Save backup…|백업 저장…|バックアップを保存…|保存备份…
+Restore from file|파일에서 복원|ファイルから復元|从文件恢复
+Preview backup…|백업 미리보기…|バックアップをプレビュー…|预览备份…
+Review changes|변경 사항 검토|変更内容を確認|查看更改
+Restore only trusted files. Check commands and agent permissions. Existing folder rules apply to new bookmarks.|신뢰하는 파일만 복원하세요. 명령과 에이전트 권한을 확인하세요. 새 북마크에도 기존 폴더 규칙이 적용됩니다.|信頼できるファイルのみ復元し、コマンドとエージェントの権限を確認してください。新しいブックマークにも既存のフォルダルールが適用されます。|请仅恢复可信文件，并检查命令和代理权限。现有文件夹规则也适用于新书签。
+Matching items will be replaced. Other items will stay. Active sync may send changes to other devices.|일치하는 항목만 교체하고 나머지는 유지합니다. 동기화가 켜져 있으면 변경 사항이 다른 기기로 전송될 수 있습니다.|一致する項目のみ置き換え、他の項目は残します。同期が有効な場合、変更が他の端末に送信されることがあります。|仅替换匹配的项目，保留其他项目。开启同步后，更改可能会发送到其他设备。
+Restore selected|선택 항목 복원|選択項目を復元|恢复所选项目
+Add {add} · Replace {update}|추가 {add} · 교체 {update}|追加 {add} · 置換 {update}|新增 {add} · 替换 {update}
+No changes to restore.|복원할 변경 사항이 없습니다.|復元する変更はありません。|没有可恢复的更改。
+Working…|처리 중…|処理中…|正在处理…
+Items backed up: {count}|백업한 항목 {count}개|バックアップ済み {count} 件|已备份 {count} 项
+Items restored: {count}|복원한 항목 {count}개|復元済み {count} 件|已恢复 {count} 项
+Use a password of 12–512 characters.|암호는 12~512자로 입력하세요.|パスワードは 12～512 文字で入力してください。|请输入 12–512 个字符的密码。
+Passwords do not match.|암호가 일치하지 않습니다.|パスワードが一致しません。|密码不一致。
 Cloud sync|클라우드 동기화|クラウド同期|云同步
 Disconnect|연결 해제|接続解除|断开连接
 Restore|복원|復元|恢复

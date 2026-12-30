@@ -65,8 +65,9 @@ test('preferences allow-list only names handled methods', () => {
 // then 133 with compare-presets and mutate-compare-preset (saved folder-compare presets).
 // then 134 with agent-folder-grant (automatic access for new bookmarks).
 // then 135 with cloud-sync (preferences only).
+// then 136 with settings-backup (preferences only).
 // Update this only when a channel is added or removed on purpose.
-test('the surface sizes match the current app (135 handlers)', () => {
-  assert.equal(handledSet.size, 135);
-  assert.equal(exposedSet.size, 135);
+test('the surface sizes match the current app (136 handlers)', () => {
+  assert.equal(handledSet.size, 136);
+  assert.equal(exposedSet.size, 136);
 });

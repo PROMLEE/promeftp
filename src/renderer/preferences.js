@@ -621,7 +621,7 @@ fontSelect.addEventListener('change', refreshTerminalControls);
 for (const radio of terminalForm.elements.scrollbackMode) radio.addEventListener('change', refreshTerminalControls);
 terminalForm.elements.opacity.addEventListener('input', refreshTerminalControls);
 
-async function initializePreferences() {
+async function initializePreferences({ keepPage = false } = {}) {
   const [appearance, info, settings] = await Promise.all([
     api.appearance(), api['application-info'](), api['preferences-data'](),
   ]);
@@ -640,7 +640,7 @@ async function initializePreferences() {
   terminalForm.elements.optionMeta.checked = terminalPreferences.optionMeta;
   terminalForm.elements.scrollbackMode.value = terminalPreferences.unlimited ? 'unlimited' : 'limit';
   refreshTerminalControls();
-  openPage(settings.page);
+  if (!keepPage) openPage(settings.page);
 }
 function openPage(page) {
   const tab = settingsPages.find(button => button.dataset.settingsPage === page) || settingsPages[0];

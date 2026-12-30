@@ -10,6 +10,7 @@
 <script defer src="preferences.js"></script>
 <script defer src="agent-preferences.js"></script>
 <script defer src="cloud-preferences.js"></script>
+<script defer src="backup-preferences.js"></script>
 </head>
 <body class="preferences-body">
 <main id="preferences-window">
@@ -20,6 +21,7 @@
     <button type="button" id="settings-tab-shortcuts" role="tab" data-settings-page="shortcuts" aria-controls="settings-shortcuts" aria-selected="false" tabindex="-1">Shortcuts</button>
     <button type="button" id="settings-tab-agent" role="tab" data-settings-page="agent" aria-controls="settings-agent" aria-selected="false" tabindex="-1">Agents</button>
     <button type="button" id="settings-tab-sync" role="tab" data-settings-page="sync" aria-controls="settings-sync" aria-selected="false" tabindex="-1">Sync</button>
+    <button type="button" id="settings-tab-backup" role="tab" data-settings-page="backup" aria-controls="settings-backup" aria-selected="false" tabindex="-1">Backup</button>
     <button type="button" id="settings-tab-about" role="tab" data-settings-page="about" aria-controls="settings-about" aria-selected="false" tabindex="-1">About</button>
   </nav>
   <div id="settings-content">
@@ -275,6 +277,46 @@
           <div class="cloud-actions"><select id="cloud-backups" aria-label="Local backups"></select><button type="button" id="cloud-restore">Restore</button></div>
         </details>
       </div>
+    </section>
+    <section id="settings-backup" role="tabpanel" aria-labelledby="settings-tab-backup" data-settings-panel="backup" hidden>
+      <div id="backup-setup">
+        <h3>Create encrypted backup</h3>
+        <p class="settings-note">Save one .pftpbackup file. SSH private keys are excluded. Keep the password safe. It cannot be recovered.</p>
+        <div id="backup-groups" role="group" aria-label="Backup">
+            <label class="settings-check"><input type="checkbox" value="bookmarks" checked>Bookmarks and folders</label>
+            <label class="settings-check"><input type="checkbox" value="workspace" checked>Workspaces</label>
+            <label class="settings-check"><input type="checkbox" value="files" checked>Favorites and compare presets</label>
+            <label class="settings-check"><input type="checkbox" value="preferences" checked>Appearance and shortcuts</label>
+            <label class="settings-check"><input type="checkbox" value="commands" checked>Snippets and triggers</label>
+            <label class="settings-check"><input type="checkbox" value="auth">SSH passwords and PAM</label>
+            <label class="settings-check"><input type="checkbox" value="otp">OTP commands and global selection</label>
+            <label class="settings-check"><input type="checkbox" value="totp">Built-in TOTP keys</label>
+            <label class="settings-check"><input type="checkbox" value="agents">Agent folder rules</label>
+        </div>
+        <form id="backup-export" novalidate>
+          <label class="settings-row">Backup password<input type="password" autocomplete="new-password" maxlength="512" placeholder="12–512 characters" required></label>
+          <label class="settings-row">Confirm password<input type="password" autocomplete="new-password" maxlength="512" required></label>
+          <button class="primary" type="submit">Save backup…</button>
+        </form>
+        <h3>Restore from file</h3>
+        <form id="backup-preview" novalidate>
+          <label class="settings-row">Backup password<input type="password" autocomplete="off" maxlength="512" required></label>
+          <button type="submit">Preview backup…</button>
+        </form>
+      </div>
+      <div id="backup-review" hidden>
+        <h3 tabindex="-1">Review changes</h3>
+        <p class="settings-note" id="backup-date"></p>
+        <p>Restore only trusted files. Check commands and agent permissions. Existing folder rules apply to new bookmarks.</p>
+        <p>Matching items will be replaced. Other items will stay. Active sync may send changes to other devices.</p>
+        <div id="backup-items"></div>
+        <div class="cloud-actions">
+          <button type="button" id="backup-cancel">Cancel</button>
+          <button type="button" class="primary" id="backup-restore">Restore selected</button>
+        </div>
+      </div>
+      <p id="backup-status" role="status"></p>
+      <p id="backup-error" class="error" role="alert"></p>
     </section>
     <section id="settings-about" role="tabpanel" aria-labelledby="settings-tab-about" data-settings-panel="about" hidden>
       <div class="about-identity">

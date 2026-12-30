@@ -150,7 +150,7 @@ let agentStartupError;
 const sessions = new Map();
 // Local folder comparison stats at most this many entries at a time.
 const localStatConcurrency = 32;
-let cloudSync;
+let cloudSync, settingsBackup;
 const statePath = () => path.join(app.getPath('userData'), windows ? 'profiles.dat' : 'profiles.json');
 
 function syncUpdateBusy() {
@@ -197,7 +197,7 @@ function editableConfigPath(file) {
 }
 
 const preferencesMethods = new Set([
-  'cloud-sync',
+  'cloud-sync', 'settings-backup',
   'appearance', 'application-info', 'preferences-data', 'save-preferences', 'open-config-from-preferences', 'close-preferences',
   'keyboard-shortcuts', 'update-status', 'open-link', 'open-sponsors', 'open-project-license', 'open-license-notices', 'check-for-updates', 'set-automatic-updates',
   'saved-auth-replies', 'reveal-auth-answer', 'move-auth-reply-to-global', 'saved-auto-setting',
@@ -210,7 +210,7 @@ const preferencesMethods = new Set([
 ]);
 function handle(name, fn) {
   ipcMain.handle(name, async (event, ...args) => {
-    const trusted = (name !== 'cloud-sync' && !name.startsWith('agent-') && mainWindows.owns(event.sender)) ||
+    const trusted = (name !== 'cloud-sync' && name !== 'settings-backup' && !name.startsWith('agent-') && mainWindows.owns(event.sender)) ||
       (event.sender === preferencesWindow?.webContents && preferencesMethods.has(name));
     if (!trusted || event.senderFrame !== event.sender.mainFrame) throw Error('Untrusted request.');
     return requestContext.run({ window: BrowserWindow.fromWebContents(event.sender) }, () => fn(...args));
@@ -914,7 +914,7 @@ function terminalSettings(input) {
   };
 }
 function openPreferences(page, legacyTerminal) {
-  page = ['authentication', 'about', 'agent'].includes(page) ? page : 'general';
+  page = ['authentication', 'about', 'agent', 'backup'].includes(page) ? page : 'general';
   if (preferencesWindow) {
     if (page !== 'general') {
       preferencesLaunch.page = page;
@@ -944,6 +944,7 @@ function openPreferences(page, legacyTerminal) {
     if (item) { event.preventDefault(); runCommand(primaryWindow(), item.id); }
   });
   panel.on('closed', () => {
+    settingsBackup?.clear();
     preferencesWindow = undefined;
     preferencesLaunch = undefined;
     shortcutCapture = false;
@@ -954,6 +955,10 @@ function openPreferences(page, legacyTerminal) {
 handle('open-preferences', openPreferences);
 handle('close-preferences', () => preferencesWindow?.close());
 handle('cloud-sync', (action, input) => cloudSync.command(action, input));
+handle('settings-backup', async (action, input) => {
+  try { return await settingsBackup.command(action, input); }
+  catch (error) { throw Error(localized(error.message)); }
+});
 const { literalTotp, conversion } = require('../auth/native-otp.cjs');
 const nativeOtp = require('../auth/native-otp.cjs').createNativeOtp(safeStorage);
 const otpRunner = entry => entry.kind === 'totp' ? Object.assign(() => nativeOtp.codeAsync(entry), { builtinTotp: true }) : authCommand.runLoginShell;
@@ -963,17 +968,14 @@ function initializeCloudSync() {
     const choice = await dialog.showOpenDialog(preferencesWindow, { properties });
     if (!choice.canceled) return choice.filePaths[0];
   }
-  cloudSync = require('../sync/cloud-sync.cjs').createSync({
-    get: () => state, safeStorage, local: app.getPath('userData'), deviceName: os.hostname(),
-    pickFolder: () => choose(['openDirectory', 'createDirectory']),
-    pickKey: () => choose(['openFile', 'showHiddenFiles']),
-    saveKey: async () => (await dialog.showSaveDialog(preferencesWindow, { defaultPath: 'id_promeftp' })).filePath,
+  const portable = {
+    get: () => state,
     env: { windows, nativeOtp, home: app.getPath('home'), effective: openssh.effective, readAnswer,
       validateProfile: profile, validateWorkspace: item => workspaceLayout(item.tabs, item) },
-    async commit(original, change) {
+    async commit(original, change, fromCloud = false) {
       const events = [];
       await updateState(async next => {
-        if (state !== original) throw Error('Settings changed during sync. Retry.');
+        if (state !== original) throw Error(fromCloud ? 'Settings changed during sync. Retry.' : 'Preview the backup again.');
         await change(next);
         if (agent) for (const p of next.profiles) {
           if (p.group && !state.profiles.some(old => old.id === p.id)) {
@@ -981,7 +983,7 @@ function initializeCloudSync() {
             events.push(...result.events);
           }
         }
-      }, true);
+      }, fromCloud);
       for (const event of events) agent.audit(event);
     },
     afterApply(changes) {
@@ -994,6 +996,7 @@ function initializeCloudSync() {
         for (const s of sessions.values()) if (s.mode === 'sftp') emitFavorites(favoriteScope(s.input));
       }
       if (['language','appearance','terminalPreferences','shortcuts'].some(f => fields.has(f))) {
+        preferencesWindow?.setTitle(localized('Preferences'));
         nativeTheme.themeSource = state.appearance || 'system';
         buildApplicationMenu();
         broadcast('preferences-changed', { terminal: terminalSettings(state.terminalPreferences), locale: activeLocale(),
@@ -1001,6 +1004,32 @@ function initializeCloudSync() {
       }
       broadcast('session', { id: '*', event: 'state-changed', value: [...fields] });
     },
+  };
+  const filters = [{ name: 'PromeFTP', extensions: ['pftpbackup'] }];
+  settingsBackup = require('../sync/settings-backup.cjs').createBackup({
+    ...portable,
+    async pickFile() {
+      const result = await dialog.showOpenDialog(preferencesWindow, { properties: ['openFile'], filters });
+      if (!result.canceled) return result.filePaths[0];
+    },
+    async saveFile() {
+      const date = new Date().toISOString().slice(0, 10);
+      const result = await dialog.showSaveDialog(preferencesWindow, {
+        defaultPath: 'PromeFTP-' + date + '.pftpbackup', filters,
+      });
+      if (!result.canceled && result.filePath) {
+        if (!result.filePath.toLowerCase().endsWith('.pftpbackup')) throw Error('Use the .pftpbackup file extension.');
+        return result.filePath;
+      }
+    },
+  });
+  cloudSync = require('../sync/cloud-sync.cjs').createSync({
+    ...portable,
+    commit: (original, change) => portable.commit(original, change, true),
+    safeStorage, local: app.getPath('userData'), deviceName: os.hostname(),
+    pickFolder: () => choose(['openDirectory', 'createDirectory']),
+    pickKey: () => choose(['openFile', 'showHiddenFiles']),
+    saveKey: async () => (await dialog.showSaveDialog(preferencesWindow, { defaultPath: 'id_promeftp' })).filePath,
   });
   return cloudSync.start();
 }

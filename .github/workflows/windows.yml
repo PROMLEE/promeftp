@@ -36,6 +36,8 @@ jobs:
           node scripts/smoke-windows.cjs
           if ($LASTEXITCODE) { throw "Windows smoke test failed" }
           $env:NODE_PATH = "$PWD/.build/node_modules"
+          node scripts/smoke-backup.cjs "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
+          if ($LASTEXITCODE) { throw "Settings backup smoke test failed" }
           Copy-Item -Recurse test/fixtures/cloud-mac exchange
           node scripts/smoke-sync.cjs windows exchange "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
       - name: Exercise signed installer handoff and restart
