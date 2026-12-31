@@ -174,3 +174,27 @@ test('command conversion preserves global and bookmark IDs on a synced Windows d
   assert.equal(b.state.profiles[0].otp,entry.id);
   assert.ok(!(await b.cmd('sync')).token);
 });
+
+test('Windows restores a synced workspace alias from a unique bookmark without changing the cloud snapshot', async t => {
+  const { windowsWorkspace, profile } = require('../src/main/state-rules.cjs');
+  const { a, b } = await setup(t);
+  const input = profile({host:'work-alias', usesAlias:true, username:'tester', pam:true}, '/Users/Mac');
+  const bookmark = {...input, id:'p', hostname:'127.0.0.1'};
+  a.state.profiles = [bookmark];
+  a.state.workspaces = [{id:'w', name:'w', tabs:['ssh','sftp'].map(mode=>({mode,input}))}];
+  await a.connect(true);
+  const pending = await b.connect(false);
+  await b.cmd('approve', {token:pending.token});
+  const saved = b.state.workspaces[0];
+  const restored = windowsWorkspace(saved,b.state.profiles);
+  for (const tab of restored.tabs) assert.deepEqual(tab.input,bookmark);
+  assert.deepEqual(saved.tabs[0].input,input);
+  assert.ok(!(await b.cmd('sync')).token);
+  const other = {...bookmark,id:'q',hostname:'192.0.2.2'};
+  for (const choices of [[], [bookmark,other], [{...bookmark,username:'other'}]])
+    assert.deepEqual(windowsWorkspace(saved,choices),saved);
+  const linked = {tabs:[{mode:'ssh',input:{...input,id:'p'}}]};
+  assert.deepEqual(windowsWorkspace(linked,[bookmark,other]).tabs[0].input,bookmark);
+  assert.deepEqual(windowsWorkspace(linked,[other]),linked);
+  assert.deepEqual(windowsWorkspace(restored,[{...bookmark,hostname:'192.0.2.3'}]),restored);
+});

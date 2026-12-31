@@ -496,7 +496,7 @@ handle('remove-history-item', id => updateState(next => {
   next.connectionHistory = (next.connectionHistory || []).filter(entry => entry.id !== id);
 }));
 
-handle('workspaces', () => state.workspaces);
+handle('workspaces', () => windows ? state.workspaces.map(saved => stateRules.windowsWorkspace(saved, state.profiles)) : state.workspaces);
 handle('rename-workspace', (id, value) => {
   const name = workspaceName(value);
   return updateState(next => {
@@ -514,7 +514,10 @@ function workspaceLayout(tabs, layout = {}) {
   const entries = tabs.map(({ mode, input, group, local, remote }) => {
     if (!['ssh', 'sftp', 'local'].includes(mode)) throw Error('Unsupported session type.');
     const text = value => typeof value === 'string' ? value.slice(0, 4096) : '';
-    return { mode, input: mode === 'local' ? { label: 'Local Shell' } : profile(input), group: text(group).slice(0, 40), local: text(local), remote: text(remote) };
+    const connection = mode === 'local' ? { label: 'Local Shell' } : profile(input);
+    if (mode !== 'local' && input.id && state.profiles.some(p => p.id === input.id && p.host === connection.host))
+      connection.id = input.id;
+    return { mode, input: connection, group: text(group).slice(0, 40), local: text(local), remote: text(remote) };
   });
   const index = value => Number.isInteger(value) && value >= 0 && value < entries.length ? value : null;
   const seen = new Set();

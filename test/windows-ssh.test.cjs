@@ -45,6 +45,17 @@ for (const mode of ['exec', 'sftp', 'ssh', 'reject']) test('Windows backend loop
   let connection;
   t.after(() => { connection?.close(); server.close(); });
   const config = { windowsResolved: 'hostname 127.0.0.1\nuser tester\nport ' + server.address().port + '\n' };
+  if (mode === 'ssh' || mode === 'sftp') {
+    const { windowsWorkspace } = require('../src/main/state-rules.cjs');
+    const { effectiveOutput } = require('../src/ssh/openssh.cjs');
+    const input = { host:'workspace.invalid', usesAlias:true, username:'tester', port:server.address().port, configPath:'none' };
+    const bookmark = { ...input, hostname:'127.0.0.1', id:'local' };
+    const saved = { tabs:[{mode,input}] };
+    assert.equal(settings(await effectiveOutput(input)).host, input.host);
+    const restored = windowsWorkspace(saved,[bookmark]).tabs[0].input;
+    config.windowsResolved = await effectiveOutput(restored);
+    assert.equal(settings(config.windowsResolved).host, bookmark.hostname);
+  }
   const otp = selectOtpEntry({ entries: [{ id: 'global', prompt: 'OTP:' }], globalId: 'global', value: '' });
   let resolve, reject, echoed;
   const ready = new Promise((res, rej) => { resolve = res; reject = rej; });

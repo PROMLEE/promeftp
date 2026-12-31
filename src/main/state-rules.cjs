@@ -26,6 +26,23 @@ function profile(input, home) {
     ...(typeof otp === 'string' && otp && otp.length <= 64 && { otp }),
   };
 }
+// Workspace snapshots historically dropped the bookmark ID. Only fill an absent
+// alias destination when a single bookmark matches the saved connection.
+function windowsWorkspace(saved, profiles) {
+  return { ...saved, tabs: saved.tabs.map(tab => {
+    const input = tab.input;
+    if (!['ssh', 'sftp'].includes(tab.mode) || !input?.host || input.usesAlias === false ||
+        (input.hostname && input.hostname !== input.host)) return tab;
+    const keys = ['host', 'username', 'port', 'configPath', 'keyPath'];
+    if (!input.id) keys.push('label', 'group');
+    const matches = profiles.filter(p => (!input.id || p.id === input.id) &&
+      keys.every(k => (p[k] ?? '') === (input[k] ?? '')));
+    if (matches.length !== 1) return tab;
+    const p = matches[0];
+    if (!p.usesAlias || !p.hostname || p.hostname === input.host) return tab;
+    return { ...tab, input: { ...input, id: p.id, usesAlias: true, hostname: p.hostname } };
+  }) };
+}
 function bookmarkFolderNames(snapshot) {
   return new Set([...(snapshot.bookmarkFolders || []), ...snapshot.profiles.map(entry => entry.group).filter(Boolean)]);
 }
@@ -154,4 +171,4 @@ function comparePreset(input, existingIds) {
   return { id, bookmarkId, name, localPath, remotePath, excludes };
 }
 
-module.exports = { expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, workspaceColor, workspacePaneColor, mergeWorkspaceUpdate, MAX_LOCAL_PANES, comparePreset };
+module.exports = { windowsWorkspace, expandHome, profile, bookmarkFolderNames, bookmarkFolderName, bookmarkOrder, workspaceFolderNames, workspaceName, snippetScope, workspaceLocalSplit, workspaceColor, workspacePaneColor, mergeWorkspaceUpdate, MAX_LOCAL_PANES, comparePreset };
