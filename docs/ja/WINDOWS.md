@@ -1,20 +1,20 @@
 [English](../WINDOWS.md) · [한국어](../ko/WINDOWS.md) · **日本語** · [简体中文](../zh-CN/WINDOWS.md)  |  [PromeFTP](README.md)
 
-# PromeFTP 1.3.4 を Windows x64 で使う
+# PromeFTP 1.3.5 を Windows x64 で使う
 
 Windows 10（22H2）または Windows 11 の x64 版が必要です。設定の解決には `System32/OpenSSH/ssh.exe`、既知のホストの確認には `ssh-keygen.exe` を使用します。いずれかがなければ、Windows の設定でオプション機能の OpenSSH クライアントを追加します。
 
 ## インストール
 
-[1.3.4 の配布ページ](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4)から次のいずれかと、対応する `.sha256` を取得します。Windows 版に Authenticode 署名はありません。
+[1.3.5 の配布ページ](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.5)から次のいずれかと、対応する `.sha256` を取得します。Windows 版に Authenticode 署名はありません。
 
-- ユーザー別インストーラーは `PromeFTP-1.3.4-windows-x64-setup.exe` です。
-- ポータブル版は `PromeFTP-1.3.4-windows-x64.zip` です。
+- ユーザー別インストーラーは `PromeFTP-1.3.5-windows-x64-setup.exe` です。
+- ポータブル版は `PromeFTP-1.3.5-windows-x64.zip` です。
 
 PowerShell で保存先に移動して照合します。ポータブル版では `$file` を ZIP のファイル名に変更します。
 
 ```powershell
-$file = 'PromeFTP-1.3.4-windows-x64-setup.exe'
+$file = 'PromeFTP-1.3.5-windows-x64-setup.exe'
 $expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 (Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected
 ```
@@ -45,4 +45,4 @@ CLI はローカルの名前付きパイプで通信します。保存したト�
 
 ## ビルド
 
-Node 24、Go、NSIS、Windows OpenSSH クライアントを導入し、`makensis` に PATH を通します。`npm ci --ignore-scripts`、`npm run build:windows` の順で実行します。出力先は `dist/windows-1.3.4` です。macOS でも Go、makensis、unzip、zip を用意して同じスクリプトを実行できます。Windows デスクトップのワークフローは新しい Windows 環境でインストールし、GUI ブリッジと CLI をテストします。
+Node 24、Go、NSIS、Windows OpenSSH クライアントを導入し、`makensis` に PATH を通します。`npm ci --ignore-scripts`、`npm run build:windows` の順で実行します。出力先は `dist/windows-1.3.5` です。macOS でも Go、makensis、unzip、zip を用意して同じスクリプトを実行できます。Windows デスクトップのワークフローは新しい Windows 環境でインストールし、GUI ブリッジと CLI をテストします。

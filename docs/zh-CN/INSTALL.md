@@ -2,15 +2,15 @@
 
 # 安装和更新 PromeFTP
 
-Mac 版 1.3.4 需要搭载 Apple 芯片且运行 macOS 13 或更高版本的 Mac。Windows x64 用户请参阅 [Windows 指南](WINDOWS.md)。
+Mac 版 1.3.5 需要搭载 Apple 芯片且运行 macOS 13 或更高版本的 Mac。Windows x64 用户请参阅 [Windows 指南](WINDOWS.md)。
 
 ## 安装
 
-1. 从 [1.3.4 发布页](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4) 的 Assets 下载 `PromeFTP-1.3.4-macos-arm64.dmg` 和同名的 `.sha256` 文件。`PromeFTP-1.3.4-macos-arm64.zip` 供 Sparkle 在应用内更新时使用。
+1. 从 [1.3.5 发布页](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.5) 的 Assets 下载 `PromeFTP-1.3.5-macos-arm64.dmg` 和同名的 `.sha256` 文件。`PromeFTP-1.3.5-macos-arm64.zip` 供 Sparkle 在应用内更新时使用。
 2. 将两个文件放在同一文件夹，在该目录运行下列命令。只有结果为 `OK` 时才继续。
 
    ```sh
-   shasum -a 256 -c PromeFTP-1.3.4-macos-arm64.dmg.sha256
+   shasum -a 256 -c PromeFTP-1.3.5-macos-arm64.dmg.sha256
    ```
 
 3. 打开 DMG，把 **PromeFTP** 拖到 **应用程序**，推出磁盘映像。
@@ -32,6 +32,6 @@ Mac 版 1.3.4 需要搭载 Apple 芯片且运行 macOS 13 或更高版本的 Mac
 
 从 **PromeFTP → 检查更新…** 或 **设置 → 关于** 手动检查。手动更新前请结束 SSH、SFTP 和本地终端会话。全新安装默认关闭自动更新。启用后，Sparkle 会验证更新源和压缩包，并等待会话结束、写入完成后再安装。
 
-0.0.9 可通过原更新源升级到 1.3.4，1.0.0 及以后版本使用稳定更新源。也可退出旧版，用官方 DMG 替换应用，保留本地设置和签名身份。
+0.0.9 可通过原更新源升级到 1.3.5，1.0.0 及以后版本使用稳定更新源。也可退出旧版，用官方 DMG 替换应用，保留本地设置和签名身份。
 
 [更新指南](UPDATES.md) · [故障排查](TROUBLESHOOTING.md)

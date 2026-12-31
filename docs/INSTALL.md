@@ -4,17 +4,17 @@
 
 For Windows x64, see the [Windows guide](WINDOWS.md).
 
-PromeFTP 1.3.4 for Mac requires macOS 13 or later on an Apple Silicon Mac. [GitHub release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4)
+PromeFTP 1.3.5 for Mac requires macOS 13 or later on an Apple Silicon Mac. [GitHub release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.5)
 
 ## Install
 
-Use the DMG for a manual installation. Sparkle uses `PromeFTP-1.3.4-macos-arm64.zip` for in-app updates.
+Use the DMG for a manual installation. Sparkle uses `PromeFTP-1.3.5-macos-arm64.zip` for in-app updates.
 
-1. Download `PromeFTP-1.3.4-macos-arm64.dmg` from Assets. The matching `.sha256` file is available on the same release.
+1. Download `PromeFTP-1.3.5-macos-arm64.dmg` from Assets. The matching `.sha256` file is available on the same release.
 2. To verify the download, save both files in the same folder and run this command there. Continue only if the result is `OK`.
 
    ```sh
-   shasum -a 256 -c PromeFTP-1.3.4-macos-arm64.dmg.sha256
+   shasum -a 256 -c PromeFTP-1.3.5-macos-arm64.dmg.sha256
    ```
 
 3. Open the DMG and drag **PromeFTP** into **Applications**. Eject the disk image.
@@ -36,6 +36,6 @@ SFTP can trigger normal macOS prompts when you browse protected local folders. N
 
 Open **PromeFTP → Check for Updates…** or **Preferences → About** to check manually. Automatic updates are optional and off by default on a fresh install. Close active SSH, SFTP, and local shell sessions before a manual update. Automatic installation waits for active sessions and pending writes. Sparkle verifies both the feed and the update archive before installing.
 
-Version 0.0.9 can upgrade to 1.3.4 through its existing feed. Versions 1.0.0 and later read the stable feed. You can also quit the old app and replace it in Applications with the official DMG. The app continues using the same local settings and signing identity.
+Version 0.0.9 can upgrade to 1.3.5 through its existing feed. Versions 1.0.0 and later read the stable feed. You can also quit the old app and replace it in Applications with the official DMG. The app continues using the same local settings and signing identity.
 
 For update behavior and signature details, see [PromeFTP updates](UPDATES.md). If launch or download still fails, see [Troubleshooting](TROUBLESHOOTING.md#macos-blocks-launch-or-the-update-does-not-appear).

@@ -1,22 +1,22 @@
 [English](../WINDOWS.md) · [한국어](../ko/WINDOWS.md) · [日本語](../ja/WINDOWS.md) · **简体中文**  |  [PromeFTP](README.md)
 
-# PromeFTP 1.3.4 · Windows x64
+# PromeFTP 1.3.5 · Windows x64
 
 支持 Windows 10 22H2 和 Windows 11 x64。请在 Windows 设置的“可选功能”中安装 **OpenSSH 客户端**。应用调用 `System32/OpenSSH/ssh.exe` 解析配置，并用 `ssh-keygen.exe` 检查已知主机。
 
 ## 安装
 
-从 [1.3.4 发布页](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4) 选择一个包，同时下载对应的 `.sha256` 文件。
+从 [1.3.5 发布页](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.5) 选择一个包，同时下载对应的 `.sha256` 文件。
 
 | 类型 | 文件 | 更新方式 |
 | --- | --- | --- |
-| 当前用户安装版 | `PromeFTP-1.3.4-windows-x64-setup.exe` | 默认路径支持应用内更新 |
-| 便携版 | `PromeFTP-1.3.4-windows-x64.zip` | 手动替换 |
+| 当前用户安装版 | `PromeFTP-1.3.5-windows-x64-setup.exe` | 默认路径支持应用内更新 |
+| 便携版 | `PromeFTP-1.3.5-windows-x64.zip` | 手动替换 |
 
 Windows 版没有 Authenticode 签名。在下载目录打开 PowerShell 进行校验。便携版请将 `$file` 改为 ZIP 文件名。
 
 ```powershell
-$file = 'PromeFTP-1.3.4-windows-x64-setup.exe'
+$file = 'PromeFTP-1.3.5-windows-x64-setup.exe'
 $expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 (Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected
 ```
@@ -50,4 +50,4 @@ CLI 令牌和配置数据按当前登录账户加密，以该用户身份运行�
 
 ## 构建
 
-安装 Node 24、Go、NSIS 和 Windows OpenSSH 客户端，将 `makensis` 加入 PATH，依次运行 `npm ci --ignore-scripts` 和 `npm run build:windows`。输出目录为 `dist/windows-1.3.4`。配有 Go、makensis、unzip 和 zip 的 macOS 也能运行该脚本。Windows 桌面工作流在全新的 Windows 运行环境安装程序包并测试 GUI 桥接和 CLI。
+安装 Node 24、Go、NSIS 和 Windows OpenSSH 客户端，将 `makensis` 加入 PATH，依次运行 `npm ci --ignore-scripts` 和 `npm run build:windows`。输出目录为 `dist/windows-1.3.5`。配有 Go、makensis、unzip 和 zip 的 macOS 也能运行该脚本。Windows 桌面工作流在全新的 Windows 运行环境安装程序包并测试 GUI 桥接和 CLI。

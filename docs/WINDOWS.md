@@ -1,22 +1,22 @@
 **English** · [한국어](ko/WINDOWS.md) · [日本語](ja/WINDOWS.md) · [简体中文](zh-CN/WINDOWS.md)  |  [PromeFTP](../README.md)
 
-# PromeFTP 1.3.4 · Windows x64
+# PromeFTP 1.3.5 · Windows x64
 
 Use Windows 10 (22H2) or Windows 11 x64 with the Windows OpenSSH Client optional feature installed. PromeFTP calls System32/OpenSSH/ssh.exe for configuration and ssh-keygen.exe for known hosts. Install the optional feature from Windows Settings if either command is missing.
 
 ## Install
 
-Choose one package from the [1.3.4 release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4) and download its matching `.sha256` file.
+Choose one package from the [1.3.5 release](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.5) and download its matching `.sha256` file.
 
 | Package | File | Updates |
 | --- | --- | --- |
-| Per-user installer | `PromeFTP-1.3.4-windows-x64-setup.exe` | In-app at the default location |
-| Portable ZIP | `PromeFTP-1.3.4-windows-x64.zip` | Manual replacement |
+| Per-user installer | `PromeFTP-1.3.5-windows-x64-setup.exe` | In-app at the default location |
+| Portable ZIP | `PromeFTP-1.3.5-windows-x64.zip` | Manual replacement |
 
 Windows builds have no Authenticode signature. In PowerShell, open the download folder and run the following check. For the portable package, set `$file` to the ZIP filename instead.
 
 ```powershell
-$file = 'PromeFTP-1.3.4-windows-x64-setup.exe'
+$file = 'PromeFTP-1.3.5-windows-x64-setup.exe'
 $expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 (Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected
 ```
@@ -44,4 +44,4 @@ For a ZIP or nonstandard location, **Check Now** offers a link to the release pa
 
 ## Build
 
-Install Node 24, Go, NSIS and Windows OpenSSH Client. Add makensis to PATH. Run `npm ci --ignore-scripts` and `npm run build:windows`. Output goes to dist/windows-1.3.4. The same script runs on macOS with Go, makensis, unzip and zip. The Windows desktop workflow installs the package in a fresh Windows runner and exercises the GUI bridge and CLI.
+Install Node 24, Go, NSIS and Windows OpenSSH Client. Add makensis to PATH. Run `npm ci --ignore-scripts` and `npm run build:windows`. Output goes to dist/windows-1.3.5. The same script runs on macOS with Go, makensis, unzip and zip. The Windows desktop workflow installs the package in a fresh Windows runner and exercises the GUI bridge and CLI.

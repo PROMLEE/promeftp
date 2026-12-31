@@ -1,6 +1,6 @@
 [English](../FEATURES.md) · **한국어** · [日本語](../ja/FEATURES.md) · [简体中文](../zh-CN/FEATURES.md)  |  [PromeFTP](README.md)
 
-# 기능과 제한 사항 · 1.3.4
+# 기능과 제한 사항 · 1.3.5
 
 | 항목 | 지원 기능 | 사용 시 참고 사항 |
 | --- | --- | --- |

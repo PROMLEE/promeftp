@@ -1,0 +1,9 @@
+{
+  "heading": "Find open workspaces in the sidebar",
+  "summary": "See a workspace as soon as you group tabs, then choose when to save it.",
+  "changes": [
+    ["Switch to open tabs", "Select an unsaved group in the sidebar to focus its first tab."],
+    ["Save from the sidebar", "Choose Save to keep the group and include it in workspace sync when enabled."]
+  ],
+  "notice": "Close active sessions before updating."
+}

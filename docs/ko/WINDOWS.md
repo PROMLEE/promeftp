@@ -1,22 +1,22 @@
 [English](../WINDOWS.md) · **한국어** · [日本語](../ja/WINDOWS.md) · [简体中文](../zh-CN/WINDOWS.md)  |  [PromeFTP](README.md)
 
-# PromeFTP 1.3.4 · Windows x64
+# PromeFTP 1.3.5 · Windows x64
 
 Windows 10 22H2 또는 Windows 11 x64에서 Windows OpenSSH 클라이언트를 설치해 사용하세요. PromeFTP는 설정을 해석할 때 `System32\OpenSSH\ssh.exe`를, 기존 호스트 키를 확인할 때 `ssh-keygen.exe`를 사용합니다. 둘 중 하나라도 없으면 Windows 설정의 **선택적 기능**에서 OpenSSH 클라이언트를 설치하세요.
 
 ## 설치
 
-[1.3.4 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4)에서 아래 파일 중 하나와 이름이 같은 `.sha256` 파일을 함께 받으세요.
+[1.3.5 릴리스](https://github.com/PROMLEE/promeftp/releases/tag/v1.3.5)에서 아래 파일 중 하나와 이름이 같은 `.sha256` 파일을 함께 받으세요.
 
 | 배포 방식 | 파일 | 업데이트 |
 | --- | --- | --- |
-| 사용자별 설치 | `PromeFTP-1.3.4-windows-x64-setup.exe` | 기본 경로에 설치하면 앱에서 업데이트 가능 |
-| 포터블 ZIP | `PromeFTP-1.3.4-windows-x64.zip` | 직접 교체 |
+| 사용자별 설치 | `PromeFTP-1.3.5-windows-x64-setup.exe` | 기본 경로에 설치하면 앱에서 업데이트 가능 |
+| 포터블 ZIP | `PromeFTP-1.3.5-windows-x64.zip` | 직접 교체 |
 
 Windows 배포 파일에는 Authenticode 서명이 없습니다. PowerShell에서 다운로드 폴더로 이동해 아래 명령을 실행하세요. ZIP을 받았다면 `$file`에 ZIP 파일 이름을 넣으세요.
 
 ```powershell
-$file = 'PromeFTP-1.3.4-windows-x64-setup.exe'
+$file = 'PromeFTP-1.3.5-windows-x64-setup.exe'
 $expected = ((Get-Content "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 (Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected
 ```
@@ -52,4 +52,4 @@ CLI는 로컬 명명된 파이프를 사용합니다. 저장된 CLI 토큰과 �
 
 ## 빌드
 
-Node 24, Go, NSIS, Windows OpenSSH 클라이언트를 설치하고 `makensis`를 PATH에 추가하세요. `npm ci --ignore-scripts`와 `npm run build:windows`를 차례로 실행하면 `dist/windows-1.3.4`에 결과물이 생성됩니다. macOS에서도 Go, makensis, unzip, zip을 설치하면 같은 스크립트를 사용할 수 있습니다. Windows 데스크톱 워크플로는 새 Windows 실행 환경에 패키지를 설치한 뒤 GUI 브리지와 CLI를 테스트합니다.
+Node 24, Go, NSIS, Windows OpenSSH 클라이언트를 설치하고 `makensis`를 PATH에 추가하세요. `npm ci --ignore-scripts`와 `npm run build:windows`를 차례로 실행하면 `dist/windows-1.3.5`에 결과물이 생성됩니다. macOS에서도 Go, makensis, unzip, zip을 설치하면 같은 스크립트를 사용할 수 있습니다. Windows 데스크톱 워크플로는 새 Windows 실행 환경에 패키지를 설치한 뒤 GUI 브리지와 CLI를 테스트합니다.
