@@ -1066,6 +1066,7 @@ All Workspaces|모든 워크스페이스|すべてのワークスペース|所�
 No Workspace|워크스페이스 없음|ワークスペースなし|无工作区
 Update Saved Workspace…|저장된 워크스페이스 업데이트…|保存済みワークスペースを更新…|更新已保存的工作区…
 Save Workspace…|워크스페이스 저장…|ワークスペースを保存…|保存工作区…
+Open · Not saved|열림 · 저장 안 됨|開いています · 未保存|已打开 · 未保存
 Save Workspace|워크스페이스 저장|ワークスペースを保存|保存工作区
 Rename Workspace|워크스페이스 이름 변경|ワークスペース名を変更|重命名工作区
 Tab name (blank to reset)|탭 이름 (비우면 기본값으로)|タブ名（空欄でリセット）|标签页名称（留空则重置）

@@ -728,17 +728,22 @@ function reorderWorkspaceGroup(sourceGroupName, targetGroupName, place) {
   return true;
 }
 
-function renderTabs() {
-  updateCloseEndedAgentTabsButton();
-  for (const tab of tabRecords) syncTabColor(tab);
+function openTabGroups() {
   const groups = new Map();
   for (const tab of tabRecords) {
     const name = tab.group;
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name).push(tab);
   }
+  return groups;
+}
+function renderTabs() {
+  updateCloseEndedAgentTabsButton();
+  for (const tab of tabRecords) syncTabColor(tab);
+  const groups = openTabGroups();
   for (const name of [...groupWorkspaceIds.keys()]) if (!groups.has(name)) groupWorkspaceIds.delete(name);
   const names = [...new Set(tabRecords.map(tab => tab.group).filter(Boolean))];
+  renderOpenWorkspaceRows(groups);
   const options = [new Option(t('All Workspaces'), '*'), new Option(t('No Workspace'), '_'), ...names.map(name => new Option(name, name))];
   groupFilter.replaceChildren(...options);
   if (![...groupFilter.options].some(option => option.value === selectedTabGroup)) selectedTabGroup = '*';
@@ -6600,6 +6605,37 @@ async function renderWorkspaces(list = byId('workspace-list')) {
     nodes.push(empty);
   }
   list.replaceChildren(...nodes);
+  if (sidebar) renderOpenWorkspaceRows();
+}
+// "Set Workspace" groups live tabs without persisting or syncing the layout.
+function renderOpenWorkspaceRows(groups = openTabGroups()) {
+  const list = byId('sidebar-workspace-list');
+  const query = byId('workspace-search').value.trim().toLowerCase();
+  const rows = [];
+  for (const [name, entries] of groups) {
+    if (!name || groupWorkspaceIds.has(name) || !name.toLowerCase().includes(query)) continue;
+    const row = document.createElement('div');
+    row.className = 'bookmark-row workspace-sidebar-row open-workspace-row';
+    const title = button(name, () => {
+      const tabRecord = workspaceTabs(name)[0];
+      if (tabRecord) chooseSessionSwitcher({ tabRecord, sessionId: tabRecord.focus });
+    });
+    title.className = 'host';
+    const detail = document.createElement('small');
+    detail.textContent = t('Open · Not saved');
+    title.append(detail);
+    row.append(title);
+    if (entries.some(tab => !tab.agent)) {
+      const save = button(t('Save'), () => saveGroupWorkspace(name, workspaceTabs(name)).catch(showError));
+      save.title = t('Save Workspace');
+      row.append(save);
+    }
+    rows.push(row);
+  }
+  for (const old of list.querySelectorAll('.open-workspace-row')) old.remove();
+  list.prepend(...rows);
+  const empty = list.querySelector('.empty-hosts');
+  if (empty) empty.hidden = rows.length > 0;
 }
 function workspaceRow(saved, list, savedWorkspaces, folderNames) {
   const sidebar = list.id === 'sidebar-workspace-list';

@@ -186,3 +186,31 @@ test('setting a saved workspace color sends the color to the main process', t =>
   }, saved());
   assert.deepEqual(result, [['w1', '#123456'], ['w1', '']]);
 }));
+
+test('Set Workspace immediately lists a live group and saving replaces it with one saved row', t => withPage(t, async page => {
+  await page.evaluate(async () => {
+    selectSidebarTab('workspaces');
+    await refreshSidebarWorkspaces();
+    start({label:'Local Shell'}, 'local');
+    assignTabToWorkspace(tabRecords[0], 'Dev');
+    renderTabs();
+    askName = async () => 'Dev';
+    __replies['save-workspace'] = (name,tabs,layout) => {
+      const item = {id:'dev',name,tabs,...layout};
+      __replies.workspaces = [item];
+      return item;
+    };
+  });
+  const list = page.locator('#sidebar-workspace-list');
+  const row = list.locator('.open-workspace-row');
+  assert.equal(await row.isVisible(),true);
+  assert.equal(await list.locator('.empty-hosts').isVisible(),false);
+  await row.locator('.host').click();
+  assert.equal(await page.evaluate(()=>tabRecords.length),1);
+  await page.fill('#workspace-search','other');
+  await row.waitFor({state:'detached'});
+  await page.fill('#workspace-search','');
+  await row.locator('button:not(.host)').click();
+  await list.locator('[data-workspace-id="dev"]').waitFor({timeout:3000});
+  assert.equal(await list.locator('.workspace-sidebar-row').count(),1);
+}));
