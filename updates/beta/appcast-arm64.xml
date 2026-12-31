@@ -4,11 +4,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>PromeFTP</title>
     <item>
-      <title>PromeFTP 1.3.4</title>
-      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4</link>
-      <pubDate>Wed, 30 Dec 2026 03:17:51 +0000</pubDate>
-      <sparkle:version>1.3.4</sparkle:version>
-      <sparkle:shortVersionString>1.3.4</sparkle:shortVersionString>
+      <title>PromeFTP 1.3.5</title>
+      <link>https://github.com/PROMLEE/promeftp/releases/tag/v1.3.5</link>
+      <pubDate>Thu, 31 Dec 2026 09:55:37 +0000</pubDate>
+      <sparkle:version>1.3.5</sparkle:version>
+      <sparkle:shortVersionString>1.3.5</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
       <description sparkle:format="html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="color-scheme" content="light dark"&gt;
@@ -20,16 +20,16 @@ ul { padding-left: 19px; }
 li { margin-bottom: 10px; }
 .notice { padding: 9px 11px; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: 6px; }
 &lt;/style&gt;&lt;body&gt;
-&lt;h2&gt;Back up selected settings&lt;/h2&gt;
-&lt;p&gt;Save settings to one encrypted file and restore them on Mac or Windows, even without cloud sync.&lt;/p&gt;
-&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Choose what to save&lt;/strong&gt;&lt;br&gt;Open Settings → Backup. Select bookmarks, workspaces, favorites, presets, snippets or preferences. Credentials, OTP settings and agent folder rules are opt-in.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Review before restoring&lt;/strong&gt;&lt;br&gt;Preview additions and replacements by category. Matching IDs are updated and other items stay in place.&lt;/li&gt;&lt;/ul&gt;
-&lt;p class="notice"&gt;Keep your backup password separately. It cannot be recovered. Close active sessions before updating.&lt;/p&gt;
-&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.3.4"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Find open workspaces in the sidebar&lt;/h2&gt;
+&lt;p&gt;See a workspace as soon as you group tabs, then choose when to save it.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Switch to open tabs&lt;/strong&gt;&lt;br&gt;Select an unsaved group in the sidebar to focus its first tab.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Save from the sidebar&lt;/strong&gt;&lt;br&gt;Choose Save to keep the group and include it in workspace sync when enabled.&lt;/li&gt;&lt;/ul&gt;
+&lt;p class="notice"&gt;Close active sessions before updating.&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://github.com/PROMLEE/promeftp/releases/tag/v1.3.5"&gt;Read the full release notes&lt;/a&gt;&lt;/p&gt;
 &lt;/body&gt;&lt;/html&gt;</description>
-      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-macos-arm64.zip" length="141783318" type="application/octet-stream" sparkle:edSignature="F7gWFuQvr4Fert3qK1i1juOj7la6HeGZJoVZuPQdBl8qEYs/t7rQMPzKhXYNEy5jQpcs46GPuLCx5uJabLfQCg=="></enclosure>
+      <enclosure url="https://github.com/PROMLEE/promeftp/releases/download/v1.3.5/PromeFTP-1.3.5-macos-arm64.zip" length="141784750" type="application/octet-stream" sparkle:edSignature="5GO/JO5iwGE9Vfyq9iX9AQRWZzYGE4rtr1ALeRD6mEUSHzX0UdF3p9lPrCfUUb5Yv+rBQIc6gJLggleVlGxCCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: yko7bIT8QFLJn3negr2FL7aZ8o0LpLPeMAbYuQWmK2HNMqWMSF/AjmzF54ITMSmzWf+GGUCwc6421u4LVcJeDw==
-length: 2561
+edSignature: V6qylJ097fLrni/NEBUVjVpvS86ebF8DG8c/h1W8g10WPMipDnuKy3Spg26LV7ZIYo9lqPbBZqFsv+WV6vSdBQ==
+length: 2356
 -->
