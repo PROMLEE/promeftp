@@ -918,7 +918,10 @@ function terminalSettings(input) {
 }
 function openPreferences(page, legacyTerminal) {
   page = ['authentication', 'about', 'agent', 'backup'].includes(page) ? page : 'general';
+  const owner = windows ? requestWindow() : primaryWindow();
   if (preferencesWindow) {
+    if (windows && owner && preferencesWindow.getParentWindow() !== owner)
+      preferencesWindow.setParentWindow(owner);
     if (page !== 'general') {
       preferencesLaunch.page = page;
       preferencesWindow.webContents.send('command', 'preferences-' + page);
@@ -930,7 +933,7 @@ function openPreferences(page, legacyTerminal) {
   preferencesLaunch = { page, terminal: terminalSettings(legacyTerminal) };
   const panel = new BrowserWindow({
     width: 650, height: 510, useContentSize: true, resizable: false, minimizable: false,
-    maximizable: false, fullscreenable: false, parent: primaryWindow(), show: false,
+    maximizable: false, fullscreenable: false, parent: owner, show: false,
     title: localized('Preferences'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true },
   });
@@ -945,6 +948,13 @@ function openPreferences(page, legacyTerminal) {
     // Other app shortcuts pressed in Settings act on the main window, the same as the menu.
     const item = shortcutCatalog.find(entry => entry.scope === 'app' && !['preferences', 'close-tab'].includes(entry.id) && matchAccelerator(input, effectiveShortcut(entry.id)));
     if (item) { event.preventDefault(); runCommand(primaryWindow(), item.id); }
+  });
+  // Activate the owner while Windows still considers the panel foreground.
+  // Never bring a background or deliberately minimized window to the front.
+  if (windows) panel.on('close', () => {
+    const parent = panel.getParentWindow();
+    if (panel.isFocused() && mainWindows.has(parent) && parent.isVisible() && !parent.isMinimized())
+      parent.focus();
   });
   panel.on('closed', () => {
     settingsBackup?.clear();

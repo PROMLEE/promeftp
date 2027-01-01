@@ -7,6 +7,21 @@ const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const { spawn } = require('node:child_process');
 const feed = 'https://raw.githubusercontent.com/PROMLEE/promeftp/main/updates/windows-x64.json';
+const releaseFeed = 'https://github.com/PROMLEE/promeftp/releases/latest/download/windows-x64.json';
+async function fetchFeed(request, timeout, signal) {
+  let response;
+  try {
+    response = await request(feed,{signal:timeout(20000),redirect:'error',cache:'no-store'});
+  } catch (error) {
+    if (signal.aborted) throw error;
+  }
+  if (response?.ok) return response;
+  if (signal.aborted) throw signal.reason;
+  await response?.body?.cancel().catch(()=>{});
+  // The same signed envelope is published with the release. Never retry a
+  // malformed or untrusted envelope, and never change the installer URL.
+  return request(releaseFeed,{signal:timeout(20000),redirect:'follow',cache:'no-store'});
+}
 const versionPattern = /^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/;
 function newer(version, current) {
   if (![version,current].every(v => typeof v === 'string' && versionPattern.test(v))) throw Error('version');
@@ -114,7 +129,7 @@ function createUpdater({ current, publicKey, cache, installed, enabled, persist,
     try {
       phase = 'checking';
       const chunks = [];
-      const response = await request(feed,{signal:timeout(20000),redirect:'error',cache:'no-store'});
+      const response = await fetchFeed(request,timeout,signal);
       for await (const bytes of limited(response,16384)) chunks.push(bytes);
       failure = 'The update feed could not be verified.';
       const release = readRelease(Buffer.concat(chunks),publicKey,current);

@@ -77,16 +77,40 @@ test('manual check during background request gets one result and About retains a
   const notices=[];
   let calls=0;
   const {updater}=await fixture(t,{
-    request:async()=>++calls===1 ? new Response('private',{status:403}) : new Response(envelope({version:'1.3.3'})),
+    request:async()=>++calls<=2 ? new Response('private',{status:403}) : new Response(envelope({version:'1.3.3'})),
     notify:(...args)=>notices.push(args)
   });
   const background=updater.check(false);
   await updater.check(true);
   await background;
-  assert.equal(calls,1);
+  assert.equal(calls,2);
   assert.deepEqual(notices,[['Cannot reach the update feed. Check network and proxy settings.','HTTP 403']]);
   assert.deepEqual(updater.status().failure,{message:notices[0][0],code:'HTTP 403'});
   await updater.check();
   assert.equal(updater.status().failure,null);
   assert.equal(notices[1][0],'PromeFTP is up to date.');
+});
+
+test('unreachable raw feed retries the signed release asset but invalid signatures never retry',async t=>{
+  for (const blocked of [true,false]) {
+    const urls=[];
+    const f=await fixture(t,{request:async url=>{
+      urls.push(url);
+      if(url===feed){
+        if(blocked) throw Error('net::ERR_NAME_NOT_RESOLVED');
+        return new Response(envelope().replace('"signature":"','"signature":"AAAA'));
+      }
+      if(url.endsWith('windows-x64.json')) return new Response(envelope());
+      return new Response(file);
+    }});
+    await f.updater.check();
+    if(blocked){
+      assert.deepEqual(urls,[feed,'https://github.com/PROMLEE/promeftp/releases/latest/download/windows-x64.json',
+        'https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64-setup.exe']);
+      assert.deepEqual(f.events,['prompt','install','quit']);
+    }else{
+      assert.deepEqual(urls,[feed]);
+      assert.deepEqual(f.events,['notice']);
+    }
+  }
 });
