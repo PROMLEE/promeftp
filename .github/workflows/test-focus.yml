@@ -1,0 +1,26 @@
+name: Windows live upgrade
+on:
+  push:
+    branches: [ci/windows-preferences]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and install published 1.3.5
+        run: |
+          curl.exe -fLsS https://github.com/PROMLEE/promeftp/releases/download/v1.3.5/PromeFTP-1.3.5-windows-x64-setup.exe -o setup.exe
+          if ((Get-FileHash setup.exe).Hash -ne '7e262d8719058c3e675d55c28840b9b5c3db6828b91be4fae04a765716aa33b8') { throw "Installer mismatch" }
+          if ((Start-Process .\setup.exe -ArgumentList '/S' -Wait -PassThru).ExitCode) { throw "Install failed" }
+          npm install --prefix .build --ignore-scripts playwright@1.66.1
+      - name: Check actual update in installed Electron
+        run: |
+          $env:NODE_PATH = "$PWD/.build/node_modules"
+          $app = "$env:LOCALAPPDATA/Programs/PromeFTP"
+          Copy-Item src/* "$app/resources/app/src/" -Recurse -Force
+          node scripts/smoke-windows-preferences.cjs "$app/PromeFTP.exe"
