@@ -906,7 +906,9 @@ terminalForm.addEventListener('submit', async event => {
   }
 });
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  const closeShortcut = isWindows && event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+    (event.key.toLowerCase() === 'w' || (event.code === 'KeyW' && !/^[a-z]$/i.test(event.key)));
+  if (event.defaultPrevented || (!closeShortcut && event.key !== 'Escape') || document.querySelector('dialog[open]')) return;
   event.preventDefault();
   api['close-preferences']().catch(showError);
 });
