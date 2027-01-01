@@ -1,0 +1,39 @@
+name: Windows live upgrade
+on:
+  push:
+    branches: [fix/windows-live-upgrade]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and install published 1.3.4
+        run: |
+          curl.exe -fLsS https://github.com/PROMLEE/promeftp/releases/download/v1.3.4/PromeFTP-1.3.4-windows-x64-setup.exe -o setup.exe
+          if ((Get-FileHash setup.exe).Hash -ne '3b1d1298bd413f9186e0c162739e46488875545f62228e4d3c16f89f8280cf5f') { throw "Installer mismatch" }
+          if ((Start-Process .\setup.exe -ArgumentList '/S' -Wait -PassThru).ExitCode) { throw "Install failed" }
+          npm install --prefix .build --ignore-scripts playwright@1.66.1
+      - name: Check actual update in installed Electron
+        run: |
+          $env:NODE_PATH = "$PWD/.build/node_modules"
+          node scripts/live-check.cjs "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
+          if ($LASTEXITCODE) { throw "Check failed" }
+          $exe = "$env:LOCALAPPDATA/Programs/PromeFTP/PromeFTP.exe"
+          for ($i=0; $i -lt 100; $i++) {
+            Start-Sleep 1
+            if ((Get-Process PromeFTP -ErrorAction SilentlyContinue) -and ((Get-Item $exe).VersionInfo.ProductVersion -like '1.3.5*')) {
+              Start-Sleep 5
+              if (!(Get-Process PromeFTP -ErrorAction SilentlyContinue)) { throw "Restart failed" }
+              Write-Output "1.3.5 running after upgrade"
+              Stop-Process -Name PromeFTP -Force -ErrorAction SilentlyContinue
+              Start-Sleep 3
+              node scripts/live-check.cjs $exe latest
+              exit $LASTEXITCODE
+            }
+          }
+          throw "No restart"
