@@ -72,3 +72,21 @@ test('manual update failures identify the stage without exposing paths, tokens o
     assert.deepEqual(f.events,[]);
   }
 });
+
+test('manual check during background request gets one result and About retains a safe error until retry',async t=>{
+  const notices=[];
+  let calls=0;
+  const {updater}=await fixture(t,{
+    request:async()=>++calls===1 ? new Response('private',{status:403}) : new Response(envelope({version:'1.3.3'})),
+    notify:(...args)=>notices.push(args)
+  });
+  const background=updater.check(false);
+  await updater.check(true);
+  await background;
+  assert.equal(calls,1);
+  assert.deepEqual(notices,[['Cannot reach the update feed. Check network and proxy settings.','HTTP 403']]);
+  assert.deepEqual(updater.status().failure,{message:notices[0][0],code:'HTTP 403'});
+  await updater.check();
+  assert.equal(updater.status().failure,null);
+  assert.equal(notices[1][0],'PromeFTP is up to date.');
+});

@@ -555,7 +555,7 @@ byId('preferences-copy-info').addEventListener('click', async event => {
 let aboutInfo;
 async function refreshUpdateStatus() {
   if (!aboutInfo || aboutInfo.automatic === null) return;
-  const { lastCheck, phase, percent, installed } = await api['update-status']();
+  const { lastCheck, phase, percent, installed, failure } = await api['update-status']();
   if (isWindows) {
     byId('automatic-label').textContent = t('Download updates automatically');
     byId('preferences-automatic').closest('label').hidden = !installed;
@@ -566,6 +566,10 @@ async function refreshUpdateStatus() {
   if (phase) {
     label.textContent = phase === 'downloading' ? t('Download') + ' · ' + percent + '%' :
       phase === 'ready' ? t('Update ready') : t('Checking for updates…');
+    return;
+  }
+  if (isWindows && failure) {
+    label.textContent = [t(failure.message), failure.code].filter(Boolean).join(' · ');
     return;
   }
   label.textContent = lastCheck

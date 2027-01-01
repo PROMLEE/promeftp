@@ -89,7 +89,7 @@ function failureCode(error) {
 function createUpdater({ current, publicKey, cache, installed, enabled, persist, prompt, notify, quit,
                          request = requestUpdate, run = launch }) {
   let busy = false, last = null, checking = false, pending, timer, stopped = false, controller;
-  let phase = '', percent = 0;
+  let phase = '', percent = 0, lastFailure = null, manual = false;
   function schedule() {
     clearTimeout(timer);
     if (!stopped && !busy && pending && !checking) {
@@ -97,8 +97,15 @@ function createUpdater({ current, publicKey, cache, installed, enabled, persist,
       timer.unref();
     }
   }
-  async function check(manual = true) {
-    if (checking || stopped || (!manual && !enabled)) return;
+  async function check(requested = true) {
+    if (stopped || (!requested && !enabled)) return;
+    // A menu click can arrive while the scheduled check is still downloading.
+    if (checking) {
+      if (requested) manual = true;
+      return;
+    }
+    manual = requested;
+    lastFailure = null;
     checking = true; pending = false;
     controller = new AbortController();
     const signal = controller.signal;
@@ -147,10 +154,11 @@ function createUpdater({ current, publicKey, cache, installed, enabled, persist,
       stopped = true;
       quit();
     } catch (error) {
-      if (manual && !signal.aborted) {
+      if (!signal.aborted) {
         if (phase === 'verifying' || (phase === 'downloading' && ['size','digest','response'].includes(error.message)))
           failure = 'Installer verification failed. Installation cancelled.';
-        await notify(failure, failureCode(error));
+        lastFailure = {message:failure, code:failureCode(error)};
+        if (manual) await notify(failure, lastFailure.code);
       }
     } finally {
       phase = ''; controller = undefined; checking = false;
@@ -158,7 +166,7 @@ function createUpdater({ current, publicKey, cache, installed, enabled, persist,
     }
   }
   return {
-    check, automatic:()=>enabled, lastUpdateCheck:()=>last, status:()=>({phase,percent,installed}),
+    check, automatic:()=>enabled, lastUpdateCheck:()=>last, status:()=>({phase,percent,installed,failure:lastFailure}),
     setBusy(value) { busy = value; schedule(); },
     async setAutomatic(value) {
       await persist(value);
