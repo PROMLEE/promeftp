@@ -37,10 +37,15 @@ async function run() {
         break;
       }
       const closed=prefs.waitForEvent('close',{timeout:8000});
-      if(action==='save') await prefs.locator('#settings-actions [value=save]').click();
-      if(action==='escape') await prefs.keyboard.press('Escape');
-      if(action==='close') await panel.evaluate(w=>w.close());
-      if(action==='ctrl-w') await prefs.keyboard.press('Control+w');
+      try {
+        if(action==='save') await prefs.locator('#settings-actions [value=save]').click();
+        if(action==='escape') await prefs.keyboard.press('Escape');
+        if(action==='close') await panel.evaluate(w=>w.close());
+        if(action==='ctrl-w') await prefs.keyboard.press('Control+w');
+      } catch (error) {
+        // The keydown handler can destroy the window before Playwright sends keyup.
+        if (!/Target page, context or browser has been closed/.test(error.message)) throw error;
+      }
       await closed;
       await delay(350);
       const state = await owner.evaluate(w=>[w.isVisible(),w.isMinimized(),w.isFocused()]);
